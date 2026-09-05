@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e04a87fdca964841b39d2de2e950b10, type: 3}
+  m_Name: CardDatabase
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDatabaseSO
+  allCards:
+  - {fileID: 11400000, guid: 1589ae21af5325a44b560c053b779db7, type: 2}
+  - {fileID: 11400000, guid: 1eacb7605cfa00342a9c50f25a23513b, type: 2}
+  - {fileID: 11400000, guid: 0d447738680451c4ebf72e94500c0de3, type: 2}
+  - {fileID: 11400000, guid: b1272b6a50d03b0438294541ff78db7e, type: 2}
+  - {fileID: 11400000, guid: 7c579b331a23f83409f9e2bb895e7b3e, type: 2}
+  allLeaders:
+  - {fileID: 11400000, guid: d321866fa3616164ba116794de3dbb8b, type: 2}

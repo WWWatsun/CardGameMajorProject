@@ -1,0 +1,104 @@
+using System.Collections.Generic;
+using UnityEngine;
+using NaughtyAttributes;
+
+namespace Game.Core.Cards
+{
+    [CreateAssetMenu(fileName = "CardDatabase", menuName = "Game/Cards/Card Database", order = 5)]
+    public class CardDatabaseSO : ScriptableObject
+    {
+        [BoxGroup("Registered Cards")]
+        [SerializeField] private List<CardDataSO> allCards = new List<CardDataSO>();
+
+        [BoxGroup("Registered Leaders")]
+        [SerializeField] private List<LeaderCardSO> allLeaders = new List<LeaderCardSO>();
+
+        private readonly Dictionary<string, CardDataSO> _cardCache = new Dictionary<string, CardDataSO>();
+        private readonly Dictionary<string, LeaderCardSO> _leaderCache = new Dictionary<string, LeaderCardSO>();
+        private bool _isInitialized;
+
+        public IReadOnlyList<CardDataSO> AllCards => allCards;
+        public IReadOnlyList<LeaderCardSO> AllLeaders => allLeaders;
+
+        /// <summary>
+        /// Khởi tạo Cache tra cứu nhanh O(1).
+        /// </summary>
+        public void Initialize()
+        {
+            _cardCache.Clear();
+            for (int i = 0; i < allCards.Count; i++)
+            {
+                var card = allCards[i];
+                if (card != null && !string.IsNullOrEmpty(card.CardId))
+                {
+                    _cardCache[card.CardId] = card;
+                }
+            }
+
+            _leaderCache.Clear();
+            for (int i = 0; i < allLeaders.Count; i++)
+            {
+                var leader = allLeaders[i];
+                if (leader != null && !string.IsNullOrEmpty(leader.LeaderId))
+                {
+                    _leaderCache[leader.LeaderId] = leader;
+                }
+            }
+
+            _isInitialized = true;
+        }
+
+        public bool TryGetCard(string cardId, out CardDataSO card)
+        {
+            if (!_isInitialized)
+            {
+                Initialize();
+            }
+
+            return _cardCache.TryGetValue(cardId, out card);
+        }
+
+        public bool TryGetLeader(string leaderId, out LeaderCardSO leader)
+        {
+            if (!_isInitialized)
+            {
+                Initialize();
+            }
+
+            return _leaderCache.TryGetValue(leaderId, out leader);
+        }
+
+#if UNITY_EDITOR
+        [Button("Auto Register All Cards In Project")]
+        private void AutoRegisterAllAssets()
+        {
+            allCards.Clear();
+            string[] cardGuids = UnityEditor.AssetDatabase.FindAssets("t:CardDataSO");
+            foreach (string guid in cardGuids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                CardDataSO card = UnityEditor.AssetDatabase.LoadAssetAtPath<CardDataSO>(path);
+                if (card != null && !allCards.Contains(card))
+                {
+                    allCards.Add(card);
+                }
+            }
+
+            allLeaders.Clear();
+            string[] leaderGuids = UnityEditor.AssetDatabase.FindAssets("t:LeaderCardSO");
+            foreach (string guid in leaderGuids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                LeaderCardSO leader = UnityEditor.AssetDatabase.LoadAssetAtPath<LeaderCardSO>(path);
+                if (leader != null && !allLeaders.Contains(leader))
+                {
+                    allLeaders.Add(leader);
+                }
+            }
+
+            UnityEditor.EditorUtility.SetDirty(this);
+            Debug.Log($"[CardDatabaseSO] Tự động đăng ký {allCards.Count} thẻ bài và {allLeaders.Count} thủ lĩnh!");
+        }
+#endif
+    }
+}

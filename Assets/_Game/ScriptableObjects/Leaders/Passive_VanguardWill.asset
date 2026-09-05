@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a091954704a4242ae5a642afbf1456, type: 3}
+  m_Name: Passive_VanguardWill
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PassiveSkillSO
+  skillId: pas_vanguard_will
+  skillName: Vanguard Will
+  description: When Health drops below 30%, automatically grants Iron Defense for
+    6 seconds.
+  icon: {fileID: 0}
+  trigger: 4
+  triggerThreshold: 0.3
+  effects:
+  - {fileID: 11400000, guid: 1957b6dc16d8dd6469b5723827662878, type: 2}

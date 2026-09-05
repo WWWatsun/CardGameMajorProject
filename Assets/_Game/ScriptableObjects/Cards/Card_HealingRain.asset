@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
+  m_Name: Card_HealingRain
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
+  cardId: skl_healing_rain_01
+  cardName: Healing Rain
+  description: Summons purifying rain that restores 30 Health to all allies and cleanses
+    harmful status effects.
+  cardArtwork: {fileID: 0}
+  rarity: 2
+  element: 2
+  cardType: 1
+  energyCost: 2
+  initialDrawCooldown: 1.5
+  castTime: 0.5
+  cardCooldown: 6
+  targetType: 4
+  castRange: 15
+  effectRadius: 3
+  effects:
+  - {fileID: 11400000, guid: 6cf9c19fdfbae9144b715a9deac38dd2, type: 2}
+  - {fileID: 11400000, guid: b6056b091d545b04d8a95c41a7209a07, type: 2}
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  animationTriggerName: CastSpell
+  primaryAIIntent: 1
+  baseUtilityWeight: 85
+  emergencyThreshold: 0.4

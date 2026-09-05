@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
+  m_Name: Card_Ultimate_HeroicRally
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
+  cardId: ult_heroic_rally
+  cardName: Heroic Rally
+  description: 'Leader Ultimate: Unleashes a radiant strike dealing 50 Light damage,
+    50 Break points, and fortifying all allies.'
+  cardArtwork: {fileID: 0}
+  rarity: 4
+  element: 5
+  cardType: 1
+  energyCost: 0
+  initialDrawCooldown: 0
+  castTime: 1
+  cardCooldown: 15
+  targetType: 2
+  castRange: 10
+  effectRadius: 3
+  effects:
+  - {fileID: 11400000, guid: e8d26a30064c17042b8b528058a7092e, type: 2}
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  animationTriggerName: CastSpell
+  primaryAIIntent: 0
+  baseUtilityWeight: 50
+  emergencyThreshold: 0.3
