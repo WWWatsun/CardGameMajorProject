@@ -14,16 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_swift_slash_01
   cardName: Swift Slash
-  description: A swift physical strike dealing 14 damage with very low draw lockout
-    and recovery cooldown.
+  description: A swift physical strike dealing 14 damage with very low initial cooldown.
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 0
   cardType: 0
-  energyCost: 1
-  initialDrawCooldown: 0.5
+  initialCooldown: 0.8
   castTime: 0
-  cardCooldown: 1.2
   targetType: 1
   castRange: 3
   effectRadius: 3

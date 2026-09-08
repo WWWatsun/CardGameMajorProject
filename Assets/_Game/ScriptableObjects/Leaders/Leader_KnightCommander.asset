@@ -18,7 +18,7 @@ MonoBehaviour:
   characterLore: A steadfast commander who protects allies on the frontline and turns
     the tide of battle.
   baseBonusHp: 150
-  baseEnergyRegenRate: 1.2
+  cooldownRecoveryRate: 1.1
   primaryElement: 5
   passiveSkill: {fileID: 11400000, guid: dd8bdd96717f22542986a075453f4604, type: 2}
   ultimateAbilityCard: {fileID: 11400000, guid: 7c579b331a23f83409f9e2bb895e7b3e, type: 2}

@@ -271,7 +271,7 @@ namespace Game.Editor.CardGameHub
                 Rect dotRect = GUILayoutUtility.GetRect(8, 8, GUILayout.Width(8), GUILayout.Height(8));
                 EditorGUI.DrawRect(dotRect, CardHubStyles.GetElementColor(card.Element));
 
-                string label = $"{card.CardName}  [{card.EnergyCost}⚡]";
+                string label = $"{card.CardName}  [{card.InitialCooldown:0.#}s ⏳]";
                 if (GUILayout.Button(label, GUI.skin.label))
                 {
                     SelectCard(card);
@@ -321,7 +321,7 @@ namespace Game.Editor.CardGameHub
 
             EditorGUILayout.BeginVertical();
             EditorGUILayout.LabelField($"{_selectedCard.CardName}", CardHubStyles.Header);
-            EditorGUILayout.LabelField($"ID: {_selectedCard.CardId} | Element: {_selectedCard.Element} | Rarity: {_selectedCard.Rarity} | Cost: {_selectedCard.EnergyCost}⚡", UnityEditor.EditorStyles.miniLabel);
+            EditorGUILayout.LabelField($"ID: {_selectedCard.CardId} | Element: {_selectedCard.Element} | Rarity: {_selectedCard.Rarity} | Cooldown: {_selectedCard.InitialCooldown:0.#}s", UnityEditor.EditorStyles.miniLabel);
             EditorGUILayout.EndVertical();
 
             GUILayout.FlexibleSpace();
@@ -356,13 +356,11 @@ namespace Game.Editor.CardGameHub
 
             EditorGUILayout.Space(6);
 
-            // Section 2: Real-time Timers & Costs
+            // Section 2: Initial Cooldown & Timers
             EditorGUILayout.BeginVertical(CardHubStyles.CardBox);
-            EditorGUILayout.LabelField("2. Energy Costs & Real-Time Timers", CardHubStyles.SubHeader);
-            EditorGUILayout.PropertyField(_serializedCard.FindProperty("energyCost"), new GUIContent("Energy Cost"));
-            EditorGUILayout.PropertyField(_serializedCard.FindProperty("initialDrawCooldown"), new GUIContent("Draw Cooldown (Lockout on Draw)", "Lockout duration immediately after drawn into hand"));
+            EditorGUILayout.LabelField("2. Initial Cooldown & Timers", CardHubStyles.SubHeader);
+            EditorGUILayout.PropertyField(_serializedCard.FindProperty("initialCooldown"), new GUIContent("Initial Cooldown", "Lockout duration immediately after drawn into hand before it can be played (the only cost to play this card)"));
             EditorGUILayout.PropertyField(_serializedCard.FindProperty("castTime"), new GUIContent("Cast Time (Windup)", "0 = instant execution"));
-            EditorGUILayout.PropertyField(_serializedCard.FindProperty("cardCooldown"), new GUIContent("Card Cooldown"));
             EditorGUILayout.EndVertical();
 
             EditorGUILayout.Space(6);
@@ -679,7 +677,7 @@ namespace Game.Editor.CardGameHub
                 EditorGUILayout.BeginVertical(CardHubStyles.CardBox);
                 EditorGUILayout.LabelField("Base Stats Bonus", CardHubStyles.SubHeader);
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("baseBonusHp"), new GUIContent("Bonus Health (+HP)"));
-                EditorGUILayout.PropertyField(_serializedLeader.FindProperty("baseEnergyRegenRate"), new GUIContent("Base Energy Regen Rate / Sec"));
+                EditorGUILayout.PropertyField(_serializedLeader.FindProperty("cooldownRecoveryRate"), new GUIContent("Cooldown Recovery Rate Multiplier", "Multiplier for how fast initial card cooldowns tick down (1.0 = normal speed)"));
                 EditorGUILayout.EndVertical();
 
                 EditorGUILayout.Space(6);

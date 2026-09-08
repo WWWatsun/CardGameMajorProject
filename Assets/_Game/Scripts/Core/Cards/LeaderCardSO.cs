@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 using NaughtyAttributes;
 
 namespace Game.Core.Cards
@@ -19,8 +20,9 @@ namespace Game.Core.Cards
         [BoxGroup("2. Base Stats Bonus")]
         [Tooltip("Bonus maximum health granted to the character when selecting this leader")]
         [SerializeField] private int baseBonusHp = 100;
-        [Tooltip("Base energy regeneration rate per second")]
-        [SerializeField] private float baseEnergyRegenRate = 1.0f;
+        [Tooltip("Multiplier for how fast initial card cooldowns tick down (1.0 = normal speed, 1.2 = 20% faster)")]
+        [FormerlySerializedAs("baseEnergyRegenRate")]
+        [SerializeField] private float cooldownRecoveryRate = 1.0f;
         [Tooltip("Primary affinity element")]
         [SerializeField] private ElementType primaryElement = ElementType.Neutral;
 
@@ -43,7 +45,8 @@ namespace Game.Core.Cards
         public string CharacterLore => characterLore;
 
         public int BaseBonusHp => baseBonusHp;
-        public float BaseEnergyRegenRate => baseEnergyRegenRate;
+        public float CooldownRecoveryRate => cooldownRecoveryRate;
+        public float BaseEnergyRegenRate => cooldownRecoveryRate; // Backwards compatibility alias
         public ElementType PrimaryElement => primaryElement;
 
         public PassiveSkillSO PassiveSkill => passiveSkill;

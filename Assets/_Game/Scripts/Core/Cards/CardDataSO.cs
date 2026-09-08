@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 using NaughtyAttributes;
 using Game.Core.Interfaces;
 
@@ -24,21 +25,14 @@ namespace Game.Core.Cards
         [BoxGroup("1. Identification")]
         [SerializeField] private CardType cardType = CardType.Attack;
 
-        [BoxGroup("2. Real-Time Resource & Timers")]
-        [Tooltip("Energy / Mana consumed when playing this card")]
-        [SerializeField] private int energyCost = 1;
+        [BoxGroup("2. Initial Cooldown & Timers")]
+        [Tooltip("Lockout duration immediately after being drawn into hand before it can be played (the only cost to play this card)")]
+        [FormerlySerializedAs("initialDrawCooldown")]
+        [SerializeField] private float initialCooldown = 1.0f;
 
-        [BoxGroup("2. Real-Time Resource & Timers")]
-        [Tooltip("Lockout duration immediately after being drawn into hand before it can be played (Draw Cooldown)")]
-        [SerializeField] private float initialDrawCooldown = 1.0f;
-
-        [BoxGroup("2. Real-Time Resource & Timers")]
+        [BoxGroup("2. Initial Cooldown & Timers")]
         [Tooltip("Windup / channel time before card effects trigger (0 = instant cast)")]
         [SerializeField] private float castTime = 0.0f;
-
-        [BoxGroup("2. Real-Time Resource & Timers")]
-        [Tooltip("Cooldown period of this specific card after execution")]
-        [SerializeField] private float cardCooldown = 2.0f;
 
         [BoxGroup("3. Targeting & Range")]
         [SerializeField] private TargetType targetType = TargetType.SingleEnemy;
@@ -76,10 +70,9 @@ namespace Game.Core.Cards
         public ElementType Element => element;
         public CardType Type => cardType;
 
-        public int EnergyCost => energyCost;
-        public float InitialDrawCooldown => initialDrawCooldown;
+        public float InitialCooldown => initialCooldown;
+        public float InitialDrawCooldown => initialCooldown; // Backwards compatibility alias
         public float CastTime => castTime;
-        public float CardCooldown => cardCooldown;
 
         public TargetType TargetType => targetType;
         public float CastRange => castRange;

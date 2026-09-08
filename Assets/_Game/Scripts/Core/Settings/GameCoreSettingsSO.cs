@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 using NaughtyAttributes;
 
 namespace Game.Core.Settings
@@ -15,8 +16,9 @@ namespace Game.Core.Settings
         [SerializeField] private int handSize = 5;
 
         [BoxGroup("1. Deck & Hand Rules (MVP)")]
-        [Tooltip("Default lockout duration immediately after drawing a card")]
-        [SerializeField] private float defaultInitialDrawCooldown = 1.0f;
+        [Tooltip("Default initial cooldown duration immediately after drawing a card")]
+        [FormerlySerializedAs("defaultInitialDrawCooldown")]
+        [SerializeField] private float defaultInitialCooldown = 1.0f;
 
         [BoxGroup("2. Co-op & Multiplayer Rules")]
         [Tooltip("Minimum player count")]
@@ -46,7 +48,8 @@ namespace Game.Core.Settings
         // Getters
         public int DeckSize => deckSize;
         public int HandSize => handSize;
-        public float DefaultInitialDrawCooldown => defaultInitialDrawCooldown;
+        public float DefaultInitialCooldown => defaultInitialCooldown;
+        public float DefaultInitialDrawCooldown => defaultInitialCooldown; // Backwards compatibility alias
         public int MinPlayers => minPlayers;
         public int MaxPlayers => maxPlayers;
         public bool BoostRareRatesIfUnderstaffed => boostRareRatesIfUnderstaffed;

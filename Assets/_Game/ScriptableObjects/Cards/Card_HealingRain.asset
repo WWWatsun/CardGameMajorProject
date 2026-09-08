@@ -20,10 +20,8 @@ MonoBehaviour:
   rarity: 2
   element: 2
   cardType: 1
-  energyCost: 2
-  initialDrawCooldown: 1.5
+  initialCooldown: 2.5
   castTime: 0.5
-  cardCooldown: 6
   targetType: 4
   castRange: 15
   effectRadius: 3

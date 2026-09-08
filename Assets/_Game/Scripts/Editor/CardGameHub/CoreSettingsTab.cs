@@ -72,11 +72,11 @@ namespace Game.Editor.CardGameHub
 
             SerializedProperty deckSizeProp = _serializedSettings.FindProperty("deckSize");
             SerializedProperty handSizeProp = _serializedSettings.FindProperty("handSize");
-            SerializedProperty drawCooldownProp = _serializedSettings.FindProperty("defaultInitialDrawCooldown");
+            SerializedProperty drawCooldownProp = _serializedSettings.FindProperty("defaultInitialCooldown");
 
             if (deckSizeProp != null) EditorGUILayout.PropertyField(deckSizeProp, new GUIContent("Deck Size", "Number of standard cards in player deck (Standard: 20)"));
             if (handSizeProp != null) EditorGUILayout.PropertyField(handSizeProp, new GUIContent("Hand Size", "Maximum number of cards held in hand (Standard: 5)"));
-            if (drawCooldownProp != null) EditorGUILayout.PropertyField(drawCooldownProp, new GUIContent("Default Draw Cooldown", "Initial lockout time when a card is drawn into hand (Seconds)"));
+            if (drawCooldownProp != null) EditorGUILayout.PropertyField(drawCooldownProp, new GUIContent("Default Initial Cooldown", "Initial cooldown lockout when a card is drawn into hand before it can be played (Seconds)"));
 
             EditorGUILayout.EndVertical();
 

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Settings.GameCoreSettingsSO
   deckSize: 20
   handSize: 5
-  defaultInitialDrawCooldown: 1
+  defaultInitialCooldown: 1
   minPlayers: 1
   maxPlayers: 4
   boostRareRatesIfUnderstaffed: 1

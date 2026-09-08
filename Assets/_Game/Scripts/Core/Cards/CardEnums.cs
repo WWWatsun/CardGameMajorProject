@@ -69,7 +69,7 @@ namespace Game.Core.Cards
         AttackBuff,         // Tăng sát thương gây ra
         DefenseBuff,        // Giảm sát thương nhận vào
         SpeedBuff,          // Tăng tốc độ di chuyển
-        EnergyRegenBuff     // Tăng tốc độ hồi năng lượng
+        CooldownSpeedBuff   // Tăng tốc độ hồi thời gian chờ (Initial Cooldown) của thẻ bài
     }
 
     public enum StatusStackType
