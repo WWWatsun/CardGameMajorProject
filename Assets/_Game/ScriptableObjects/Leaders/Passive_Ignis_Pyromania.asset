@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a091954704a4242ae5a642afbf1456, type: 3}
+  m_Name: Passive_Ignis_Pyromania
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PassiveSkillSO
+  skillId: pas_ignis_pyromania
+  skillName: Pyromania
+  description: Whenever Ignis inflicts Burn, trigger an instant burst dealing 10
+    bonus damage to the target.
+  icon: {fileID: 0}
+  trigger: 2
+  triggerThreshold: 0
+  effects:
+  - {fileID: 11400000, guid: b48e0166d893d5f48bfb4089d2c9d330, type: 2}

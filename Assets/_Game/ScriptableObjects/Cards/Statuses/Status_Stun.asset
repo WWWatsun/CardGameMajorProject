@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.StatusEffectSO
   statusId: status_stun
   statusName: Stun
-  description: Target is immobilized and cannot move or cast cards.
+  description: Target is incapacitated and cannot move or cast cards.
   icon: {fileID: 0}
   statusType: 1
   isHarmful: 1

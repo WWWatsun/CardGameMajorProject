@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.StatusEffectSO
   statusId: status_defense_buff
   statusName: Iron Defense
-  description: Hardens defenses, reducing incoming damage.
+  description: Reduces incoming damage taken.
   icon: {fileID: 0}
-  statusType: 10
+  statusType: 15
   isHarmful: 0
-  stackType: 0
-  maxStacks: 1
+  stackType: 2
+  maxStacks: 3
   tickInterval: 0
   statusVfxPrefab: {fileID: 0}

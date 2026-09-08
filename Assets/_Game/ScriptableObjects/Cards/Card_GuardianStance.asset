@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
+  m_Name: Card_GuardianStance
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
+  cardId: def_guardian_stance
+  cardName: Guardian Stance
+  description: Redirect 35% of damage taken by teammates to yourself for 6s.
+  cardArtwork: {fileID: 0}
+  rarity: 2
+  element: 3
+  cardType: 1
+  initialCooldown: 2.5
+  castTime: 0.4
+  targetType: 0
+  castRange: 0
+  effectRadius: 0
+  effects:
+  - {fileID: 11400000, guid: f0f751bbbf337884ca76df634e84276e, type: 2}
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  animationTriggerName: CastSpell
+  primaryAIIntent: 4
+  baseUtilityWeight: 70
+  emergencyThreshold: 0.3

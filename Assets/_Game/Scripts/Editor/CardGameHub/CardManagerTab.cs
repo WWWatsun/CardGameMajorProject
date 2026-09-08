@@ -431,9 +431,11 @@ namespace Game.Editor.CardGameHub
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("+ Damage", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<DamageEffectSO>("Damage");
             if (GUILayout.Button("+ Heal", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<HealEffectSO>("Heal");
+            if (GUILayout.Button("+ Shield", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<ShieldEffectSO>("Shield");
             if (GUILayout.Button("+ Status", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<ApplyStatusEffectSO>("Status");
             if (GUILayout.Button("+ Break Gauge", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<BreakGaugeEffectSO>("Break");
             if (GUILayout.Button("+ Cleanse", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<CleanseEffectSO>("Cleanse");
+            if (GUILayout.Button("+ Cooldown", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<CooldownModifierEffectSO>("Cooldown");
             if (GUILayout.Button("+ Summon", UnityEditor.EditorStyles.miniButton)) AddEffectToCard<SummonEffectSO>("Summon");
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.Space(6);
@@ -497,6 +499,11 @@ namespace Game.Editor.CardGameHub
                         {
                             EditorGUILayout.PropertyField(serEffect.FindProperty("isPercentOfMaxHp"), new GUIContent("Heal % Of Max HP?"));
                         }
+                        else if (effectObj is ShieldEffectSO)
+                        {
+                            EditorGUILayout.PropertyField(serEffect.FindProperty("shieldStatus"), new GUIContent("Shield Status Ref"));
+                            EditorGUILayout.PropertyField(serEffect.FindProperty("duration"), new GUIContent("Duration (Seconds)"));
+                        }
                         else if (effectObj is ApplyStatusEffectSO)
                         {
                             EditorGUILayout.PropertyField(serEffect.FindProperty("statusEffect"), new GUIContent("Applied Status Effect"));
@@ -510,6 +517,10 @@ namespace Game.Editor.CardGameHub
                         else if (effectObj is CleanseEffectSO)
                         {
                             EditorGUILayout.PropertyField(serEffect.FindProperty("specificStatusToCleanse"), new GUIContent("Target Status To Cleanse"));
+                        }
+                        else if (effectObj is CooldownModifierEffectSO)
+                        {
+                            EditorGUILayout.PropertyField(serEffect.FindProperty("instantlyComplete"), new GUIContent("Instantly Complete ICD?"));
                         }
 
                         if (serEffect.hasModifiedProperties)
@@ -612,7 +623,7 @@ namespace Game.Editor.CardGameHub
 
             // Left Pane
             EditorGUILayout.BeginVertical(GUILayout.Width(280));
-            EditorGUILayout.LabelField("Leader List (10 Leaders)", CardHubStyles.SubHeader);
+            EditorGUILayout.LabelField($"Leader List ({_allLeaders.Count})", CardHubStyles.SubHeader);
             _leaderSearch = EditorGUILayout.TextField(_leaderSearch, UnityEditor.EditorStyles.toolbarSearchField);
 
             _leftScroll = EditorGUILayout.BeginScrollView(_leftScroll);

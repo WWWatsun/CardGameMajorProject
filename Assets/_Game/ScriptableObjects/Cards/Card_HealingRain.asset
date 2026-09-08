@@ -12,27 +12,26 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
   m_Name: Card_HealingRain
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
-  cardId: skl_healing_rain_01
+  cardId: skl_healing_rain
   cardName: Healing Rain
-  description: Summons purifying rain that restores 30 Health to all allies and cleanses
-    harmful status effects.
+  description: Restore 14 HP per second to all allies for 4s.
   cardArtwork: {fileID: 0}
   rarity: 2
   element: 2
   cardType: 1
-  initialCooldown: 2.5
+  initialCooldown: 3
   castTime: 0.5
   targetType: 4
   castRange: 15
-  effectRadius: 3
+  effectRadius: 0
   effects:
   - {fileID: 11400000, guid: 6cf9c19fdfbae9144b715a9deac38dd2, type: 2}
-  - {fileID: 11400000, guid: b6056b091d545b04d8a95c41a7209a07, type: 2}
+  - {fileID: 11400000, guid: 0258f6e53ed939e42856742957476361, type: 2}
   castVfxPrefab: {fileID: 0}
   impactVfxPrefab: {fileID: 0}
   castSound: {fileID: 0}
   impactSound: {fileID: 0}
   animationTriggerName: CastSpell
-  primaryAIIntent: 1
-  baseUtilityWeight: 85
-  emergencyThreshold: 0.4
+  primaryAIIntent: 2
+  baseUtilityWeight: 80
+  emergencyThreshold: 0.5

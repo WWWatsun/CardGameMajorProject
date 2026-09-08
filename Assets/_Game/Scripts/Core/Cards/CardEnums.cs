@@ -66,6 +66,11 @@ namespace Game.Core.Cards
         BreakWeakness,      // Điểm tích lũy phá vỡ thế trận của Boss
         Burn,               // Sát thương duy trì hệ Hỏa (DOT)
         Bleed,              // Chảy máu duy trì (DOT)
+        Poison,             // Trúng độc duy trì (DOT) & giảm sát thương
+        Weakness,           // Giảm sát thương gây ra
+        Silence,            // Câm lặng / Tước vũ khí, không thể cast skill
+        Shield,             // Khiên chắn hấp thụ sát thương
+        Immunity,           // Miễn nhiễm khống chế (Crowd Control Immunity)
         AttackBuff,         // Tăng sát thương gây ra
         DefenseBuff,        // Giảm sát thương nhận vào
         SpeedBuff,          // Tăng tốc độ di chuyển

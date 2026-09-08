@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.StatusEffectSO
   statusId: status_burn
   statusName: Burn
-  description: Target is ignited, taking periodic Fire damage every second.
+  description: Deals periodic Fire damage every second.
   icon: {fileID: 0}
   statusType: 7
   isHarmful: 1
-  stackType: 0
-  maxStacks: 1
+  stackType: 2
+  maxStacks: 5
   tickInterval: 1
   statusVfxPrefab: {fileID: 0}

@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
+  m_Name: Card_TwinStrike
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
+  cardId: atk_twin_strike
+  cardName: Twin Strike
+  description: Deal 2 consecutive hits of 18 damage each (36 total).
+  cardArtwork: {fileID: 0}
+  rarity: 0
+  element: 0
+  cardType: 0
+  initialCooldown: 1.8
+  castTime: 0.3
+  targetType: 1
+  castRange: 3.5
+  effectRadius: 0
+  effects:
+  - {fileID: 11400000, guid: ecd66a1ed3861ca4984108b5ee4c9d99, type: 2}
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  animationTriggerName: CastSpell
+  primaryAIIntent: 0
+  baseUtilityWeight: 60
+  emergencyThreshold: 0.3

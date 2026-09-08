@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3e080392248d654c91ea844fbd84140, type: 3}
+  m_Name: Leader_Ignis
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.LeaderCardSO
+  leaderId: leader_ignis
+  leaderName: Ignis, the Spellreaver
+  leaderPortrait: {fileID: 0}
+  characterLore: A pyromancer who channels chaotic flame bursts whenever fire engulfs
+    his adversaries.
+  baseBonusHp: 100
+  cooldownRecoveryRate: 1.05
+  primaryElement: 1
+  passiveSkill: {fileID: 11400000, guid: aa002639cafaffa45a1adb93f62e5c2f, type: 2}
+  ultimateAbilityCard: {fileID: 11400000, guid: b303f0d651568f9448b0df486013e3f6, type: 2}
+  ultimateChargeRequired: 100

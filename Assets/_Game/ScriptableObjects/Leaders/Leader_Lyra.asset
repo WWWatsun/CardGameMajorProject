@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3e080392248d654c91ea844fbd84140, type: 3}
+  m_Name: Leader_Lyra
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.LeaderCardSO
+  leaderId: leader_lyra
+  leaderName: Lyra, Weaver of Souls
+  leaderPortrait: {fileID: 0}
+  characterLore: A serene spiritualist who weaves restorative soul light into every
+    cadence of combat.
+  baseBonusHp: 120
+  cooldownRecoveryRate: 1
+  primaryElement: 5
+  passiveSkill: {fileID: 11400000, guid: cfc9751d4223f9a438547a6eb625ef03, type: 2}
+  ultimateAbilityCard: {fileID: 11400000, guid: d6bc0442929628b4f9ec07ba963a0666, type: 2}
+  ultimateChargeRequired: 100

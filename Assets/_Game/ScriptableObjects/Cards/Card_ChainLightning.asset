@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
+  m_Name: Card_ChainLightning
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
+  cardId: atk_chain_lightning
+  cardName: Chain Lightning
+  description: Deal 35 damage, leaping to up to 2 additional nearby targets.
+  cardArtwork: {fileID: 0}
+  rarity: 2
+  element: 4
+  cardType: 0
+  initialCooldown: 2.8
+  castTime: 0.4
+  targetType: 1
+  castRange: 12
+  effectRadius: 6
+  effects:
+  - {fileID: 11400000, guid: 4ad654d878ab30148987180825c07b51, type: 2}
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  animationTriggerName: CastSpell
+  primaryAIIntent: 0
+  baseUtilityWeight: 75
+  emergencyThreshold: 0.3

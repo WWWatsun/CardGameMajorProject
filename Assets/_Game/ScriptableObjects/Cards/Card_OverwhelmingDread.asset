@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
+  m_Name: Card_OverwhelmingDread
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
+  cardId: skl_overwhelming_dread
+  cardName: Overwhelming Dread
+  description: Apply 1 stack of Break and 1 stack of Weakness to all active enemies.
+  cardArtwork: {fileID: 0}
+  rarity: 2
+  element: 6
+  cardType: 1
+  initialCooldown: 3
+  castTime: 0.5
+  targetType: 2
+  castRange: 15
+  effectRadius: 0
+  effects:
+  - {fileID: 11400000, guid: 898257ad7fccce442996de15805cd807, type: 2}
+  - {fileID: 11400000, guid: 8674a6f52b348be4eb62819e3c560c28, type: 2}
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  animationTriggerName: CastSpell
+  primaryAIIntent: 3
+  baseUtilityWeight: 75
+  emergencyThreshold: 0.3
