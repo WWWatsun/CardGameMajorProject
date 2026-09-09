@@ -5,13 +5,21 @@ namespace Game.Editor.CardGameHub
 {
     public class CoreSettingsWindow : EditorWindow
     {
+        private enum CoreTab
+        {
+            GameCoreSettings,
+            TestPlayerDeck
+        }
+
+        private CoreTab _currentTab = CoreTab.GameCoreSettings;
         private CoreSettingsTab _coreSettingsTab;
+        private TestPlayerDeckTab _testPlayerDeckTab;
 
         [MenuItem("Window/Core Settings", false, 2001)]
         public static void OpenWindow()
         {
             var window = GetWindow<CoreSettingsWindow>("Core Settings");
-            window.minSize = new Vector2(550, 480);
+            window.minSize = new Vector2(650, 520);
             window.Show();
         }
 
@@ -25,14 +33,59 @@ namespace Game.Editor.CardGameHub
                 _coreSettingsTab = new CoreSettingsTab();
             }
             _coreSettingsTab.Initialize();
+
+            if (_testPlayerDeckTab == null)
+            {
+                _testPlayerDeckTab = new TestPlayerDeckTab();
+            }
+            _testPlayerDeckTab.Initialize();
         }
 
         private void OnGUI()
         {
-            if (_coreSettingsTab != null)
+            DrawToolbar();
+            EditorGUILayout.Space(2);
+
+            switch (_currentTab)
             {
-                _coreSettingsTab.Draw();
+                case CoreTab.GameCoreSettings:
+                    if (_coreSettingsTab != null)
+                    {
+                        _coreSettingsTab.Draw();
+                    }
+                    break;
+                case CoreTab.TestPlayerDeck:
+                    if (_testPlayerDeckTab != null)
+                    {
+                        _testPlayerDeckTab.Draw();
+                    }
+                    break;
             }
+        }
+
+        private void DrawToolbar()
+        {
+            EditorGUILayout.BeginHorizontal(UnityEditor.EditorStyles.toolbar);
+
+            if (GUILayout.Toggle(_currentTab == CoreTab.GameCoreSettings, "General Core Settings", UnityEditor.EditorStyles.toolbarButton, GUILayout.Width(160)))
+            {
+                _currentTab = CoreTab.GameCoreSettings;
+            }
+
+            if (GUILayout.Toggle(_currentTab == CoreTab.TestPlayerDeck, "Test Player Deck", UnityEditor.EditorStyles.toolbarButton, GUILayout.Width(160)))
+            {
+                _currentTab = CoreTab.TestPlayerDeck;
+            }
+
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button("Refresh", UnityEditor.EditorStyles.toolbarButton, GUILayout.Width(70)))
+            {
+                _coreSettingsTab?.Initialize();
+                _testPlayerDeckTab?.Initialize();
+            }
+
+            EditorGUILayout.EndHorizontal();
         }
     }
 }

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f54590aeaaf8a134ea619c341fa7b24a, type: 3}
+  m_Name: TestPlayerDeck
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PlayerDeckDataSO
+  deckName: Test Player Deck
+  leaderCard: {fileID: 11400000, guid: e6737c75d2de7684f93076dd2747c641, type: 2}
+  cards:
+  - {fileID: 11400000, guid: a1305257c3a837245b44161ba849b950, type: 2}
+  - {fileID: 11400000, guid: f403762442c5ce44fa68d6b69072931c, type: 2}
+  - {fileID: 11400000, guid: 3fe1c892b82659541ad81ae462b9f4d5, type: 2}
+  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
+  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
+  - {fileID: 11400000, guid: ddf0ff45b190fbe41a504bd7031847a3, type: 2}
+  - {fileID: 11400000, guid: 29c9898ae7498c047afa69f461fda22d, type: 2}
+  - {fileID: 11400000, guid: 81ffed2638c76a144904a427f10f5d6c, type: 2}
+  - {fileID: 11400000, guid: e6cc66fa92df1d14f9648a01e13f94d0, type: 2}
+  - {fileID: 11400000, guid: 9290129e7f9491f4a9a6f2ed890090f9, type: 2}
+  - {fileID: 11400000, guid: b24d02bb6f48a1049a7ab8791d15519a, type: 2}
+  - {fileID: 11400000, guid: 529df93714f034a4b957cfb7d9e32881, type: 2}
+  - {fileID: 11400000, guid: bbe343a1ed61e9145b019c3994ebb8b6, type: 2}
+  - {fileID: 11400000, guid: 5162c1be392c9764b97c979a9ed23241, type: 2}
+  - {fileID: 11400000, guid: 87e47c1b50a8b354ea08bf66375e8125, type: 2}
+  - {fileID: 11400000, guid: 82d44ccb3c591bb479769d19f3fc17da, type: 2}
+  - {fileID: 11400000, guid: 437f1ea6adca7b04e992bc1956c37819, type: 2}
+  - {fileID: 11400000, guid: 081abb0fc974c1448a4875928f3f33da, type: 2}
+  - {fileID: 11400000, guid: 17c0cbb626a397e4a9d5120e69ae8be1, type: 2}
+  - {fileID: 11400000, guid: ebbb0e7aa0d018b4ca7c1d8c2eac7a67, type: 2}
