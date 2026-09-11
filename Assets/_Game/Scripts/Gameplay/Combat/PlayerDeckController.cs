@@ -62,9 +62,34 @@ namespace Game.Gameplay.Combat
         public event Action OnHandUpdated;
         public event Action<int, int> OnPileCountsChanged;
 
+        public ICombatEntity CombatEntity
+        {
+            get
+            {
+                if (_combatEntity == null)
+                {
+                    _combatEntity = GetComponent<ICombatEntity>();
+                    if (_combatEntity == null)
+                    {
+                        _combatEntity = FindFirstObjectByType<Entities.PlayerCombatEntity>();
+                    }
+                }
+                return _combatEntity;
+            }
+        }
+
+        public void SetCombatEntity(ICombatEntity entity)
+        {
+            _combatEntity = entity;
+        }
+
         private void Awake()
         {
-            _combatEntity = GetComponent<ICombatEntity>();
+            if (_combatEntity == null)
+            {
+                _combatEntity = GetComponent<ICombatEntity>();
+            }
+
             _deckSystem = new CardDeckSystem();
 
             HookDeckEvents();
@@ -139,7 +164,13 @@ namespace Game.Gameplay.Combat
         {
             if (_deckSystem == null) return false;
 
-            ICombatEntity caster = _combatEntity;
+            ICombatEntity caster = CombatEntity;
+            if (caster != null && !caster.IsAlive)
+            {
+                Debug.LogWarning("[PlayerDeckController] Cannot play card: Player is dead!");
+                return false;
+            }
+
             return _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection);
         }
 
@@ -154,7 +185,13 @@ namespace Game.Gameplay.Combat
         {
             if (_deckSystem == null) return false;
 
-            ICombatEntity caster = _combatEntity;
+            ICombatEntity caster = CombatEntity;
+            if (caster != null && !caster.IsAlive)
+            {
+                Debug.LogWarning("[PlayerDeckController] Cannot play card: Player is dead!");
+                return false;
+            }
+
             return _deckSystem.PlayCardByIndex(handIndex, caster, target, aimPosition, aimDirection);
         }
 
@@ -163,6 +200,7 @@ namespace Game.Gameplay.Combat
         /// </summary>
         public bool CanPlayCard(RuntimeCard card)
         {
+            if (CombatEntity != null && !CombatEntity.IsAlive) return false;
             return _deckSystem != null && _deckSystem.CanPlayCard(card);
         }
 

@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Game.Core.Cards;
+using Game.Core.Combat;
+using Game.Core.Interfaces;
+
+namespace Game.Gameplay.Combat.Entities
+{
+    /// <summary>
+    /// Base MonoBehaviour implementing ICombatEntity for combat units (Player, Boss, Minions).
+    /// </summary>
+    public abstract class CombatEntityBase : MonoBehaviour, ICombatEntity
+    {
+        [Header("Entity Info")]
+        [SerializeField] protected string entityId = "entity_id";
+        [SerializeField] protected string entityName = "Combat Entity";
+        [SerializeField] protected int factionId = 0; // 0 = Player Team, 1 = Enemy Team
+
+        [Header("Health & Stats")]
+        [SerializeField] protected int maxHp = 100;
+        [SerializeField] protected int currentHp = 100;
+
+        protected readonly Dictionary<StatusEffectType, float> _activeStatuses = new Dictionary<StatusEffectType, float>();
+
+        public string EntityId => entityId;
+        public string EntityName => entityName;
+        public bool IsAlive => currentHp > 0;
+        public int CurrentHp => currentHp;
+        public int MaxHp => maxHp;
+        public int FactionId => factionId;
+        public Vector3 Position => transform.position;
+        public Transform Transform => transform;
+
+        // Events
+        public event Action<int, int> OnHealthChanged; // currentHp, maxHp
+        public event Action<DamageInfo> OnDamageTaken;
+        public event Action<int> OnHealed;
+        public event Action OnDeath;
+
+        protected virtual void Awake()
+        {
+            if (currentHp <= 0 || currentHp > maxHp)
+            {
+                currentHp = maxHp;
+            }
+        }
+
+        protected virtual void Start()
+        {
+            OnHealthChanged?.Invoke(currentHp, maxHp);
+        }
+
+        public virtual void TakeDamage(DamageInfo damageInfo)
+        {
+            if (!IsAlive) return;
+
+            int damage = Mathf.Max(0, damageInfo.Amount);
+            currentHp = Mathf.Max(0, currentHp - damage);
+
+            OnDamageTaken?.Invoke(damageInfo);
+            OnHealthChanged?.Invoke(currentHp, maxHp);
+
+            if (damageInfo.BreakGaugeDamage > 0f)
+            {
+                ApplyBreakDamage(damageInfo.BreakGaugeDamage);
+            }
+
+            if (currentHp <= 0)
+            {
+                Die();
+            }
+        }
+
+        public virtual void RestoreHealth(int amount)
+        {
+            if (!IsAlive || amount <= 0) return;
+
+            int actualHeal = Mathf.Min(amount, maxHp - currentHp);
+            currentHp += actualHeal;
+
+            OnHealed?.Invoke(actualHeal);
+            OnHealthChanged?.Invoke(currentHp, maxHp);
+        }
+
+        public virtual void ApplyBreakDamage(float breakDamage)
+        {
+            // Default entities might not have break gauges, overridden in Boss
+        }
+
+        public virtual void ApplyStatus(StatusEffectSO statusEffect, float duration, float flatValue)
+        {
+            if (statusEffect == null || !IsAlive) return;
+
+            _activeStatuses[statusEffect.StatusType] = duration;
+        }
+
+        public virtual void RemoveStatus(StatusEffectType statusType)
+        {
+            if (_activeStatuses.ContainsKey(statusType))
+            {
+                _activeStatuses.Remove(statusType);
+            }
+        }
+
+        public virtual bool HasStatus(StatusEffectType statusType)
+        {
+            return _activeStatuses.ContainsKey(statusType);
+        }
+
+        protected virtual void Die()
+        {
+            OnDeath?.Invoke();
+            Debug.Log($"[{EntityName}] has been defeated.");
+        }
+    }
+}

@@ -13,6 +13,7 @@ namespace Game.Gameplay.Combat
         private PlayerDeckController _controller;
         private string _lastEventLog = "Match started: 5 cards drawn.";
         private Vector2 _combatLogScroll;
+        [SerializeField] private bool showDebugGUI = false;
 
         private void Awake()
         {
@@ -22,6 +23,21 @@ namespace Game.Gameplay.Combat
             _controller.OnCardPlayed += (card, ctx) => Log($"Played card: {card?.Data?.CardName} -> Moved to Discard Pile.");
             _controller.OnCardReady += card => Log($"Card ready: {card?.Data?.CardName} is now PLAYABLE!");
             _controller.OnDeckReshuffled += count => Log($"<color=yellow>Draw Pile depleted! Reshuffled {count} cards from Discard Pile into Draw Pile!</color>");
+        }
+
+        private void Update()
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.tabKey.wasPressedThisFrame)
+            {
+                showDebugGUI = !showDebugGUI;
+            }
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.GetKeyDown(KeyCode.Tab))
+            {
+                showDebugGUI = !showDebugGUI;
+            }
+#endif
         }
 
         private void Log(string msg)
@@ -36,11 +52,26 @@ namespace Game.Gameplay.Combat
 
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(1.25f, 1.25f, 1f));
 
+            if (!showDebugGUI)
+            {
+                if (GUI.Button(new Rect(15, 15, 140, 30), "Show Debug Panel (Tab)"))
+                {
+                    showDebugGUI = true;
+                }
+                return;
+            }
+
             GUILayout.BeginArea(new Rect(15, 15, 450, 600));
 
             // Title
             GUI.color = Color.cyan;
+            GUILayout.BeginHorizontal();
             GUILayout.Label("=== REAL-TIME DECK & HAND COMBAT TESTER ===", EditorStyles(14, true));
+            if (GUILayout.Button("Hide", GUILayout.Width(60)))
+            {
+                showDebugGUI = false;
+            }
+            GUILayout.EndHorizontal();
             GUI.color = Color.white;
 
             // Pile Counts

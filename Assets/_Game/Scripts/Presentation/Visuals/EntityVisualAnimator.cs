@@ -1,0 +1,312 @@
+using UnityEngine;
+using DG.Tweening;
+using Game.Core.Cards;
+using Game.Core.Combat;
+using Game.Core.Interfaces;
+using Game.Gameplay.Combat;
+using Game.Gameplay.Combat.Entities;
+
+namespace Game.Presentation.Visuals
+{
+    /// <summary>
+    /// Handles procedural DOTween animations for 2D World entities (Player, Boss).
+    /// Built for clean transition: if an Animator component is attached in the future,
+    /// it triggers Animator parameters instead of / in addition to DOTween animations.
+    /// </summary>
+    public class EntityVisualAnimator : MonoBehaviour
+    {
+        [Header("Animator Support (Future Replacement)")]
+        [Tooltip("Optional Animator component. If assigned, triggers will be forwarded here.")]
+        [SerializeField] private Animator animator;
+        [Tooltip("If true, also plays procedural DOTween movement/squash even when Animator is present.")]
+        [SerializeField] private bool useProceduralTweenWithAnimator = false;
+
+        [Header("Visual Components")]
+        [SerializeField] private SpriteRenderer spriteRenderer;
+
+        [Header("Tween Animation Settings")]
+        [SerializeField] private float lungeDistance = 0.8f;
+        [SerializeField] private float castDuration = 0.35f;
+        [SerializeField] private Color hitColor = new Color(1f, 0.3f, 0.3f, 1f);
+
+        private Vector3 _initialLocalPosition;
+        private Vector3 _initialScale;
+        private Color _initialColor;
+
+        private CombatEntityBase _combatEntity;
+        private Tween _colorTween;
+
+        private void Awake()
+        {
+            _initialLocalPosition = transform.localPosition;
+            _initialScale = transform.localScale;
+
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+
+            if (spriteRenderer != null)
+            {
+                _initialColor = spriteRenderer.color;
+            }
+
+            if (animator == null)
+            {
+                animator = GetComponentInChildren<Animator>();
+            }
+
+            _combatEntity = GetComponent<CombatEntityBase>();
+        }
+
+        private void Start()
+        {
+            HookEntityEvents();
+        }
+
+        private void OnDestroy()
+        {
+            UnhookEntityEvents();
+            KillAllTweens();
+        }
+
+        private void HookEntityEvents()
+        {
+            if (_combatEntity != null)
+            {
+                _combatEntity.OnDamageTaken += HandleDamageTaken;
+                _combatEntity.OnDeath += HandleDeath;
+            }
+
+            // If this is the Player, listen to Card Played events from PlayerDeckController
+            if (_combatEntity is PlayerCombatEntity)
+            {
+                var deckController = FindFirstObjectByType<PlayerDeckController>();
+                if (deckController != null)
+                {
+                    deckController.OnCardPlayed += HandleCardPlayed;
+                }
+            }
+
+            // If this is the Boss, listen to Boss attack event
+            if (_combatEntity is BossCombatEntity boss)
+            {
+                boss.OnAttackTriggered += HandleBossAttack;
+                boss.OnBreakStarted += HandleBossBreakStarted;
+                boss.OnBreakRecovered += HandleBossBreakRecovered;
+            }
+        }
+
+        private void UnhookEntityEvents()
+        {
+            if (_combatEntity != null)
+            {
+                _combatEntity.OnDamageTaken -= HandleDamageTaken;
+                _combatEntity.OnDeath -= HandleDeath;
+            }
+
+            var deckController = FindFirstObjectByType<PlayerDeckController>();
+            if (deckController != null)
+            {
+                deckController.OnCardPlayed -= HandleCardPlayed;
+            }
+
+            if (_combatEntity is BossCombatEntity boss)
+            {
+                boss.OnAttackTriggered -= HandleBossAttack;
+                boss.OnBreakStarted -= HandleBossBreakStarted;
+                boss.OnBreakRecovered -= HandleBossBreakRecovered;
+            }
+        }
+
+        #region Event Handlers
+
+        private void HandleCardPlayed(RuntimeCard card, EffectContext context)
+        {
+            PlayCardCastAnimation(card, context?.PrimaryTarget);
+        }
+
+        private void HandleBossAttack(ICombatEntity target)
+        {
+            PlayBossAttackAnimation(target);
+        }
+
+        private void HandleDamageTaken(DamageInfo info)
+        {
+            PlayHitReaction();
+        }
+
+        private void HandleDeath()
+        {
+            PlayDeathAnimation();
+        }
+
+        private void HandleBossBreakStarted()
+        {
+            // Tint boss bluish-grey when broken
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                _colorTween = spriteRenderer.DOColor(new Color(0.6f, 0.7f, 0.9f, 0.75f), 0.3f);
+            }
+            transform.DOShakePosition(0.4f, 0.2f, 15);
+        }
+
+        private void HandleBossBreakRecovered()
+        {
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                _colorTween = spriteRenderer.DOColor(_initialColor, 0.3f);
+            }
+            transform.DOPunchScale(Vector3.one * 0.2f, 0.3f);
+        }
+
+        #endregion
+
+        #region Procedural DOTween Animations
+
+        /// <summary>
+        /// Plays cast animation when player plays a card.
+        /// Lunges towards the target (or forward to the right), squashes and bounces back.
+        /// </summary>
+        public void PlayCardCastAnimation(RuntimeCard card, ICombatEntity target)
+        {
+            // If Animator is present, trigger Cast animation
+            if (animator != null)
+            {
+                string triggerName = card?.Data != null && !string.IsNullOrEmpty(card.Data.AnimationTriggerName)
+                    ? card.Data.AnimationTriggerName
+                    : "CastSpell";
+
+                animator.SetTrigger(triggerName);
+
+                if (!useProceduralTweenWithAnimator) return;
+            }
+
+            KillTransformTweens();
+
+            Vector3 lungeDir = Vector3.right;
+            if (target != null && target.Transform != null)
+            {
+                lungeDir = (target.Position - transform.position).normalized;
+            }
+
+            Vector3 lungeTarget = _initialLocalPosition + lungeDir * lungeDistance;
+
+            Sequence castSeq = DOTween.Sequence();
+
+            // 1. Squash anticipation
+            castSeq.Append(transform.DOScale(new Vector3(_initialScale.x * 1.2f, _initialScale.y * 0.8f, _initialScale.z), 0.08f).SetEase(Ease.OutQuad));
+
+            // 2. Lunge forward + stretch
+            castSeq.Append(transform.DOLocalMove(lungeTarget, castDuration * 0.4f).SetEase(Ease.OutQuad));
+            castSeq.Join(transform.DOScale(new Vector3(_initialScale.x * 0.9f, _initialScale.y * 1.15f, _initialScale.z), castDuration * 0.3f));
+
+            // 3. Return to base position with spring bounce
+            castSeq.Append(transform.DOLocalMove(_initialLocalPosition, castDuration * 0.5f).SetEase(Ease.OutBack));
+            castSeq.Join(transform.DOScale(_initialScale, castDuration * 0.5f).SetEase(Ease.OutBack));
+
+            // Subtle flash tint
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                spriteRenderer.color = Color.white;
+                _colorTween = spriteRenderer.DOColor(_initialColor, castDuration);
+            }
+        }
+
+        /// <summary>
+        /// Plays attack animation for the Boss.
+        /// Lunges towards player to the left and returns.
+        /// </summary>
+        public void PlayBossAttackAnimation(ICombatEntity target)
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger("Attack");
+                if (!useProceduralTweenWithAnimator) return;
+            }
+
+            KillTransformTweens();
+
+            Vector3 attackDir = Vector3.left;
+            if (target != null && target.Transform != null)
+            {
+                attackDir = (target.Position - transform.position).normalized;
+            }
+
+            Vector3 strikePos = _initialLocalPosition + attackDir * (lungeDistance * 1.5f);
+
+            Sequence atkSeq = DOTween.Sequence();
+
+            // 1. Wind back away from target
+            atkSeq.Append(transform.DOLocalMove(_initialLocalPosition - attackDir * 0.3f, 0.15f).SetEase(Ease.OutQuad));
+
+            // 2. Powerful forward slam strike
+            atkSeq.Append(transform.DOLocalMove(strikePos, 0.12f).SetEase(Ease.InQuad));
+            atkSeq.Join(transform.DOPunchScale(Vector3.one * 0.25f, 0.2f));
+
+            // 3. Recover to base position
+            atkSeq.Append(transform.DOLocalMove(_initialLocalPosition, 0.35f).SetEase(Ease.OutBack));
+            atkSeq.Join(transform.DOScale(_initialScale, 0.25f));
+        }
+
+        /// <summary>
+        /// Reaction when entity takes damage (hit flash and shake).
+        /// </summary>
+        public void PlayHitReaction()
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger("Hit");
+                if (!useProceduralTweenWithAnimator) return;
+            }
+
+            // Quick color flash
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                spriteRenderer.color = hitColor;
+                _colorTween = spriteRenderer.DOColor(_initialColor, 0.25f);
+            }
+
+            // Wobble / shake
+            transform.DOShakePosition(0.2f, new Vector3(0.18f, 0.18f, 0f), 16, 90f);
+        }
+
+        /// <summary>
+        /// Reaction on defeat.
+        /// </summary>
+        public void PlayDeathAnimation()
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger("Die");
+                if (!useProceduralTweenWithAnimator) return;
+            }
+
+            KillAllTweens();
+
+            Sequence deathSeq = DOTween.Sequence();
+            deathSeq.Append(transform.DOScale(Vector3.zero, 0.5f).SetEase(Ease.InBack));
+            if (spriteRenderer != null)
+            {
+                deathSeq.Join(spriteRenderer.DOFade(0f, 0.45f));
+            }
+        }
+
+        private void KillTransformTweens()
+        {
+            transform.DOKill();
+        }
+
+        public void KillAllTweens()
+        {
+            KillTransformTweens();
+            _colorTween?.Kill();
+        }
+
+        #endregion
+    }
+}

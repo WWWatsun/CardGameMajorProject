@@ -228,6 +228,11 @@ namespace Game.Core.Deck
                 return false;
             }
 
+            if (caster != null && !caster.IsAlive)
+            {
+                return false;
+            }
+
             card.TriggerCast();
 
             var context = new EffectContext(
