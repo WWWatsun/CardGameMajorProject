@@ -73,10 +73,20 @@ namespace Game.Gameplay.Combat.Entities
 
             OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
             OnAttackTimerUpdated?.Invoke(_attackTimer, attackInterval);
+
+            //Setup for Behavior Tree
+            Unity.Behavior.BehaviorGraphAgent behaviorGraphAgent = GetComponent<Unity.Behavior.BehaviorGraphAgent>();
+            if (behaviorGraphAgent != null)
+            {
+                behaviorGraphAgent.SetVariableValue<GameObject>("player_entity", targetPlayer.gameObject);
+                behaviorGraphAgent.SetVariableValue<float>("attack_interval", attackInterval);
+                behaviorGraphAgent.SetVariableValue<int>("attack_damage", attackDamage);
+            }
         }
 
         private void Update()
         {
+            /*
             if (!IsAlive) return;
 
             if (_isBroken)
@@ -85,7 +95,7 @@ namespace Game.Gameplay.Combat.Entities
                 _breakTimer -= Time.deltaTime;
                 if (_breakTimer <= 0f)
                 {
-                    RecoverFromBreak();
+                    //RecoverFromBreak();
                 }
             }
             else
@@ -96,10 +106,11 @@ namespace Game.Gameplay.Combat.Entities
 
                 if (_attackTimer <= 0f)
                 {
-                    PerformPeriodicAttack();
+                    //PerformPeriodicAttack();
                     _attackTimer = attackInterval;
                 }
             }
+            */
         }
 
         public override void TakeDamage(DamageInfo damageInfo)
@@ -131,14 +142,14 @@ namespace Game.Gameplay.Combat.Entities
 
             if (currentBreakGauge <= 0f)
             {
-                TriggerBreakState();
+                //TriggerBreakState();
             }
         }
 
         private void TriggerBreakState()
         {
             _isBroken = true;
-            _breakTimer = breakDuration;
+            //_breakTimer = breakDuration;
             currentBreakGauge = 0f;
 
             OnBreakStarted?.Invoke();
@@ -173,6 +184,39 @@ namespace Game.Gameplay.Combat.Entities
 
                 Debug.Log($"<color=orange>[BossCombatEntity] Boss attacked {targetPlayer.EntityName} for {attackDamage} damage!</color>");
             }
+        }
+
+        /// <summary>
+        /// Call functions from BT to handle Boss moves and state flows
+        /// </summary>
+        /// <param name="target"></param>
+
+        public void PerformAttackFromBT(PlayerCombatEntity target)
+        {
+            if (target == null || !target.IsAlive) return;
+
+            OnAttackTriggered?.Invoke(target);
+            DamageInfo bossDamage = new DamageInfo(this, attackDamage, ElementType.Neutral);
+            targetPlayer.TakeDamage(bossDamage);
+
+            Debug.Log($"<color=orange>[BossCombatEntity] Boss attacked {targetPlayer.EntityName} for {attackDamage} damage!</color>");
+        }
+
+        public void ApplyBreakFromBT()
+        {
+            _isBroken = true;
+            OnBreakStarted?.Invoke();
+        }
+
+        public void RemoveBreakFromBT()
+        {
+            _isBroken = false;
+            OnBreakRecovered?.Invoke();
+        }
+
+        public void UpdateAttackUIFromBT(float current, float interval)
+        {
+            OnAttackTimerUpdated?.Invoke(current, interval);
         }
     }
 }
