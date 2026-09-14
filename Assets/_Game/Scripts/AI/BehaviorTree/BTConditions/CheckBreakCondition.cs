@@ -12,6 +12,7 @@ public partial class CheckBreakCondition : Condition
     public override bool IsTrue()
     {
         BossCombatEntity boss = Agent.Value.GetComponent<BossCombatEntity>();
+        Debug.Log($"Boss Condition: {boss.CurrentBreakGauge}");
         return boss.CurrentBreakGauge <= 0;
     }
 

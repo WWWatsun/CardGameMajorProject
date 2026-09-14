@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4717ee85cc8ca1408e1f1f922281c9e, type: 3}
+  m_Name: Overlord
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Entites.BossesSO
+  bossId: overlord
+  bossName: Overlord
+  description: 
+  bossArtwork: {fileID: 0}
+  bossHp: 250
+  bossAtk: 15
+  bossAttackIntervals: 8
+  bossBreakGauge: 15
+  bossBreakDuration: 4
+  bossBreakMultiplier: 1.5
+  element: 0
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}

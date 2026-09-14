@@ -12,23 +12,34 @@ public partial class ApplyBreakAction : Action
     [SerializeReference] public BlackboardVariable<GameObject> Agent;
     private float breakDuration = 4f;
     private float counter = 0f;
+    BossCombatEntity boss;
+    float breakbar;
 
     protected override Status OnStart()
     {
-        BossCombatEntity boss = Agent.Value.GetComponent<BossCombatEntity>();
+        boss = Agent.Value.GetComponent<BossCombatEntity>();
+        breakDuration = boss.BreakDuration;
+        counter = 0f;
         boss.ApplyBreakFromBT();
+        Debug.Log("[BTApplyBreak] Boss has entered the break phase");
         return Status.Running;
     }
 
     protected override Status OnUpdate()
     {
         counter += Time.deltaTime;
-        if (counter >= breakDuration) return Status.Success;
+        if (counter >= breakDuration)
+        {
+            return Status.Success;
+        }
         return Status.Running;
     }
 
     protected override void OnEnd()
     {
+        Debug.Log($"[ApplyBreak] Pause {counter} from Apply");
+        boss.RemoveBreakFromBT();
     }
 }
+
 

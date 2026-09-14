@@ -14,6 +14,7 @@ public partial class WaitSecondsAction : Action
     protected override Status OnStart()
     {
         m_timer = 0f;
+        Debug.Log("[Counter:] start");
         return Status.Running;
     }
 

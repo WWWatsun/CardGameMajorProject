@@ -3,6 +3,7 @@ using UnityEngine;
 using Game.Core.Cards;
 using Game.Core.Combat;
 using Game.Core.Interfaces;
+using Game.Core.Entites;
 
 namespace Game.Gameplay.Combat.Entities
 {
@@ -15,6 +16,9 @@ namespace Game.Gameplay.Combat.Entities
     /// </summary>
     public class BossCombatEntity : CombatEntityBase
     {
+        [Header("Boss Identity")]
+        [SerializeField] private BossesSO bossData;
+
         [Header("Break Gauge (Stagger System)")]
         [SerializeField] private float maxBreakGauge = 100f;
         [SerializeField] private float currentBreakGauge = 100f;
@@ -32,6 +36,7 @@ namespace Game.Gameplay.Combat.Entities
 
         public float MaxBreakGauge => maxBreakGauge;
         public float CurrentBreakGauge => currentBreakGauge;
+        public float BreakDuration => breakDuration;
         public bool IsBroken => _isBroken;
         public float BreakTimer => _breakTimer;
         public float AttackInterval => attackInterval;
@@ -46,16 +51,19 @@ namespace Game.Gameplay.Combat.Entities
 
         protected override void Awake()
         {
+            //Add Boss Data into the statline via ScriptableObject
             entityId = "boss_overlord";
             entityName = "Boss";
             factionId = 1; // Enemy Team
+            maxHp = bossData.BossHp;
+            currentHp = maxHp;
 
-            if (maxHp <= 100)
-            {
-                maxHp = 500;
-                currentHp = 500;
-            }
+            attackDamage = bossData.BossAtk;
+            attackInterval = bossData.BossAttackIntervals;
 
+            maxBreakGauge = bossData.BossBreakGauge;
+            breakDuration = bossData.BossBreakDuration;
+            breakVulnerabilityMultiplier = bossData.BossBreakMultiplier;
             currentBreakGauge = maxBreakGauge;
             _attackTimer = attackInterval;
 
@@ -211,7 +219,9 @@ namespace Game.Gameplay.Combat.Entities
         public void RemoveBreakFromBT()
         {
             _isBroken = false;
+            currentBreakGauge = maxBreakGauge;
             OnBreakRecovered?.Invoke();
+            OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
         }
 
         public void UpdateAttackUIFromBT(float current, float interval)
