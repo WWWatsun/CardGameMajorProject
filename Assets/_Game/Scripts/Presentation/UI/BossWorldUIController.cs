@@ -62,6 +62,32 @@ namespace Game.Presentation.UI
             }
         }
 
+        /// <summary>
+        /// Ép buộc làm mới toàn bộ giao diện Boss (HP bar, Break bar, Text) từ Server Snapshot.
+        /// Đảm bảo UI luôn hiển thị chính xác ngay cả khi reconnect hoặc khi giá trị không đổi.
+        /// </summary>
+        public void ForceRefreshUI(int hp, int maxHp, float breakGauge, float maxBreak, float atkTimer = -1f, float atkInterval = -1f)
+        {
+            gameObject.SetActive(true);
+            if (transform.parent != null && !transform.parent.gameObject.activeSelf)
+            {
+                transform.parent.gameObject.SetActive(true);
+            }
+
+            if (nameText != null && bossEntity != null)
+            {
+                nameText.text = bossEntity.EntityName;
+            }
+
+            UpdateHp(hp, maxHp, immediate: true);
+            UpdateBreak(breakGauge, maxBreak, immediate: true);
+
+            if (atkTimer >= 0f && atkInterval > 0f)
+            {
+                HandleAttackTimerUpdated(atkTimer, atkInterval);
+            }
+        }
+
         private void OnDestroy()
         {
             if (bossEntity != null)
@@ -116,6 +142,12 @@ namespace Game.Presentation.UI
             if (breakFillImage != null)
             {
                 breakFillImage.color = normalBreakColor;
+            }
+
+            if (attackTimerText != null)
+            {
+                float t = bossEntity != null ? bossEntity.CurrentAttackTimer : 0f;
+                attackTimerText.text = $"Attack in: {Mathf.Max(0f, t):F1}s";
             }
         }
 

@@ -41,6 +41,13 @@ namespace Game.Presentation.Visuals
             _initialLocalPosition = transform.localPosition;
             _initialScale = transform.localScale;
 
+            _combatEntity = GetComponent<CombatEntityBase>();
+            if (_initialScale == Vector3.zero || _initialScale.x > 10f)
+            {
+                _initialScale = (_combatEntity is BossCombatEntity) ? new Vector3(2.2f, 2.2f, 1f) : new Vector3(1.6f, 1.6f, 1f);
+                transform.localScale = _initialScale;
+            }
+
             if (spriteRenderer == null)
             {
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -55,8 +62,6 @@ namespace Game.Presentation.Visuals
             {
                 animator = GetComponentInChildren<Animator>();
             }
-
-            _combatEntity = GetComponent<CombatEntityBase>();
         }
 
         private void Start()
@@ -159,7 +164,11 @@ namespace Game.Presentation.Visuals
                 _colorTween?.Kill();
                 _colorTween = spriteRenderer.DOColor(_initialColor, 0.3f);
             }
-            transform.DOPunchScale(Vector3.one * 0.2f, 0.3f);
+            KillTransformTweens();
+            transform.DOPunchScale(Vector3.one * 0.2f, 0.3f).OnComplete(() =>
+            {
+                transform.localScale = _initialScale;
+            });
         }
 
         #endregion
@@ -206,6 +215,11 @@ namespace Game.Presentation.Visuals
             // 3. Return to base position with spring bounce
             castSeq.Append(transform.DOLocalMove(_initialLocalPosition, castDuration * 0.5f).SetEase(Ease.OutBack));
             castSeq.Join(transform.DOScale(_initialScale, castDuration * 0.5f).SetEase(Ease.OutBack));
+            castSeq.OnComplete(() =>
+            {
+                transform.localPosition = _initialLocalPosition;
+                transform.localScale = _initialScale;
+            });
 
             // Subtle flash tint
             if (spriteRenderer != null)
@@ -250,6 +264,11 @@ namespace Game.Presentation.Visuals
             // 3. Recover to base position
             atkSeq.Append(transform.DOLocalMove(_initialLocalPosition, 0.35f).SetEase(Ease.OutBack));
             atkSeq.Join(transform.DOScale(_initialScale, 0.25f));
+            atkSeq.OnComplete(() =>
+            {
+                transform.localPosition = _initialLocalPosition;
+                transform.localScale = _initialScale;
+            });
         }
 
         /// <summary>
@@ -299,12 +318,29 @@ namespace Game.Presentation.Visuals
         private void KillTransformTweens()
         {
             transform.DOKill();
+            transform.localPosition = _initialLocalPosition;
+            transform.localScale = _initialScale;
         }
 
         public void KillAllTweens()
         {
             KillTransformTweens();
             _colorTween?.Kill();
+        }
+
+        /// <summary>
+        /// Khôi phục trạng thái hiển thị chuẩn (vị trí, kích thước, màu sắc) cho thực thể khi hồi sinh hoặc khi nhận Server Reconciliation.
+        /// </summary>
+        public void ResetVisualState(bool forceRevive = false)
+        {
+            KillAllTweens();
+            transform.localPosition = _initialLocalPosition;
+            transform.localScale = _initialScale;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = _initialColor;
+            }
+            gameObject.SetActive(true);
         }
 
         #endregion

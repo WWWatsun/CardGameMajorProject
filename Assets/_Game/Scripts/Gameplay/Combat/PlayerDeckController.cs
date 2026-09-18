@@ -6,6 +6,7 @@ using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.Core.Interfaces;
 using Game.Core.Settings;
+using Game.Networking.Connection;
 
 namespace Game.Gameplay.Combat
 {
@@ -117,8 +118,21 @@ namespace Game.Gameplay.Combat
             _deckSystem.OnCardDiscarded += card => OnCardDiscarded?.Invoke(card);
             _deckSystem.OnCardReady += card => OnCardReady?.Invoke(card);
             _deckSystem.OnDeckReshuffled += count => OnDeckReshuffled?.Invoke(count);
-            _deckSystem.OnHandUpdated += () => OnHandUpdated?.Invoke();
+            _deckSystem.OnHandUpdated += () =>
+            {
+                OnHandUpdated?.Invoke();
+                SyncHandWithServer();
+            };
             _deckSystem.OnPileCountsChanged += (draw, discard) => OnPileCountsChanged?.Invoke(draw, discard);
+        }
+
+        public void SyncHandWithServer()
+        {
+            var dispatcher = FindFirstObjectByType<Game.Networking.Connection.NetworkActionDispatcher>();
+            if (dispatcher != null && dispatcher.IsSpawned && !dispatcher.IsServer)
+            {
+                dispatcher.RegisterClientHandToServer();
+            }
         }
 
         /// <summary>
@@ -151,6 +165,8 @@ namespace Game.Gameplay.Combat
             _deckSystem.Initialize(deckCards, startingHand: handSize, maxHand: handSize);
 
             Debug.Log($"[PlayerDeckController] Initialized deck with {deckCards.Count} cards. Drawn initial {HandCount} cards into hand. Draw Pile: {DrawPileCount}.");
+
+            SyncHandWithServer();
         }
 
         /// <summary>
@@ -162,7 +178,7 @@ namespace Game.Gameplay.Combat
             Vector3? aimPosition = null,
             Vector3? aimDirection = null)
         {
-            if (_deckSystem == null) return false;
+            if (_deckSystem == null || card == null) return false;
 
             ICombatEntity caster = CombatEntity;
             if (caster != null && !caster.IsAlive)
@@ -171,6 +187,42 @@ namespace Game.Gameplay.Combat
                 return false;
             }
 
+            if (!CanPlayCard(card))
+            {
+                return false;
+            }
+
+            var manager = NetworkConnectionManager.Instance != null ? NetworkConnectionManager.Instance : FindFirstObjectByType<NetworkConnectionManager>();
+            if (manager != null && manager.IsConnected)
+            {
+                var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
+                if (bridge != null)
+                {
+                    string targetId = target != null ? target.EntityId : null;
+                    int handIdx = -1;
+                    if (_deckSystem != null && _deckSystem.Hand != null)
+                    {
+                        for (int i = 0; i < _deckSystem.Hand.Count; i++)
+                        {
+                            if (_deckSystem.Hand[i] == card) { handIdx = i; break; }
+                        }
+                    }
+                    string cardId = card.Data != null ? (!string.IsNullOrEmpty(card.Data.CardId) ? card.Data.CardId : card.Data.CardName) : null;
+                    bool submitted = bridge.SubmitPlayCard(card.RuntimeInstanceId, targetId, aimPosition ?? Vector3.zero, cardId, handIdx);
+                    if (submitted)
+                    {
+                        if (!manager.IsHost)
+                        {
+                            // Trên Remote Client: Discard cục bộ dự đoán (Prediction)
+                            _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection);
+                        }
+                        return true;
+                    }
+                    return false;
+                }
+            }
+
+            // Fallback nếu không kết nối mạng
             return _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection);
         }
 
@@ -184,15 +236,23 @@ namespace Game.Gameplay.Combat
             Vector3? aimDirection = null)
         {
             if (_deckSystem == null) return false;
+            RuntimeCard cardToPlay = (handIndex >= 0 && handIndex < HandCount) ? Hand[handIndex] : null;
+            if (cardToPlay == null) return false;
+            return TryPlayCard(cardToPlay, target, aimPosition, aimDirection);
+        }
 
-            ICombatEntity caster = CombatEntity;
-            if (caster != null && !caster.IsAlive)
+        private void NotifyNetworkCardPlayed(RuntimeCard card, ICombatEntity target, Vector3? aimPosition)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsConnected)
             {
-                Debug.LogWarning("[PlayerDeckController] Cannot play card: Player is dead!");
-                return false;
+                var bridge = NetworkCombatBridge.Instance;
+                if (bridge != null)
+                {
+                    string targetId = target != null ? target.EntityId : null;
+                    bridge.SubmitPlayCard(card.RuntimeInstanceId, targetId, aimPosition ?? Vector3.zero);
+                }
             }
-
-            return _deckSystem.PlayCardByIndex(handIndex, caster, target, aimPosition, aimDirection);
         }
 
         /// <summary>
@@ -220,7 +280,7 @@ namespace Game.Gameplay.Combat
             return _deckSystem != null && _deckSystem.DiscardCard(card, drawReplacement);
         }
 
-        private List<CardDataSO> ResolveDeckCards()
+        public List<CardDataSO> ResolveDeckCards()
         {
             var result = new List<CardDataSO>();
 

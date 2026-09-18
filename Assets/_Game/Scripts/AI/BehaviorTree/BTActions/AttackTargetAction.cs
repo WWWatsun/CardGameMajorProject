@@ -15,13 +15,30 @@ public partial class AttackTargetAction : Action
     [SerializeReference] public BlackboardVariable<GameObject> Target;
     protected override Status OnStart()
     {
-        BossCombatEntity boss = Agent.Value.GetComponent<BossCombatEntity>();
-        PlayerCombatEntity player = Target.Value.GetComponent<PlayerCombatEntity>();
-
-        if (boss != null && player != null)
+        if (Agent == null || Agent.Value == null || Target == null || Target.Value == null)
         {
-            Debug.Log("Boss Attack");
-            boss.PerformAttackFromBT(player); //Should add a player param later
+            return Status.Failure;
+        }
+
+        CombatEntityBase source = Agent.Value.GetComponent<CombatEntityBase>();
+        CombatEntityBase target = Target.Value.GetComponent<CombatEntityBase>();
+
+        if (source != null && target != null && target.IsAlive)
+        {
+            int damage = Attack_damage != null && Attack_damage.Value > 0 ? Attack_damage.Value : 15;
+
+            // Nếu Agent là Boss tấn công Player
+            if (source is BossCombatEntity boss && target is PlayerCombatEntity player)
+            {
+                boss.PerformAttackFromBT(player);
+            }
+            else
+            {
+                // Nếu Agent là Player tấn công Boss (hoặc bất kỳ entity nào tấn công đối thủ)
+                DamageInfo dmg = new DamageInfo(source, damage);
+                target.TakeDamage(dmg);
+                Debug.Log($"<color=green>[AttackTargetAction] {source.EntityName} attacked {target.EntityName} for {damage} damage!</color>");
+            }
         }
         return Status.Running;
     }

@@ -124,6 +124,14 @@ namespace Game.Core.Cards
         }
 
         /// <summary>
+        /// Gán trực tiếp thời gian hồi ban đầu còn lại (phục vụ đồng bộ mạng chính xác giữa Client và Server).
+        /// </summary>
+        public void SetInitialCooldownDirectly(float remainingCooldown)
+        {
+            currentInitialCooldown = Mathf.Max(0f, remainingCooldown);
+        }
+
+        /// <summary>
         /// Điều chỉnh thời gian hồi ban đầu (ví dụ: buff giảm 0.5s thời gian chờ ban đầu).
         /// </summary>
         public void ModifyCooldown(float delta)
