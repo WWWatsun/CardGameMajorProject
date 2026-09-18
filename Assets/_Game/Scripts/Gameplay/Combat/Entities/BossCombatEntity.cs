@@ -4,6 +4,9 @@ using Game.Core.Cards;
 using Game.Core.Combat;
 using Game.Core.Interfaces;
 using Game.Core.Entites;
+using Game.Core.Bosses;
+using NUnit.Framework;
+using System.Collections.Generic;
 
 namespace Game.Gameplay.Combat.Entities
 {
@@ -227,6 +230,14 @@ namespace Game.Gameplay.Combat.Entities
         public void UpdateAttackUIFromBT(float current, float interval)
         {
             OnAttackTimerUpdated?.Invoke(current, interval);
+        }
+
+        public void UseSpecialFromBT(int index)
+        {
+            IReadOnlyList<BossSkillSO> skillList = bossData.Skills;
+            if (skillList.Count == 0 || index >= skillList.Count) return;
+            BossSkillSO skill = skillList[index];
+            skill.Execute(this, targetPlayer);
         }
     }
 }

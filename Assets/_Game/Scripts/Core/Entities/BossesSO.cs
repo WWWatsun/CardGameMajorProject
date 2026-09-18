@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Game.Core.Bosses;
 using Game.Core.Cards;
 using NaughtyAttributes;
 using UnityEngine;
@@ -32,8 +34,9 @@ namespace Game.Core.Entites
         [BoxGroup("2. Boss Stats")]
         [SerializeField] ElementType element = ElementType.Neutral;
 
-        //[BoxGroup("3. Boss Skills")]
-        //Placeholder for now
+        [BoxGroup("3. Boss Skills")]
+        [Tooltip("Assign BossSkillSO assets here. Each skill will be available for the boss to use in combat.")]
+        [SerializeField] private List<BossSkillSO> skills = new List<BossSkillSO>();
 
         [BoxGroup("4. Visuals and Sounds Effects")]
         [SerializeField] GameObject castVfxPrefab;
@@ -57,5 +60,8 @@ namespace Game.Core.Entites
         public float BossBreakDuration => bossBreakDuration;
         public float BossBreakMultiplier => bossBreakMultiplier;
         public ElementType Element => element;
+
+        /// <summary>Read-only list of skills assigned to this boss in the Inspector.</summary>
+        public IReadOnlyList<BossSkillSO> Skills => skills;
     }
 }
