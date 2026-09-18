@@ -55,15 +55,25 @@ namespace Game.Gameplay.Combat.Entities
             entityId = "boss_overlord";
             entityName = "Boss";
             factionId = 1; // Enemy Team
-            maxHp = bossData.BossHp;
+
+            if (bossData != null)
+            {
+                entityId = string.IsNullOrEmpty(bossData.BossId) ? "boss_overlord" : bossData.BossId;
+                entityName = string.IsNullOrEmpty(bossData.BossName) ? "Boss" : bossData.BossName;
+                maxHp = bossData.BossHp;
+                attackDamage = bossData.BossAtk;
+                attackInterval = bossData.BossAttackIntervals;
+
+                maxBreakGauge = bossData.BossBreakGauge;
+                breakDuration = bossData.BossBreakDuration;
+                breakVulnerabilityMultiplier = bossData.BossBreakMultiplier;
+            }
+            else
+            {
+                if (maxHp <= 0) maxHp = 250;
+            }
+
             currentHp = maxHp;
-
-            attackDamage = bossData.BossAtk;
-            attackInterval = bossData.BossAttackIntervals;
-
-            maxBreakGauge = bossData.BossBreakGauge;
-            breakDuration = bossData.BossBreakDuration;
-            breakVulnerabilityMultiplier = bossData.BossBreakMultiplier;
             currentBreakGauge = maxBreakGauge;
             _attackTimer = attackInterval;
 
@@ -154,6 +164,23 @@ namespace Game.Gameplay.Combat.Entities
             }
         }
 
+        /// <summary>
+        /// Đồng bộ trực tiếp thanh Break Gauge và trạng thái Broken từ Authoritative Server Snapshot.
+        /// </summary>
+        public void SetBreakGaugeDirectly(float newBreak, bool isBrokenState)
+        {
+            currentBreakGauge = Mathf.Clamp(newBreak, 0f, maxBreakGauge);
+            bool stateChanged = (_isBroken != isBrokenState);
+            _isBroken = isBrokenState;
+
+            OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
+            if (stateChanged)
+            {
+                if (_isBroken) OnBreakStarted?.Invoke();
+                else OnBreakRecovered?.Invoke();
+            }
+        }
+
         private void TriggerBreakState()
         {
             _isBroken = true;
@@ -226,7 +253,16 @@ namespace Game.Gameplay.Combat.Entities
 
         public void UpdateAttackUIFromBT(float current, float interval)
         {
+            _attackTimer = current;
+            if (interval > 0f) attackInterval = interval;
             OnAttackTimerUpdated?.Invoke(current, interval);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+            {
+                manager.HostSession.Boss.AttackTimerRemaining = current;
+                manager.HostSession.Boss.AttackInterval = interval;
+            }
         }
     }
 }

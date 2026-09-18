@@ -98,6 +98,19 @@ namespace Game.Core.Deck
         }
 
         /// <summary>
+        /// Ghi đè danh sách bài trên tay phục vụ đồng bộ mạng Authoritative giữa Client và Server.
+        /// </summary>
+        public void SetHandCards(IEnumerable<RuntimeCard> cards)
+        {
+            _hand.Clear();
+            if (cards != null)
+            {
+                _hand.AddRange(cards);
+            }
+            OnHandUpdated?.Invoke();
+        }
+
+        /// <summary>
         /// Updates cooldowns of cards currently in the player's hand and global cooldown.
         /// </summary>
         public void Update(float deltaTime)

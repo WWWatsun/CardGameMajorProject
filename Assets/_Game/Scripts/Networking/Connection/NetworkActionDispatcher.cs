@@ -1,0 +1,223 @@
+using System;
+using UnityEngine;
+using Unity.Netcode;
+using Game.Networking.Server.Session;
+using Game.Networking.Server.Validation;
+using Game.Networking.Shared.Contracts;
+using Game.Networking.Shared.DTOs;
+
+namespace Game.Networking.Connection
+{
+    /// <summary>
+    /// NetworkBehaviour quản lý giao tiếp RPC giữa Client và Host bằng Unity Netcode for GameObjects (NGO).
+    /// - Nhận Action từ Client qua ServerRpc và chuyển tiếp tới HostCombatSession.
+    /// - Phát sóng Snapshot và Combat Events từ Host về Client qua ClientRpc.
+    /// </summary>
+    public class NetworkActionDispatcher : NetworkBehaviour
+    {
+        public static NetworkActionDispatcher Instance { get; private set; }
+
+        [SerializeField] private NetworkCombatBridge combatBridge;
+
+        private void Awake()
+        {
+            if (Instance == null)
+            {
+                Instance = this;
+            }
+            else if (Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            if (combatBridge == null)
+            {
+                combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            }
+        }
+
+        private void Start()
+        {
+            if (combatBridge == null)
+            {
+                combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            }
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+
+            if (combatBridge == null)
+            {
+                combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            }
+
+            if (IsServer)
+            {
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null && manager.HostSession != null)
+                {
+                    manager.HostSession.OnSnapshotGenerated += HandleServerSnapshotGenerated;
+                }
+            }
+
+            if (combatBridge != null && NetworkManager.Singleton != null)
+            {
+                combatBridge.SetLocalClientId(NetworkManager.Singleton.LocalClientId);
+            }
+
+            if (!IsServer && NetworkManager.Singleton != null)
+            {
+                RegisterClientHandToServer();
+            }
+        }
+
+        public void RegisterClientHandToServer()
+        {
+            if (!IsSpawned || IsServer) return;
+
+            var deckCtrl = FindFirstObjectByType<Game.Gameplay.Combat.PlayerDeckController>();
+            if (deckCtrl != null && deckCtrl.DeckSystem != null && deckCtrl.DeckSystem.Hand != null && deckCtrl.DeckSystem.Hand.Count > 0)
+            {
+                var hand = deckCtrl.DeckSystem.Hand;
+                var cardIds = new string[hand.Count];
+                var instanceIds = new string[hand.Count];
+                var cooldowns = new string[hand.Count];
+                for (int i = 0; i < hand.Count; i++)
+                {
+                    cardIds[i] = hand[i]?.Data != null ? (!string.IsNullOrEmpty(hand[i].Data.CardId) ? hand[i].Data.CardId : hand[i].Data.CardName) : string.Empty;
+                    instanceIds[i] = hand[i]?.RuntimeInstanceId ?? string.Empty;
+                    cooldowns[i] = (hand[i] != null ? hand[i].CurrentInitialCooldown : 0f).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                string joinedCardIds = string.Join(";", cardIds);
+                string joinedInstanceIds = string.Join(";", instanceIds);
+                string joinedCooldowns = string.Join(";", cooldowns);
+                RegisterClientHandServerRpc(joinedCardIds, joinedInstanceIds, joinedCooldowns);
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RegisterClientHandServerRpc(string joinedCardIds, string joinedInstanceIds, string joinedCooldowns, ServerRpcParams rpcParams = default)
+        {
+            ulong senderClientId = rpcParams.Receive.SenderClientId;
+            var hostSession = NetworkConnectionManager.Instance?.HostSession;
+            if (hostSession != null)
+            {
+                string[] cardIds = !string.IsNullOrEmpty(joinedCardIds) ? joinedCardIds.Split(';') : Array.Empty<string>();
+                string[] instanceIds = !string.IsNullOrEmpty(joinedInstanceIds) ? joinedInstanceIds.Split(';') : Array.Empty<string>();
+                float[] cooldowns = null;
+                if (!string.IsNullOrEmpty(joinedCooldowns))
+                {
+                    var cdStrs = joinedCooldowns.Split(';');
+                    cooldowns = new float[cdStrs.Length];
+                    for (int i = 0; i < cdStrs.Length; i++)
+                    {
+                        float.TryParse(cdStrs[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out cooldowns[i]);
+                    }
+                }
+                hostSession.RegisterClientHand(senderClientId, cardIds, instanceIds, cooldowns);
+            }
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            base.OnNetworkDespawn();
+
+            if (IsServer)
+            {
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null && manager.HostSession != null)
+                {
+                    manager.HostSession.OnSnapshotGenerated -= HandleServerSnapshotGenerated;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Được gọi bởi Client để gửi PlayCardAction lên Server.
+        /// </summary>
+        public void SendPlayCardAction(PlayCardAction action)
+        {
+            if (IsServer)
+            {
+                // Nếu đang là Server (Host), xử lý trực tiếp không cần qua mạng RPC
+                ProcessActionOnHost(action, NetworkManager.Singleton.LocalClientId);
+            }
+            else
+            {
+                // Gửi ServerRpc lên Host
+                string json = JsonUtility.ToJson(action);
+                SubmitPlayCardServerRpc(json);
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void SubmitPlayCardServerRpc(string actionJson, ServerRpcParams rpcParams = default)
+        {
+            ulong senderClientId = rpcParams.Receive.SenderClientId;
+            try
+            {
+                var action = JsonUtility.FromJson<PlayCardAction>(actionJson);
+                ProcessActionOnHost(action, senderClientId);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NetworkActionDispatcher] Failed to deserialize PlayCardAction from Client {senderClientId}: {ex.Message}");
+            }
+        }
+
+        private void ProcessActionOnHost(IGameAction action, ulong clientId)
+        {
+            var hostSession = NetworkConnectionManager.Instance?.HostSession;
+            if (hostSession == null) return;
+
+            bool success = hostSession.ProcessAction(action, clientId, out var valResult);
+            if (!success)
+            {
+                Debug.LogWarning($"[NetworkActionDispatcher] Action from Client {clientId} REJECTED: {valResult.Reason}");
+                NotifyActionRejectedClientRpc(valResult.Reason, new ClientRpcParams
+                {
+                    Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } }
+                });
+            }
+        }
+
+        [ClientRpc]
+        private void NotifyActionRejectedClientRpc(string reason, ClientRpcParams clientRpcParams = default)
+        {
+            if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            if (combatBridge != null)
+            {
+                combatBridge.NotifyActionRejected(reason);
+            }
+        }
+
+        public void HandleServerSnapshotGenerated(GameSnapshotDto snapshot)
+        {
+            if (!IsServer) return;
+
+            // Broadcast snapshot tới toàn bộ client
+            string snapshotJson = JsonUtility.ToJson(snapshot);
+            BroadcastSnapshotClientRpc(snapshotJson);
+        }
+
+        [ClientRpc]
+        private void BroadcastSnapshotClientRpc(string snapshotJson)
+        {
+            if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            if (combatBridge == null) return;
+
+            try
+            {
+                var snapshot = JsonUtility.FromJson<GameSnapshotDto>(snapshotJson);
+                combatBridge.ApplySnapshot(snapshot);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NetworkActionDispatcher] Failed to parse GameSnapshotDto: {ex.Message}");
+            }
+        }
+    }
+}

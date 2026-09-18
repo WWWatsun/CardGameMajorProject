@@ -83,6 +83,49 @@ namespace Game.Gameplay.Combat.Entities
             OnHealthChanged?.Invoke(currentHp, maxHp);
         }
 
+        /// <summary>
+        /// Đồng bộ trực tiếp HP từ Authoritative Server Snapshot (không gây sai lệch hay vòng lặp).
+        /// </summary>
+        public virtual void SetHealthDirectly(int newHp, bool forceNotify = false)
+        {
+            newHp = Mathf.Clamp(newHp, 0, maxHp);
+            bool hpChanged = (currentHp != newHp);
+            bool wasDead = !IsAlive;
+
+            currentHp = newHp;
+
+            if (newHp > 0 && wasDead)
+            {
+                Revive(newHp);
+                return;
+            }
+
+            if (hpChanged || forceNotify)
+            {
+                OnHealthChanged?.Invoke(currentHp, maxHp);
+            }
+
+            if (currentHp <= 0 && !wasDead)
+            {
+                Die();
+            }
+        }
+
+        public virtual void Revive(int health = -1)
+        {
+            currentHp = health > 0 ? Mathf.Min(health, maxHp) : maxHp;
+            _activeStatuses.Clear();
+            gameObject.SetActive(true);
+
+            var visualAnim = GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+            if (visualAnim != null)
+            {
+                visualAnim.ResetVisualState(forceRevive: true);
+            }
+
+            OnHealthChanged?.Invoke(currentHp, maxHp);
+        }
+
         public virtual void ApplyBreakDamage(float breakDamage)
         {
             // Default entities might not have break gauges, overridden in Boss
