@@ -97,6 +97,7 @@ namespace Game.Presentation.Visuals
             if (_combatEntity is BossCombatEntity boss)
             {
                 boss.OnAttackTriggered += HandleBossAttack;
+                boss.OnAoeAttackTriggered += HandleBossAoeAttack;
                 boss.OnBreakStarted += HandleBossBreakStarted;
                 boss.OnBreakRecovered += HandleBossBreakRecovered;
             }
@@ -119,6 +120,7 @@ namespace Game.Presentation.Visuals
             if (_combatEntity is BossCombatEntity boss)
             {
                 boss.OnAttackTriggered -= HandleBossAttack;
+                boss.OnAoeAttackTriggered -= HandleBossAoeAttack;
                 boss.OnBreakStarted -= HandleBossBreakStarted;
                 boss.OnBreakRecovered -= HandleBossBreakRecovered;
             }
@@ -134,6 +136,11 @@ namespace Game.Presentation.Visuals
         private void HandleBossAttack(ICombatEntity target)
         {
             PlayBossAttackAnimation(target);
+        }
+
+        private void HandleBossAoeAttack(int aoeDamage)
+        {
+            PlayBossAoeAnimation();
         }
 
         private void HandleDamageTaken(DamageInfo info)
@@ -272,6 +279,45 @@ namespace Game.Presentation.Visuals
         }
 
         /// <summary>
+        /// Plays full party AOE ground slam animation for the Boss.
+        /// </summary>
+        public void PlayBossAoeAnimation()
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger("Attack");
+                if (!useProceduralTweenWithAnimator) return;
+            }
+
+            KillTransformTweens();
+            DG.Tweening.Sequence aoeSeq = DG.Tweening.DOTween.Sequence();
+
+            // 1. Phóng to và nhảy lên nạp năng lượng
+            aoeSeq.Append(transform.DOScale(new Vector3(_initialScale.x * 1.35f, _initialScale.y * 1.35f, _initialScale.z), 0.2f).SetEase(DG.Tweening.Ease.OutQuad));
+            aoeSeq.Join(transform.DOLocalMoveY(_initialLocalPosition.y + 0.6f, 0.2f).SetEase(DG.Tweening.Ease.OutQuad));
+
+            // 2. Giậm mạnh xuống sàn + shockwave squash
+            aoeSeq.Append(transform.DOScale(new Vector3(_initialScale.x * 1.4f, _initialScale.y * 0.7f, _initialScale.z), 0.12f).SetEase(DG.Tweening.Ease.InQuad));
+            aoeSeq.Join(transform.DOLocalMoveY(_initialLocalPosition.y, 0.12f).SetEase(DG.Tweening.Ease.InQuad));
+
+            // 3. Rung chấn và trở về bình thường
+            aoeSeq.Append(transform.DOShakePosition(0.35f, 0.35f, 20));
+            aoeSeq.Append(transform.DOScale(_initialScale, 0.2f).SetEase(DG.Tweening.Ease.OutBack));
+            aoeSeq.OnComplete(() =>
+            {
+                transform.localPosition = _initialLocalPosition;
+                transform.localScale = _initialScale;
+            });
+
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                spriteRenderer.color = new Color(1f, 0.35f, 0.35f, 1f);
+                _colorTween = spriteRenderer.DOColor(_initialColor, 0.5f);
+            }
+        }
+
+        /// <summary>
         /// Reaction when entity takes damage (hit flash and shake).
         /// </summary>
         public void PlayHitReaction()
@@ -341,6 +387,20 @@ namespace Game.Presentation.Visuals
                 spriteRenderer.color = _initialColor;
             }
             gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// Gán màu sắc chuẩn mới cho thực thể (ví dụ phân biệt các người chơi P1 xanh, P2 cam).
+        /// Đảm bảo màu này được giữ nguyên ngay cả sau khi trúng đòn (hit flash) hoặc lướt tung chiêu.
+        /// </summary>
+        public void SetBaseColor(Color newBaseColor)
+        {
+            _initialColor = newBaseColor;
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                spriteRenderer.color = newBaseColor;
+            }
         }
 
         #endregion

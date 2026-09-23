@@ -28,9 +28,9 @@ public partial class AttackTargetAction : Action
             int damage = Attack_damage != null && Attack_damage.Value > 0 ? Attack_damage.Value : 15;
 
             // Nếu Agent là Boss tấn công Player
-            if (source is BossCombatEntity boss && target is PlayerCombatEntity player)
+            if (source is BossCombatEntity boss)
             {
-                boss.PerformAttackFromBT(player);
+                boss.PerformNextBossAttack(target as PlayerCombatEntity);
             }
             else
             {

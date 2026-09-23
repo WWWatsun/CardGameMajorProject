@@ -83,5 +83,31 @@ namespace Game.Presentation.UI
                 healthText.text = $"{current} / {max}";
             }
         }
+
+        public void SetEntityName(string newName)
+        {
+            if (nameText != null)
+            {
+                nameText.text = newName;
+            }
+        }
+
+        public void BindCombatEntity(CombatEntityBase entity)
+        {
+            if (combatEntity != null)
+            {
+                combatEntity.OnHealthChanged -= HandleHealthChanged;
+            }
+            combatEntity = entity;
+            if (combatEntity != null)
+            {
+                combatEntity.OnHealthChanged += HandleHealthChanged;
+                if (nameText != null)
+                {
+                    nameText.text = combatEntity.EntityName;
+                }
+                UpdateHealth(combatEntity.CurrentHp, combatEntity.MaxHp, immediate: true);
+            }
+        }
     }
 }

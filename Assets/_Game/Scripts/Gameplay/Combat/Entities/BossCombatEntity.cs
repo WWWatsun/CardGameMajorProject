@@ -51,6 +51,11 @@ namespace Game.Gameplay.Combat.Entities
         public event Action OnBreakRecovered;
         public event Action<float, float> OnAttackTimerUpdated; // current, interval
         public event Action<ICombatEntity> OnAttackTriggered;
+        public event Action<int> OnAoeAttackTriggered;
+
+        [Header("Party Combat & AOE")]
+        [SerializeField] private int aoeAttackIntervalCount = 3; // Cứ mỗi 3 đòn thì 1 đòn AOE
+        private int _attackCounter = 0;
 
         protected override void Awake()
         {
@@ -206,38 +211,120 @@ namespace Game.Gameplay.Combat.Entities
             Debug.Log("[BossCombatEntity] Boss has recovered from break state!");
         }
 
+        /// <summary>
+        /// Lấy danh sách tất cả người chơi (Local và Remote) còn sống trên sàn đấu.
+        /// </summary>
+        public System.Collections.Generic.List<PlayerCombatEntity> GetAllLivingPlayers()
+        {
+            var list = new System.Collections.Generic.List<PlayerCombatEntity>();
+            var allPlayers = FindObjectsByType<PlayerCombatEntity>(FindObjectsSortMode.None);
+            foreach (var p in allPlayers)
+            {
+                if (p != null && p.IsAlive)
+                {
+                    list.Add(p);
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Chọn ngẫu nhiên một người chơi còn sống làm mục tiêu tấn công đơn.
+        /// </summary>
+        public PlayerCombatEntity SelectRandomTarget()
+        {
+            var living = GetAllLivingPlayers();
+            if (living.Count == 0) return null;
+            int randomIndex = UnityEngine.Random.Range(0, living.Count);
+            return living[randomIndex];
+        }
+
         private void PerformPeriodicAttack()
         {
-            if (targetPlayer == null || !targetPlayer.IsAlive)
+            PerformNextBossAttack();
+        }
+
+        /// <summary>
+        /// Thực thi lượt tấn công của Boss: Tự động luân phiên giữa Đơn mục tiêu (Single Target ngẫu nhiên) và Quét toàn đội (AOE).
+        /// </summary>
+        public void PerformNextBossAttack(PlayerCombatEntity specifiedTarget = null)
+        {
+            _attackCounter++;
+            if (_attackCounter % aoeAttackIntervalCount == 0)
             {
-                targetPlayer = FindFirstObjectByType<PlayerCombatEntity>();
+                PerformAoeAttack();
             }
-
-            if (targetPlayer != null && targetPlayer.IsAlive)
+            else
             {
-                OnAttackTriggered?.Invoke(targetPlayer);
-
-                DamageInfo bossDamage = new DamageInfo(this, attackDamage, ElementType.Neutral);
-                targetPlayer.TakeDamage(bossDamage);
-
-                Debug.Log($"<color=orange>[BossCombatEntity] Boss attacked {targetPlayer.EntityName} for {attackDamage} damage!</color>");
+                PerformAttackFromBT(specifiedTarget);
             }
         }
 
         /// <summary>
-        /// Call functions from BT to handle Boss moves and state flows
+        /// Đòn tấn công đơn mục tiêu (Single Target): Chọn ngẫu nhiên người chơi còn sống nếu chưa có target.
         /// </summary>
-        /// <param name="target"></param>
-
         public void PerformAttackFromBT(PlayerCombatEntity target)
         {
+            if (target == null || !target.IsAlive)
+            {
+                target = SelectRandomTarget();
+            }
+
             if (target == null || !target.IsAlive) return;
 
+            targetPlayer = target;
             OnAttackTriggered?.Invoke(target);
-            DamageInfo bossDamage = new DamageInfo(this, attackDamage, ElementType.Neutral);
-            targetPlayer.TakeDamage(bossDamage);
 
-            Debug.Log($"<color=orange>[BossCombatEntity] Boss attacked {targetPlayer.EntityName} for {attackDamage} damage!</color>");
+            DamageInfo bossDamage = new DamageInfo(this, attackDamage, ElementType.Neutral);
+            target.TakeDamage(bossDamage);
+
+            SyncDamageToHostSession(target, bossDamage.Amount);
+
+            Debug.Log($"<color=orange>[BossCombatEntity] Boss attacked {target.EntityName} for {attackDamage} damage!</color>");
+        }
+
+        /// <summary>
+        /// Đòn tấn công diện rộng toàn đội (AOE): Gây sát thương và hiệu ứng chấn động lên toàn bộ người chơi còn sống.
+        /// </summary>
+        public void PerformAoeAttack(int aoeDamage = -1)
+        {
+            if (!IsAlive) return;
+
+            int dmg = aoeDamage > 0 ? aoeDamage : Mathf.RoundToInt(attackDamage * 0.75f);
+            var livingPlayers = GetAllLivingPlayers();
+            if (livingPlayers.Count == 0) return;
+
+            OnAoeAttackTriggered?.Invoke(dmg);
+
+            if (livingPlayers.Count > 0)
+            {
+                OnAttackTriggered?.Invoke(livingPlayers[0]);
+            }
+
+            DamageInfo bossDamage = new DamageInfo(this, dmg, ElementType.Neutral);
+            foreach (var p in livingPlayers)
+            {
+                p.TakeDamage(bossDamage);
+                SyncDamageToHostSession(p, dmg);
+            }
+
+            Debug.Log($"<color=#ff3333><b>[BossCombatEntity] *** BOSS CAST AOE SLAM! *** Dealt {dmg} damage to ALL {livingPlayers.Count} players!</b></color>");
+        }
+
+        private void SyncDamageToHostSession(PlayerCombatEntity target, int amount)
+        {
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null)
+            {
+                foreach (var kvp in manager.HostSession.Players)
+                {
+                    if (kvp.Value.EntityId == target.EntityId)
+                    {
+                        kvp.Value.CurrentHp = target.CurrentHp;
+                        break;
+                    }
+                }
+            }
         }
 
         public void ApplyBreakFromBT()
