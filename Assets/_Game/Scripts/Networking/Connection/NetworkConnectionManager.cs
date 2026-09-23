@@ -7,6 +7,7 @@ using Game.Core.Cards;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
 using Game.Networking.Server.Session;
+using Game.Networking.UI;
 
 namespace Game.Networking.Connection
 {
@@ -33,12 +34,14 @@ namespace Game.Networking.Connection
         [SerializeField] private int maxPlayers = 4;
 
         [Header("Runtime State")]
-        [SerializeField] private bool autoStart = true;
+        [SerializeField] private bool autoStart = false;
         [SerializeField] private NetworkRole currentRole = NetworkRole.None;
         [SerializeField] private bool isConnected = false;
+        private bool _hasConnectedBefore = false;
 
         public NetworkRole CurrentRole => currentRole;
         public bool IsConnected => isConnected;
+        public bool HasConnectedBefore => _hasConnectedBefore;
         public bool IsEffectivelyConnected => isConnected && (IsHost ? (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer) : (NetworkManager.Singleton != null && NetworkManager.Singleton.IsConnectedClient));
         public bool IsHost => currentRole == NetworkRole.Host;
         public bool IsClient => currentRole == NetworkRole.Client;
@@ -80,8 +83,27 @@ namespace Game.Networking.Connection
                 netManager.OnClientDisconnectCallback += HandleClientDisconnected;
             }
 
-            // Always Online: Tự động khởi chạy Host hoặc Client mà không cần thao tác bấm thủ công
-            if (autoStart && !isConnected)
+            // 1. Kiểm tra cấu hình chuyển từ Lobby (nếu người chơi xuất phát từ màn hình Lobby)
+            if (LobbyLaunchConfig.HasConfig)
+            {
+                var role = LobbyLaunchConfig.DesiredRole;
+                string targetIp = LobbyLaunchConfig.TargetIp;
+                ushort targetPort = LobbyLaunchConfig.TargetPort;
+                LobbyLaunchConfig.Reset();
+
+                if (role == NetworkRole.Host)
+                {
+                    Debug.Log("<color=#55ff55><b>[NetworkConnectionManager] Starting as Host from Lobby selection...</b></color>");
+                    StartHost();
+                }
+                else if (role == NetworkRole.Client)
+                {
+                    Debug.Log($"<color=#33ccff><b>[NetworkConnectionManager] Connecting as Client to {targetIp}:{targetPort} from Lobby selection...</b></color>");
+                    StartClient(targetIp, targetPort);
+                }
+            }
+            // 2. Nếu không qua Lobby: chỉ tự động khởi chạy khi autoStart được bật trong Inspector
+            else if (autoStart && !isConnected)
             {
                 if (IsParrelSyncClone())
                 {
@@ -404,6 +426,9 @@ namespace Game.Networking.Connection
                 Debug.LogError($"<color=#ff4444><b>[NetworkConnectionManager] NetworkManager.StartClient() failed to connect to {targetIp}:{targetPort}!</b></color>");
                 currentRole = NetworkRole.None;
                 isConnected = false;
+                _hasConnectedBefore = false;
+                LobbyLaunchConfig.LastErrorMessage = $"Failed to start client for {targetIp}:{targetPort}.";
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
                 return;
             }
 
@@ -415,7 +440,8 @@ namespace Game.Networking.Connection
             }
 
             currentRole = NetworkRole.Client;
-            isConnected = true;
+            isConnected = false; // Chỉ mới bắt đầu handshake, CHƯA kết nối thành công!
+            _hasConnectedBefore = false;
 
             Debug.Log($"<color=#33ccff><b>[NetworkConnectionManager] Connecting to LAN Host at {targetIp}:{targetPort}...</b></color>");
             OnRoleStarted?.Invoke(NetworkRole.Client);
@@ -426,6 +452,8 @@ namespace Game.Networking.Connection
         /// </summary>
         public void Disconnect()
         {
+            _hasConnectedBefore = false;
+
             if (IsHost)
             {
                 ClearActiveHostPort();
@@ -456,7 +484,15 @@ namespace Game.Networking.Connection
         private void HandleClientConnected(ulong clientId)
         {
             Debug.Log($"[NetworkConnectionManager] Client connected: {clientId}");
-            if (IsHost && HostSession != null && clientId != NetworkManager.Singleton.LocalClientId)
+            var netManager = NetworkManager.Singleton;
+            if (netManager != null && clientId == netManager.LocalClientId)
+            {
+                isConnected = true;
+                _hasConnectedBefore = true;
+                Debug.Log("<color=#55ff55><b>[NetworkConnectionManager] Local Client successfully connected to Host session!</b></color>");
+            }
+
+            if (IsHost && HostSession != null && clientId != (netManager != null ? netManager.LocalClientId : 0))
             {
                 HostSession.AddPlayer(clientId, $"Player {clientId}", CachedStarterCards, 100);
             }
@@ -478,15 +514,27 @@ namespace Game.Networking.Connection
                 ulong localId = netManager != null ? netManager.LocalClientId : 0;
                 if (clientId == localId || !IsHost)
                 {
-                    Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Host has closed connection or connection lost. Client {clientId} disconnected cleanly.</color>");
-                    isConnected = false;
-                    currentRole = NetworkRole.None;
+                    if (_hasConnectedBefore)
+                    {
+                        // ĐÃ TỪNG KẾT NỐI TRONG TRẬN THẬT SỰ -> BỊ MẤT KẾT NỐI KHI ĐANG TRẬN
+                        Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Lost connection to Host during combat. Client {clientId} disconnected.</color>");
+                        isConnected = true; // Giữ để NetworkHUD nhận diện tình trạng Lost Connection trong trận
+                        currentRole = NetworkRole.None;
 
-                    var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
-                    bridge?.ResetCombatSceneState();
+                        var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
+                        bridge?.ResetCombatSceneState();
 
-                    OnClientDisconnected?.Invoke(clientId);
-                    OnDisconnectedFromServer?.Invoke();
+                        OnClientDisconnected?.Invoke(clientId);
+                        OnDisconnectedFromServer?.Invoke();
+                    }
+                    else
+                    {
+                        // CHƯA TỪNG KẾT NỐI ĐƯỢC (Handshake timeout / không có Host) -> QUAY LẠI LOBBY, KHÔNG VÔ GAME!
+                        Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Initial connection failed. Returning to Lobby...</color>");
+                        Disconnect();
+                        LobbyLaunchConfig.LastErrorMessage = $"Could not connect to Host on port {serverPort}. Make sure Host is running!";
+                        UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                    }
                 }
             }
         }
