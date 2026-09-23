@@ -130,7 +130,8 @@ namespace Game.Networking.UI
                 return;
             }
 
-            float panelHeight = manager.IsConnected ? 365f : 255f;
+            int currentMemberCount = manager.IsHost ? (manager.HostSession?.PlayerCount ?? 1) : (NetworkCombatBridge.Instance?.LatestSnapshot.Players?.Length ?? 1);
+            float panelHeight = manager.IsConnected ? Mathf.Max(420f, 310f + currentMemberCount * 26f) : 290f;
             GUILayout.BeginArea(new Rect(xPos, yPos, panelWidth, panelHeight), GUI.skin.box);
 
             // Header với nút thu nhỏ
@@ -144,9 +145,9 @@ namespace Game.Networking.UI
 
             if (!manager.IsEffectivelyConnected)
             {
-                if (manager.IsConnected)
+                if (manager.IsConnected && manager.HasConnectedBefore)
                 {
-                    // Trường hợp cờ là connected nhưng transport bên dưới đã mất kết nối (Lost connection to Host)
+                    // Chỉ hiển thị khi ĐÃ TỪNG KẾT NỐI VÀ ĐANG TRONG TRẬN THỰC TẾ nhưng sau đó bị đứt kết nối
                     GUILayout.Space(5);
                     GUILayout.Label("<color=#ff4444><b>[!] LOST CONNECTION TO HOST</b></color>");
                     GUILayout.Space(5);
@@ -169,6 +170,12 @@ namespace Game.Networking.UI
                     {
                         manager.Disconnect();
                         ConfigureBossAuthority(isHost: true);
+                    }
+                    GUILayout.Space(3);
+                    if (GUILayout.Button("<- Return to Lobby", GUILayout.Height(24)))
+                    {
+                        manager.Disconnect();
+                        UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
                     }
                 }
                 else
@@ -196,6 +203,13 @@ namespace Game.Networking.UI
                         manager.StartClient(targetIp, targetPort);
                         ConfigureBossAuthority(isHost: false);
                     }
+
+                    GUILayout.Space(4);
+                    if (GUILayout.Button("<- Return to Lobby", GUILayout.Height(24)))
+                    {
+                        manager.Disconnect();
+                        UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                    }
                 }
             }
             else
@@ -218,11 +232,15 @@ namespace Game.Networking.UI
                         GUILayout.Label($"Boss Broken: <b>{(boss.IsBroken ? "<color=yellow>YES (x1.5 Dmg)</color>" : "No")}</b>");
                     }
 
-                    // Thông tin Player
-                    var playerState = manager.HostSession.GetPlayer(0);
-                    if (playerState != null)
+                    // Thông tin Party Members (Hỗ trợ 1 - 4 người chơi thời gian thực)
+                    GUILayout.Space(3);
+                    GUILayout.Label("<b>--- PARTY MEMBERS ---</b>");
+                    foreach (var kvp in manager.HostSession.Players)
                     {
-                        GUILayout.Label($"Player HP: <b>{(playerState.IsAlive ? $"{playerState.CurrentHp}/{playerState.MaxHp}" : "<color=red>DEFEATED</color>")}</b>");
+                        var p = kvp.Value;
+                        string hpText = p.IsAlive ? $"{p.CurrentHp}/{p.MaxHp} HP" : "<color=red>DEFEATED</color>";
+                        string tag = kvp.Key == 0 ? "<color=#55ff55>[P1/Host]</color>" : $"<color=#33ccff>[P{kvp.Key + 1}]</color>";
+                        GUILayout.Label($"{tag} {p.PlayerName}: <b>{hpText}</b>");
                     }
 
                     // Nút hỗ trợ hồi sinh người chơi nếu bị Boss đánh bại trong lúc thử nghiệm
@@ -235,11 +253,12 @@ namespace Game.Networking.UI
                         }
                     }
 
-                    // Hỗ trợ mô phỏng Player 2 nội bộ (không cần mở 2 cửa sổ Unity)
+                    // Hỗ trợ mô phỏng kiểm thử 2, 3, 4 người chơi ngay trên 1 màn hình
                     GUILayout.Space(4);
-                    if (manager.HostSession.PlayerCount < 2)
+                    if (manager.HostSession.PlayerCount < 4)
                     {
-                        if (GUILayout.Button("<color=#ffff55>+ Simulate P2 Join (Local Test)</color>", GUILayout.Height(22)))
+                        ulong nextSimId = (ulong)manager.HostSession.PlayerCount;
+                        if (GUILayout.Button($"<color=#ffff55>+ Simulate P{nextSimId + 1} Join (Local Test)</color>", GUILayout.Height(22)))
                         {
                             var startingCards = new System.Collections.Generic.List<Game.Core.Cards.CardDataSO>();
                             var deckCtrl = FindFirstObjectByType<PlayerDeckController>();
@@ -247,21 +266,26 @@ namespace Game.Networking.UI
                             {
                                 foreach (var c in deckCtrl.Hand) { if (c?.Data != null) startingCards.Add(c.Data); }
                             }
-                            manager.HostSession.AddPlayer(1, "Player 2 (Mock)", startingCards, 100, "player_2");
-                            Debug.Log("<color=#55ffff><b>[Simulation] Simulated Player 2 has joined the session!</b></color>");
+                            manager.HostSession.AddPlayer(nextSimId, $"Player {nextSimId + 1} (Mock)", startingCards, 100, $"player_{nextSimId}");
+                            Debug.Log($"<color=#55ffff><b>[Simulation] Simulated Player {nextSimId + 1} has joined the session!</b></color>");
                         }
                     }
-                    else
+
+                    // Cho phép mô phỏng từng player đánh bài
+                    if (manager.HostSession.PlayerCount > 1)
                     {
-                        var p2 = manager.HostSession.GetPlayer(1);
-                        if (p2 != null && GUILayout.Button("P2: Attack Boss with Card", GUILayout.Height(22)))
+                        for (ulong simId = 1; simId < (ulong)manager.HostSession.PlayerCount; simId++)
                         {
-                            if (p2.DeckSystem != null && p2.DeckSystem.Hand.Count > 0 && manager.HostSession.Boss != null)
+                            var simP = manager.HostSession.GetPlayer(simId);
+                            if (simP != null && simP.IsAlive && GUILayout.Button($"P{simId + 1}: Attack Boss with Card", GUILayout.Height(20)))
                             {
-                                var card = p2.DeckSystem.Hand[0];
-                                var action = new Game.Networking.Shared.Contracts.PlayCardAction(card.RuntimeInstanceId, manager.HostSession.Boss.EntityId);
-                                manager.HostSession.ProcessAction(action, 1, out var res);
-                                Debug.Log($"<color=#ffff55><b>[Simulation] P2 played {card.Data?.CardName ?? "Card"} on Boss! Valid: {res.IsValid}</b></color>");
+                                if (simP.DeckSystem != null && simP.DeckSystem.Hand.Count > 0 && manager.HostSession.Boss != null)
+                                {
+                                    var card = simP.DeckSystem.Hand[0];
+                                    var action = new Game.Networking.Shared.Contracts.PlayCardAction(card.RuntimeInstanceId, manager.HostSession.Boss.EntityId);
+                                    manager.HostSession.ProcessAction(action, simId, out var res);
+                                    Debug.Log($"<color=#ffff55><b>[Simulation] P{simId + 1} played {card.Data?.CardName ?? "Card"} on Boss! Valid: {res.IsValid}</b></color>");
+                                }
                             }
                         }
                     }
@@ -284,16 +308,17 @@ namespace Game.Networking.UI
                             GUILayout.Label($"Boss Broken: <b>{(b.IsBroken ? "<color=yellow>YES (x1.5 Dmg)</color>" : "No")}</b>");
                         }
 
-                        if (snapshot.Players != null)
+                        // Danh sách toàn bộ Party từ góc nhìn của Client
+                        if (snapshot.Players != null && snapshot.Players.Length > 0)
                         {
+                            GUILayout.Space(3);
+                            GUILayout.Label("<b>--- PARTY MEMBERS ---</b>");
                             for (int i = 0; i < snapshot.Players.Length; i++)
                             {
-                                if (snapshot.Players[i].ClientId == bridge.LocalClientId)
-                                {
-                                    var p = snapshot.Players[i];
-                                    GUILayout.Label($"My HP: <b>{(p.IsAlive ? $"{p.CurrentHp}/{p.MaxHp}" : "<color=red>DEFEATED</color>")}</b>");
-                                    break;
-                                }
+                                var p = snapshot.Players[i];
+                                string hpText = p.IsAlive ? $"{p.CurrentHp}/{p.MaxHp} HP" : "<color=red>DEFEATED</color>";
+                                string tag = p.ClientId == bridge.LocalClientId ? "<color=#ffff55>[You]</color>" : (p.ClientId == 0 ? "<color=#55ff55>[P1/Host]</color>" : $"<color=#33ccff>[P{p.ClientId + 1}]</color>");
+                                GUILayout.Label($"{tag} {p.PlayerName}: <b>{hpText}</b>");
                             }
                         }
                     }
@@ -304,10 +329,17 @@ namespace Game.Networking.UI
                 }
 
                 GUILayout.Space(5);
-                if (GUILayout.Button("Disconnect", GUILayout.Height(28)))
+                if (GUILayout.Button("Disconnect", GUILayout.Height(26)))
                 {
                     manager.Disconnect();
                     ConfigureBossAuthority(isHost: true);
+                }
+
+                GUILayout.Space(3);
+                if (GUILayout.Button("<- Return to Lobby", GUILayout.Height(24)))
+                {
+                    manager.Disconnect();
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
                 }
             }
 
