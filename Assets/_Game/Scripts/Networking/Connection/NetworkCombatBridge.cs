@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Game.Core.Combat;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
+using Game.Gameplay.Combat.Visuals;
 using Game.Presentation.UI;
+using Game.Presentation.Visuals;
 using Game.Networking.Server.Session;
 using Game.Networking.Server.Validation;
 using Game.Networking.Shared.Contracts;
@@ -14,10 +17,27 @@ namespace Game.Networking.Connection
     /// <summary>
     /// Cầu nối (Bridge) giữa Network Session với Scene GameObject (PlayerCombatEntity, BossCombatEntity, PlayerDeckController, UI).
     /// Tiếp nhận GameSnapshot từ Host-Server và đồng bộ trực tiếp lên GameObjects trong scene.
+    /// Quản lý hiển thị các người chơi khác (Remote Players) và đồng bộ animation tung chiêu.
     /// </summary>
     public class NetworkCombatBridge : MonoBehaviour
     {
         public static NetworkCombatBridge Instance { get; private set; }
+
+        public static readonly Vector3[] PartySlots = new Vector3[]
+        {
+            new Vector3(-5.4f, 1.2f, 0f),  // P1 (Slot 0 - Chủ lực/Host: Xanh Dương)
+            new Vector3(-3.0f, -0.6f, 0f), // P2 (Slot 1 - Tiên phong/Client: Cam Cháy)
+            new Vector3(-5.4f, -1.5f, 0f), // P3 (Slot 2 - Hỗ trợ: Tím)
+            new Vector3(-3.0f, 1.8f, 0f)   // P4 (Slot 3 - Hậu vệ: Xanh Lá)
+        };
+
+        public static readonly Color[] PlayerColors = new Color[]
+        {
+            new Color(0.15f, 0.60f, 1.0f, 1f), // P1: XANH DƯƠNG RỰC RỠ
+            new Color(1.0f, 0.40f, 0.05f, 1f), // P2: CAM CHÁY NỔI BẬT
+            new Color(0.85f, 0.25f, 1.0f, 1f), // P3: TÍM NEON
+            new Color(0.15f, 0.90f, 0.35f, 1f)  // P4: XANH LÁ NEON
+        };
 
         [Header("Scene References")]
         [SerializeField] private PlayerCombatEntity localPlayerEntity;
@@ -29,9 +49,26 @@ namespace Game.Networking.Connection
         [Header("Local Client Configuration")]
         [SerializeField] private ulong localClientId = 0;
 
-        public ulong LocalClientId => localClientId;
+        private readonly Dictionary<ulong, RemotePlayerCombatVisual> _remotePlayers = new Dictionary<ulong, RemotePlayerCombatVisual>();
+        private bool _localPlayerPositioned = false;
+
+        public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
+        public ulong LocalClientId
+        {
+            get
+            {
+                if (Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening)
+                {
+                    return Unity.Netcode.NetworkManager.Singleton.LocalClientId;
+                }
+                return localClientId;
+            }
+        }
         public bool HasSnapshot { get; private set; }
         public GameSnapshotDto LatestSnapshot { get; private set; }
+
+        public BossCombatEntity BossEntity => bossEntity;
+        public PlayerCombatEntity LocalPlayerEntity => localPlayerEntity;
 
         private void Awake()
         {
@@ -41,7 +78,28 @@ namespace Game.Networking.Connection
             }
             else if (Instance != this)
             {
-                Destroy(gameObject);
+                Destroy(this);
+            }
+        }
+
+        private void OnEnable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (scene.name == "BossWithBT_Viet" || scene.name.Contains("Boss"))
+            {
+                FindSceneReferencesIfMissing();
+                HookSceneEvents();
+                _localPlayerPositioned = false;
+                PositionAndColorLocalPlayer();
             }
         }
 
@@ -49,6 +107,7 @@ namespace Game.Networking.Connection
         {
             FindSceneReferencesIfMissing();
             HookSceneEvents();
+            PositionAndColorLocalPlayer();
         }
 
         private void OnDestroy()
@@ -60,27 +119,35 @@ namespace Game.Networking.Connection
         {
             if (localPlayerEntity == null)
             {
-                localPlayerEntity = FindFirstObjectByType<PlayerCombatEntity>();
+                var allPlayers = FindObjectsByType<PlayerCombatEntity>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                foreach (var p in allPlayers)
+                {
+                    if (p != null && p.GetComponent<RemotePlayerCombatVisual>() == null)
+                    {
+                        localPlayerEntity = p;
+                        break;
+                    }
+                }
             }
             if (bossEntity == null)
             {
-                bossEntity = FindFirstObjectByType<BossCombatEntity>();
+                bossEntity = FindFirstObjectByType<BossCombatEntity>(FindObjectsInactive.Include);
             }
             if (deckController == null)
             {
-                deckController = FindFirstObjectByType<PlayerDeckController>();
+                deckController = FindFirstObjectByType<PlayerDeckController>(FindObjectsInactive.Include);
             }
             if (invalidBanner == null)
             {
-                invalidBanner = FindFirstObjectByType<InvalidTargetBannerUI>();
+                invalidBanner = FindFirstObjectByType<InvalidTargetBannerUI>(FindObjectsInactive.Include);
             }
             if (bossUIController == null)
             {
-                bossUIController = FindFirstObjectByType<BossWorldUIController>();
+                bossUIController = FindFirstObjectByType<BossWorldUIController>(FindObjectsInactive.Include);
             }
         }
 
-        private void HookSceneEvents()
+        public void HookSceneEvents()
         {
             if (localPlayerEntity != null)
             {
@@ -88,7 +155,7 @@ namespace Game.Networking.Connection
             }
         }
 
-        private void UnhookSceneEvents()
+        public void UnhookSceneEvents()
         {
             if (localPlayerEntity != null)
             {
@@ -113,6 +180,60 @@ namespace Game.Networking.Connection
         public void SetLocalClientId(ulong clientId)
         {
             localClientId = clientId;
+            PositionAndColorLocalPlayer();
+        }
+
+        public void PositionAndColorLocalPlayer()
+        {
+            if (localPlayerEntity == null)
+            {
+                FindSceneReferencesIfMissing();
+            }
+            if (localPlayerEntity == null) return;
+
+            int slotIndex = 0;
+            if (LatestSnapshot.Players != null && LatestSnapshot.Players.Length > 0)
+            {
+                for (int i = 0; i < LatestSnapshot.Players.Length; i++)
+                {
+                    if (LatestSnapshot.Players[i].ClientId == LocalClientId)
+                    {
+                        slotIndex = i;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                slotIndex = Mathf.Clamp((int)LocalClientId, 0, PartySlots.Length - 1);
+            }
+
+            slotIndex = Mathf.Clamp(slotIndex, 0, PartySlots.Length - 1);
+            localPlayerEntity.transform.position = PartySlots[slotIndex];
+
+            var anim = localPlayerEntity.GetComponent<EntityVisualAnimator>();
+            if (anim != null)
+            {
+                anim.SetBaseColor(PlayerColors[slotIndex]);
+            }
+            else
+            {
+                var sr = localPlayerEntity.GetComponentInChildren<SpriteRenderer>();
+                if (sr != null)
+                {
+                    sr.color = PlayerColors[slotIndex];
+                    sr.sortingOrder = 1;
+                }
+            }
+
+            localPlayerEntity.SetEntityInfo($"player_{LocalClientId}", $"Player {slotIndex + 1}");
+
+            var healthUI = localPlayerEntity.GetComponentInChildren<EntityWorldHealthBarUI>();
+            if (healthUI != null)
+            {
+                healthUI.SetEntityName($"Player {slotIndex + 1}");
+            }
+            _localPlayerPositioned = true;
         }
 
         public void SetLocalPlayer(PlayerCombatEntity player) => localPlayerEntity = player;
@@ -137,7 +258,7 @@ namespace Game.Networking.Connection
                 }
                 return ok;
             }
-            else if (NetworkActionDispatcher.Instance != null)
+            else if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsSpawned)
             {
                 // Remote Client gửi ServerRpc lên Host
                 NetworkActionDispatcher.Instance.SendPlayCardAction(action);
@@ -169,8 +290,19 @@ namespace Game.Networking.Connection
         {
             HasSnapshot = false;
             LatestSnapshot = default;
+            _localPlayerPositioned = false;
+
+            foreach (var kvp in _remotePlayers)
+            {
+                if (kvp.Value != null)
+                {
+                    Destroy(kvp.Value.gameObject);
+                }
+            }
+            _remotePlayers.Clear();
+
             if (invalidBanner != null) invalidBanner.gameObject.SetActive(false);
-            Debug.Log("[NetworkCombatBridge] Combat scene state reset due to network disconnect.");
+            Debug.Log("[NetworkCombatBridge] Combat scene state and Remote Players reset due to network disconnect.");
         }
 
         /// <summary>
@@ -271,18 +403,56 @@ namespace Game.Networking.Connection
 
         private void ValidateAndReconcilePlayers(PlayerNetworkDto[] players, bool isHost)
         {
-            if (players == null || localPlayerEntity == null) return;
+            if (players == null || players.Length == 0) return;
+
+            if (localPlayerEntity == null)
+            {
+                FindSceneReferencesIfMissing();
+            }
+            if (localPlayerEntity == null) return;
+
+            ulong myClientId = LocalClientId;
 
             for (int i = 0; i < players.Length; i++)
             {
                 var playerDto = players[i];
-                if (playerDto.ClientId == localClientId)
+                int slotIndex = Mathf.Clamp(i, 0, PartySlots.Length - 1);
+
+                if (playerDto.ClientId == myClientId)
                 {
-                    // Đảm bảo Player GameObject luôn Active
+                    // 1. LOCAL PLAYER
+                    if (localPlayerEntity == null) continue;
+
                     if (!localPlayerEntity.gameObject.activeSelf)
                     {
                         localPlayerEntity.gameObject.SetActive(true);
                     }
+
+                    // Đặt vị trí và màu sắc theo đội hình
+                    localPlayerEntity.transform.position = PartySlots[slotIndex];
+                    var anim = localPlayerEntity.GetComponent<EntityVisualAnimator>();
+                    if (anim != null)
+                    {
+                        anim.SetBaseColor(PlayerColors[slotIndex]);
+                    }
+                    else
+                    {
+                        var sr = localPlayerEntity.GetComponentInChildren<SpriteRenderer>();
+                        if (sr != null)
+                        {
+                            sr.color = PlayerColors[slotIndex];
+                            sr.sortingOrder = 1;
+                        }
+                    }
+
+                    localPlayerEntity.SetEntityInfo($"player_{myClientId}", $"Player {slotIndex + 1}");
+
+                    var healthUI = localPlayerEntity.GetComponentInChildren<EntityWorldHealthBarUI>();
+                    if (healthUI != null)
+                    {
+                        healthUI.SetEntityName($"Player {slotIndex + 1}");
+                    }
+                    _localPlayerPositioned = true;
 
                     // Nếu Server báo Player còn sống nhưng cục bộ bị chết
                     if (playerDto.CurrentHp > 0 && !localPlayerEntity.IsAlive)
@@ -290,15 +460,14 @@ namespace Game.Networking.Connection
                         localPlayerEntity.Revive(playerDto.CurrentHp);
                     }
 
-                    // Khôi phục scale Player nếu bị co về zero
-                    var anim = localPlayerEntity.GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
-                    if (anim != null && localPlayerEntity.transform.localScale == Vector3.zero)
+                    // Khôi phục scale Player nếu bị co về zero hoặc quá nhỏ
+                    if (localPlayerEntity.transform.localScale.x <= 0.05f)
                     {
-                        anim.ResetVisualState();
+                        localPlayerEntity.transform.localScale = new Vector3(1.4f, 1.4f, 1f);
                     }
 
-                    // Trên Client: Đồng bộ HP theo Server
-                    if (!isHost && playerDto.CurrentHp != localPlayerEntity.CurrentHp)
+                    // Đồng bộ HP của Local Player theo Authoritative Server Snapshot (cho cả Host và Client)
+                    if (playerDto.CurrentHp != localPlayerEntity.CurrentHp)
                     {
                         localPlayerEntity.SetHealthDirectly(playerDto.CurrentHp, forceNotify: true);
                     }
@@ -306,7 +475,56 @@ namespace Game.Networking.Connection
                     // Xác thực và điều hòa Cooldowns & Cards trong tay
                     ValidateAndReconcileHand(playerDto);
                 }
+                else
+                {
+                    // 2. REMOTE PLAYERS (Đồng đội trong phòng)
+                    if (!_remotePlayers.TryGetValue(playerDto.ClientId, out var remoteVisual) || remoteVisual == null)
+                    {
+                        remoteVisual = SpawnRemotePlayerVisual(playerDto, slotIndex);
+                    }
+
+                    if (remoteVisual != null)
+                    {
+                        remoteVisual.SyncHealth(playerDto.CurrentHp, playerDto.MaxHp);
+                    }
+                }
             }
+        }
+
+        private RemotePlayerCombatVisual SpawnRemotePlayerVisual(PlayerNetworkDto playerDto, int slotIndex)
+        {
+            if (localPlayerEntity == null)
+            {
+                FindSceneReferencesIfMissing();
+            }
+            if (localPlayerEntity == null) return null;
+
+            Vector3 spawnPos = PartySlots[Mathf.Clamp(slotIndex, 0, PartySlots.Length - 1)];
+            GameObject clone = Instantiate(localPlayerEntity.gameObject, spawnPos, Quaternion.identity, localPlayerEntity.transform.parent);
+            clone.name = $"Remote_Player_{playerDto.ClientId}";
+            Vector3 scale = localPlayerEntity.transform.localScale;
+            if (scale.x <= 0.05f) scale = new Vector3(1.4f, 1.4f, 1f);
+            clone.transform.localScale = scale;
+            clone.SetActive(true);
+
+            // Remote Player không cần PlayerDeckController vì Remote Client tự chạy deck của riêng họ
+            var deckCtrl = clone.GetComponent<PlayerDeckController>();
+            if (deckCtrl != null) Destroy(deckCtrl);
+
+            var cloneSr = clone.GetComponentInChildren<SpriteRenderer>();
+            if (cloneSr != null)
+            {
+                cloneSr.color = PlayerColors[slotIndex];
+                cloneSr.sortingOrder = 1;
+            }
+
+            var remoteVisual = clone.AddComponent<RemotePlayerCombatVisual>();
+            remoteVisual.Initialize(playerDto.ClientId, slotIndex, PlayerColors[slotIndex], $"Player {slotIndex + 1}");
+
+            _remotePlayers[playerDto.ClientId] = remoteVisual;
+            Debug.Log($"<color=#33ff33><b>[NetworkCombatBridge] Spawned Remote Player visual for Client {playerDto.ClientId} at Slot {slotIndex} ({spawnPos}) with color {PlayerColors[slotIndex]}.</b></color>");
+
+            return remoteVisual;
         }
 
         private void ValidateAndReconcileHand(PlayerNetworkDto playerDto)
@@ -337,6 +555,20 @@ namespace Game.Networking.Connection
             {
                 case CombatEventType.DamageDealt:
                     Debug.Log($"<color=#ff5555>[CombatEvent] {evt.SourceEntityId} dealt {evt.Value} dmg to {evt.TargetEntityId} ({evt.MetaData})</color>");
+
+                    // Nếu SourceEntityId là Remote Player -> Kích hoạt animation tung chiêu lướt lên Boss
+                    if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("player_"))
+                    {
+                        foreach (var kvp in _remotePlayers)
+                        {
+                            var remoteVisual = kvp.Value;
+                            if (remoteVisual != null && remoteVisual.CombatEntity != null && remoteVisual.CombatEntity.EntityId == evt.SourceEntityId)
+                            {
+                                remoteVisual.TriggerCardCast(null, bossEntity);
+                                break;
+                            }
+                        }
+                    }
                     break;
 
                 case CombatEventType.BossBreakTriggered:

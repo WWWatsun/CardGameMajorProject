@@ -64,6 +64,7 @@ namespace Game.Networking.Connection
             if (Instance == null)
             {
                 Instance = this;
+                DontDestroyOnLoad(gameObject);
             }
             else if (Instance != this)
             {
@@ -72,6 +73,16 @@ namespace Game.Networking.Connection
             }
 
             EnsureNetworkComponentsInitialized();
+        }
+
+        private void OnEnable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
         }
 
         private void Start()
@@ -159,38 +170,36 @@ namespace Game.Networking.Connection
                 existingTransport.MaxPacketQueueSize = 512;
             }
 
-            if (NetworkManager.Singleton == null)
+            var netManager = GetComponent<NetworkManager>() ?? NetworkManager.Singleton;
+            if (netManager == null)
             {
-                var transport = GetComponent<UnityTransport>();
-                if (transport == null)
-                {
-                    transport = gameObject.AddComponent<UnityTransport>();
-                }
-                transport.MaxPacketQueueSize = 512;
-
-                var netManager = GetComponent<NetworkManager>();
-                if (netManager == null)
-                {
-                    netManager = gameObject.AddComponent<NetworkManager>();
-                }
-
-                if (netManager.NetworkConfig == null)
-                {
-                    netManager.NetworkConfig = new NetworkConfig();
-                }
-                netManager.NetworkConfig.NetworkTransport = transport;
-                netManager.NetworkConfig.TickRate = 30;
+                netManager = gameObject.AddComponent<NetworkManager>();
             }
 
-            // NetworkBehaviour PHẢI nằm trên GameObject riêng có NetworkObject, KHÔNG ĐƯỢC đặt cùng GameObject với NetworkManager
-            if (NetworkActionDispatcher.Instance == null)
+            if (netManager.NetworkConfig == null)
             {
-                var existingDispatcher = FindFirstObjectByType<NetworkActionDispatcher>();
-                if (existingDispatcher == null)
+                netManager.NetworkConfig = new NetworkConfig();
+            }
+
+            var transport = GetComponent<UnityTransport>();
+            if (transport == null)
+            {
+                transport = gameObject.AddComponent<UnityTransport>();
+            }
+            transport.MaxPacketQueueSize = 512;
+            transport.MaxPayloadSize = 8192;
+
+            netManager.NetworkConfig.NetworkTransport = transport;
+            netManager.NetworkConfig.TickRate = 30;
+            netManager.NetworkConfig.EnableSceneManagement = true;
+
+            // Đăng ký Network Prefab [Network_Dispatcher] vào NetworkManager để NGO có thể spawn qua mạng
+            var dispatcherPrefab = Resources.Load<GameObject>("Networking/Network_Dispatcher");
+            if (dispatcherPrefab != null && netManager.NetworkConfig != null)
+            {
+                if (!netManager.NetworkConfig.Prefabs.Contains(dispatcherPrefab))
                 {
-                    var dispatcherObj = new GameObject("[Network_Dispatcher]");
-                    dispatcherObj.AddComponent<NetworkObject>();
-                    dispatcherObj.AddComponent<NetworkActionDispatcher>();
+                    netManager.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = dispatcherPrefab });
                 }
             }
 
@@ -349,10 +358,16 @@ namespace Game.Networking.Connection
             var playerEntity = FindFirstObjectByType<PlayerCombatEntity>();
             var deckController = FindFirstObjectByType<PlayerDeckController>();
 
-            string pId = playerEntity != null ? playerEntity.EntityId : "player_hero";
+            string pId = "player_0"; // Luôn dùng format chuẩn "player_{clientId}" để khớp với NetworkCombatBridge
             string pName = playerEntity != null ? playerEntity.EntityName : "Host Player";
             int pMaxHp = playerEntity != null ? playerEntity.MaxHp : 100;
             int pCurHp = playerEntity != null ? playerEntity.CurrentHp : pMaxHp;
+
+            // Đồng bộ EntityId trên scene entity ngay lập tức
+            if (playerEntity != null)
+            {
+                playerEntity.SetEntityInfo("player_0", pName);
+            }
 
             if (deckController != null && (deckController.DeckSystem == null || deckController.DeckSystem.HandCount == 0))
             {
@@ -376,13 +391,23 @@ namespace Game.Networking.Connection
             }
 
             var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
+            if (dispatcher == null)
+            {
+                var dispatcherPrefab = Resources.Load<GameObject>("Networking/Network_Dispatcher");
+                if (dispatcherPrefab != null)
+                {
+                    var dispatcherObj = Instantiate(dispatcherPrefab);
+                    dispatcher = dispatcherObj.GetComponent<NetworkActionDispatcher>();
+                }
+            }
+
             if (dispatcher != null)
             {
                 HostSession.OnSnapshotGenerated += dispatcher.HandleServerSnapshotGenerated;
                 var netObj = dispatcher.GetComponent<NetworkObject>();
                 if (netObj != null && !netObj.IsSpawned && netManager != null && netManager.IsServer)
                 {
-                    netObj.Spawn();
+                    netObj.Spawn(destroyWithScene: false);
                 }
             }
 
@@ -473,6 +498,7 @@ namespace Game.Networking.Connection
 
             currentRole = NetworkRole.None;
             isConnected = false;
+            _syncedRoomMembers.Clear();
 
             var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
             bridge?.ResetCombatSceneState();
@@ -496,6 +522,13 @@ namespace Game.Networking.Connection
             {
                 HostSession.AddPlayer(clientId, $"Player {clientId}", CachedStarterCards, 100);
             }
+
+            if (IsHost)
+            {
+                var connectedList = GetConnectedClientIds();
+                NetworkActionDispatcher.Instance?.BroadcastRoomMembers(connectedList.ToArray());
+            }
+
             OnClientConnected?.Invoke(clientId);
         }
 
@@ -505,6 +538,8 @@ namespace Game.Networking.Connection
             if (IsHost && HostSession != null)
             {
                 HostSession.RemovePlayer(clientId);
+                var connectedList = GetConnectedClientIds();
+                NetworkActionDispatcher.Instance?.BroadcastRoomMembers(connectedList.ToArray());
                 OnClientDisconnected?.Invoke(clientId);
             }
             else
@@ -512,7 +547,11 @@ namespace Game.Networking.Connection
                 // Nếu đang là Client và nhận được sự kiện ngắt kết nối (từ Host hoặc chính local client)
                 var netManager = NetworkManager.Singleton;
                 ulong localId = netManager != null ? netManager.LocalClientId : 0;
-                if (clientId == localId || !IsHost)
+                bool isServerDisconnect = (clientId == NetworkManager.ServerClientId);
+                bool isMyDisconnect = (clientId == localId);
+
+                // Chỉ xử lý ngắt kết nối nếu chính Client này bị disconnect hoặc Host bị shutdown VÀ netManager đã không còn connected
+                if ((isMyDisconnect || isServerDisconnect) && (netManager == null || !netManager.IsConnectedClient))
                 {
                     if (_hasConnectedBefore)
                     {
@@ -536,6 +575,170 @@ namespace Game.Networking.Connection
                         UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
                     }
                 }
+            }
+        }
+
+        private readonly List<ulong> _syncedRoomMembers = new List<ulong>();
+
+        /// <summary>
+        /// Cập nhật danh sách room members nhận được từ Host qua RPC.
+        /// </summary>
+        public void SetSyncedRoomMembers(ulong[] clientIds)
+        {
+            _syncedRoomMembers.Clear();
+            if (clientIds != null)
+            {
+                _syncedRoomMembers.AddRange(clientIds);
+            }
+        }
+
+        /// <summary>
+        /// Lấy danh sách Client IDs hiện đang kết nối trong phòng.
+        /// </summary>
+        public List<ulong> GetConnectedClientIds()
+        {
+            var list = new List<ulong>();
+            var netManager = NetworkManager.Singleton;
+            if (netManager != null && netManager.IsListening)
+            {
+                if (IsHost && netManager.ConnectedClientsIds != null)
+                {
+                    foreach (var id in netManager.ConnectedClientsIds)
+                    {
+                        list.Add(id);
+                    }
+                }
+                else if (IsClient)
+                {
+                    if (_syncedRoomMembers.Count > 0)
+                    {
+                        list.AddRange(_syncedRoomMembers);
+                    }
+                    else
+                    {
+                        list.Add(0); // Host luôn hiện diện
+                        if (isConnected && netManager.LocalClientId != 0 && !list.Contains(netManager.LocalClientId))
+                        {
+                            list.Add(netManager.LocalClientId);
+                        }
+                    }
+                }
+            }
+            return list;
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            Debug.Log($"[NetworkConnectionManager] Scene loaded: '{scene.name}' (Mode: {mode})");
+            if (scene.name == "BossWithBT_Viet" || scene.name.Contains("Boss"))
+            {
+                BindCombatSceneEntities();
+            }
+        }
+
+        /// <summary>
+        /// Tự động liên kết các thực thể trong Scene chiến đấu mới tải vào HostSession và Bridge.
+        /// </summary>
+        public void BindCombatSceneEntities()
+        {
+            var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
+            if (bridge != null)
+            {
+                bridge.FindSceneReferencesIfMissing();
+                bridge.HookSceneEvents();
+                var netManager = NetworkManager.Singleton;
+                if (netManager != null && netManager.IsListening)
+                {
+                    bridge.SetLocalClientId(netManager.LocalClientId);
+                }
+            }
+
+            var bossAgent = FindFirstObjectByType<Unity.Behavior.BehaviorGraphAgent>();
+
+            if (IsHost)
+            {
+                var bossEntity = FindFirstObjectByType<BossCombatEntity>();
+                var playerEntity = FindFirstObjectByType<PlayerCombatEntity>();
+                var deckController = FindFirstObjectByType<PlayerDeckController>();
+
+                if (deckController != null && (deckController.DeckSystem == null || deckController.DeckSystem.HandCount == 0))
+                {
+                    deckController.InitializeCombatDeck();
+                }
+
+                CachedStarterCards = deckController != null ? deckController.ResolveDeckCards() : null;
+
+                if (HostSession == null)
+                {
+                    StartHost();
+                    return;
+                }
+
+                if (bossEntity != null && HostSession.Boss != null)
+                {
+                    HostSession.Boss.EntityId = bossEntity.EntityId;
+                    HostSession.Boss.BossName = bossEntity.EntityName;
+                    HostSession.Boss.CurrentHp = bossEntity.CurrentHp;
+                    HostSession.Boss.MaxHp = bossEntity.MaxHp;
+                    HostSession.Boss.CurrentBreakGauge = bossEntity.CurrentBreakGauge;
+                    HostSession.Boss.MaxBreakGauge = bossEntity.MaxBreakGauge;
+                }
+
+                if (playerEntity != null && HostSession.GetPlayer(0) != null)
+                {
+                    var p0 = HostSession.GetPlayer(0);
+                    p0.EntityId = "player_0"; // Đảm bảo nhất quán với NetworkCombatBridge
+                    p0.CurrentHp = playerEntity.CurrentHp;
+                    p0.MaxHp = playerEntity.MaxHp;
+                    if (deckController != null && deckController.DeckSystem != null)
+                    {
+                        p0.DeckSystem = deckController.DeckSystem;
+                    }
+                    playerEntity.SetEntityInfo("player_0", p0.PlayerName);
+                }
+
+                if (bossAgent != null)
+                {
+                    bossAgent.enabled = true;
+                }
+
+                if (bridge != null && HostSession != null)
+                {
+                    HostSession.OnSnapshotGenerated -= bridge.ApplySnapshot;
+                    HostSession.OnSnapshotGenerated += bridge.ApplySnapshot;
+                }
+
+                var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
+                if (dispatcher != null && HostSession != null)
+                {
+                    HostSession.OnSnapshotGenerated -= dispatcher.HandleServerSnapshotGenerated;
+                    HostSession.OnSnapshotGenerated += dispatcher.HandleServerSnapshotGenerated;
+                }
+
+                // Gửi initial snapshot để tất cả client thấy nhau ngay khi vào combat
+                if (HostSession != null)
+                {
+                    var initialSnapshot = HostSession.GenerateSnapshot();
+                    bridge?.ApplySnapshot(initialSnapshot);
+                    dispatcher?.HandleServerSnapshotGenerated(initialSnapshot);
+                    Debug.Log($"<color=#33ff33><b>[NetworkConnectionManager] Sent initial snapshot with {initialSnapshot.Players?.Length ?? 0} players.</b></color>");
+                }
+            }
+            else if (IsClient)
+            {
+                if (bossAgent != null)
+                {
+                    bossAgent.enabled = false;
+                }
+
+                var deckCtrl = FindFirstObjectByType<PlayerDeckController>();
+                if (deckCtrl != null && (deckCtrl.DeckSystem == null || deckCtrl.DeckSystem.HandCount == 0))
+                {
+                    deckCtrl.InitializeCombatDeck();
+                }
+
+                var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
+                dispatcher?.RegisterClientHandToServer();
             }
         }
 

@@ -88,10 +88,16 @@ namespace Game.Gameplay.Combat
         {
             if (_combatEntity == null)
             {
-                _combatEntity = GetComponent<ICombatEntity>();
+                _combatEntity = GetComponent<ICombatEntity>() 
+                    ?? GetComponentInParent<ICombatEntity>() 
+                    ?? GetComponentInChildren<ICombatEntity>() 
+                    ?? (ICombatEntity)FindFirstObjectByType<Game.Gameplay.Combat.Entities.PlayerCombatEntity>();
             }
 
-            _deckSystem = new CardDeckSystem();
+            if (_deckSystem == null)
+            {
+                _deckSystem = new CardDeckSystem();
+            }
 
             HookDeckEvents();
         }
@@ -100,7 +106,11 @@ namespace Game.Gameplay.Combat
         {
             if (autoInitializeOnStart)
             {
-                InitializeCombatDeck();
+                // Ngăn chặn việc khởi tạo lại bộ bài lần 2 nếu mạng hoặc scene bind đã nạp bài
+                if (_deckSystem == null || _deckSystem.HandCount == 0)
+                {
+                    InitializeCombatDeck();
+                }
             }
         }
 

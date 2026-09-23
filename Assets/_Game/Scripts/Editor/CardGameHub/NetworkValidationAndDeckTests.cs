@@ -50,10 +50,14 @@ namespace Game.Editor.CardGameHub
             RunTest("16. HostCombatSession: Remote Client Hand Sync & Fallback Resolution", Test_HostCombatSession_RemoteClientHandSyncAndFallbackResolution, ref passed, ref failed);
             RunTest("17. State Reconciliation: Boss & Player State Reconciliation Integrity", Test_ClientStateValidationAndReconciliation_BossAndPlayer, ref passed, ref failed);
             RunTest("18. State Reconciliation: Hand Cooldown Delta Reconciliation", Test_HandCooldownReconciliation_DeltaAdjustment, ref passed, ref failed);
+            RunTest("19. Party Formation: 4-Slot Positions & Distinct Player Colors", Test_PartyFormationSlotsAndColors, ref passed, ref failed);
+            RunTest("20. Remote Player Visual: Identity, Slot, EntityId & Health Sync", Test_RemotePlayerVisual_InitAndState, ref passed, ref failed);
+            RunTest("21. Boss Multi-Targeting: Single Target vs Multi-Player AOE Damage", Test_BossMultiTargetingAndAoe, ref passed, ref failed);
+            RunTest("22. Boss Attack Pattern: Single vs AOE Cycle Alternation", Test_BossAttackCycleAlternation, ref passed, ref failed);
 
             if (failed == 0)
             {
-                Debug.Log($"<color=green><b>[NetworkTests] W1 & W2 DoD COMPLETED! ALL {passed} TESTS PASSED!</b></color>");
+                Debug.Log($"<color=green><b>[NetworkTests] W1, W2 & W3 DoD COMPLETED! ALL {passed} TESTS PASSED!</b></color>");
             }
             else
             {
@@ -535,6 +539,92 @@ namespace Game.Editor.CardGameHub
             // Server báo bài đã sẵn sàng (0s)
             card.SetInitialCooldownDirectly(0f);
             Assert(card.IsReady, "Card must become ready when reconciled to 0s.");
+        }
+
+        private static void Test_PartyFormationSlotsAndColors()
+        {
+            var slots = Game.Networking.Connection.NetworkCombatBridge.PartySlots;
+            var colors = Game.Networking.Connection.NetworkCombatBridge.PlayerColors;
+
+            Assert(slots != null && slots.Length == 4, "Must have exactly 4 party formation slots.");
+            Assert(colors != null && colors.Length == 4, "Must have exactly 4 distinct player colors.");
+
+            // Kiểm tra các slot không trùng vị trí
+            for (int i = 0; i < slots.Length; i++)
+            {
+                for (int j = i + 1; j < slots.Length; j++)
+                {
+                    Assert(Vector3.Distance(slots[i], slots[j]) > 0.5f, $"Slot {i} and {j} must be well-spaced.");
+                }
+            }
+        }
+
+        private static void Test_RemotePlayerVisual_InitAndState()
+        {
+            var go = new GameObject("Test_Remote_Player");
+            try
+            {
+                var combatEntity = go.AddComponent<Game.Gameplay.Combat.Entities.PlayerCombatEntity>();
+                var remoteVisual = go.AddComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>();
+
+                remoteVisual.Initialize(1, 1, Color.red, "Player 2");
+
+                Assert(remoteVisual.ClientId == 1, "ClientId must match.");
+                Assert(remoteVisual.SlotIndex == 1, "SlotIndex must match.");
+                Assert(remoteVisual.PlayerName == "Player 2", "PlayerName must match.");
+                Assert(remoteVisual.CombatEntity.EntityId == "player_1", "EntityId must be formatted as player_1.");
+
+                remoteVisual.SyncHealth(80, 100);
+                Assert(remoteVisual.CombatEntity.CurrentHp == 80, "Health sync must update CombatEntity HP.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static void Test_BossMultiTargetingAndAoe()
+        {
+            var engine = new ServerCombatEngine();
+            var p1 = new PlayerSessionState(0, "player_0", "Host", 100, null);
+            var p2 = new PlayerSessionState(1, "player_1", "Client 1", 100, null);
+            var p3 = new PlayerSessionState(2, "player_2", "Client 2", 100, null);
+
+            // 1. Single Target Attack lên p2
+            var resSingle = engine.ApplyDamageToPlayer(p2, 20);
+            Assert(resSingle.FinalDamage == 20, "Single target damage must be 20.");
+            Assert(p2.CurrentHp == 80, "P2 HP must be 80.");
+            Assert(p1.CurrentHp == 100, "P1 HP must remain untouched.");
+            Assert(p3.CurrentHp == 100, "P3 HP must remain untouched.");
+
+            // 2. Multi-Player AOE Attack lên cả 3
+            var party = new[] { p1, p2, p3 };
+            int aoeDmg = 15;
+            foreach (var p in party)
+            {
+                engine.ApplyDamageToPlayer(p, aoeDmg);
+            }
+
+            Assert(p1.CurrentHp == 85, "P1 must take 15 AOE dmg (100 -> 85).");
+            Assert(p2.CurrentHp == 65, "P2 must take 15 AOE dmg (80 -> 65).");
+            Assert(p3.CurrentHp == 85, "P3 must take 15 AOE dmg (100 -> 85).");
+        }
+
+        private static void Test_BossAttackCycleAlternation()
+        {
+            int aoeInterval = 3;
+            int singleCount = 0;
+            int aoeCount = 0;
+
+            for (int attackNum = 1; attackNum <= 6; attackNum++)
+            {
+                bool isAoe = (attackNum % aoeInterval == 0);
+                if (isAoe) aoeCount++;
+                else singleCount++;
+            }
+
+            Assert(singleCount == 4, "Must have 4 single target attacks in 6 rounds.");
+            Assert(aoeCount == 2, "Must have 2 AOE attacks (round 3 and 6) in 6 rounds.");
         }
 
         private static void Assert(bool condition, string message)

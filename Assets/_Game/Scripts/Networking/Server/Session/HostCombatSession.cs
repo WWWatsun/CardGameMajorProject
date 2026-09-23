@@ -334,46 +334,73 @@ namespace Game.Networking.Server.Session
 
             if (targetCard == null) return false;
 
-            // Xác định mục tiêu
-            string targetId = string.IsNullOrEmpty(action.TargetEntityId) ? Boss.EntityId : action.TargetEntityId;
+            // Xác định mục tiêu (hỗ trợ cả boss target, self-target, và player target)
+            string targetId = action.TargetEntityId;
+            bool isSelfOrPlayerTarget = false;
+            if (string.IsNullOrEmpty(targetId))
+            {
+                if (targetCard.Data != null && (targetCard.Data.TargetType == TargetType.Self || targetCard.Data.TargetType == TargetType.SingleAlly || targetCard.Data.TargetType == TargetType.AllAllies))
+                {
+                    targetId = player.EntityId;
+                    isSelfOrPlayerTarget = true;
+                }
+                else
+                {
+                    targetId = Boss.EntityId;
+                }
+            }
+            else if (IsBossTarget(targetId))
+            {
+                targetId = Boss.EntityId;
+            }
+            else
+            {
+                // Self-target hoặc player-target card (heal, shield, buff, self-sacrifice)
+                isSelfOrPlayerTarget = true;
+            }
+
+            PlayerSessionState targetPlayer = isSelfOrPlayerTarget ? (FindPlayerByEntityId(targetId) ?? player) : null;
 
             // Trích xuất hiệu ứng từ CardDataSO nếu có
-            int damageAmount = 25; // Default fallback damage
-            float breakGaugeAmount = 20f; // Default break gauge damage
+            int damageAmount = 0;
+            float breakGaugeAmount = 0f;
             int shieldAmount = 0;
             int healAmount = 0;
 
-            if (targetCard.Data != null)
+            if (targetCard.Data != null && targetCard.Data.Effects != null && targetCard.Data.Effects.Count > 0)
             {
-                if (targetCard.Data.Type == CardType.Skill)
+                foreach (var effect in targetCard.Data.Effects)
                 {
-                    damageAmount = 0;
-                    shieldAmount = 30;
-                }
-
-                // Đọc các hiệu ứng cụ thể nếu có
-                if (targetCard.Data.Effects != null)
-                {
-                    foreach (var effect in targetCard.Data.Effects)
+                    if (effect is DamageEffectSO dmgEff)
                     {
-                        if (effect is DamageEffectSO dmgEff)
-                        {
-                            damageAmount = Mathf.RoundToInt(dmgEff.BaseValue);
-                            breakGaugeAmount = dmgEff.BreakGaugeDamage;
-                        }
-                        else if (effect is ShieldEffectSO shieldEff)
-                        {
-                            shieldAmount = Mathf.RoundToInt(shieldEff.BaseValue);
-                        }
-                        else if (effect is HealEffectSO healEff)
-                        {
-                            healAmount = Mathf.RoundToInt(healEff.BaseValue);
-                        }
+                        damageAmount += Mathf.RoundToInt(dmgEff.BaseValue);
+                        breakGaugeAmount += dmgEff.BreakGaugeDamage;
+                    }
+                    else if (effect is ShieldEffectSO shieldEff)
+                    {
+                        shieldAmount += Mathf.RoundToInt(shieldEff.BaseValue);
+                    }
+                    else if (effect is HealEffectSO healEff)
+                    {
+                        healAmount += Mathf.RoundToInt(healEff.BaseValue);
                     }
                 }
             }
+            else
+            {
+                // Fallback chỉ khi Card không có SO Effects cấu hình sẵn
+                if (targetCard.Data != null && targetCard.Data.Type == CardType.Skill)
+                {
+                    shieldAmount = 30;
+                }
+                else
+                {
+                    damageAmount = 25;
+                    breakGaugeAmount = 20f;
+                }
+            }
 
-            // 1. Áp dụng Sát thương lên Boss nếu là Attack
+            // 1. Áp dụng Sát thương lên Boss nếu mục tiêu là Boss
             if (damageAmount > 0 && targetId == Boss.EntityId && Boss.IsAlive)
             {
                 var calcResult = CombatEngine.ApplyAttackToBoss(player, Boss, damageAmount, breakGaugeAmount);
@@ -410,49 +437,135 @@ namespace Game.Networking.Server.Session
                     ));
                 }
             }
+            // 2. Áp dụng Sát thương lên Player (Tự trừ máu bản thân / Sacrifice HP)
+            else if (damageAmount > 0 && isSelfOrPlayerTarget && targetPlayer != null && targetPlayer.IsAlive)
+            {
+                int hpBefore = targetPlayer.CurrentHp;
+                targetPlayer.CurrentHp = Mathf.Max(0, targetPlayer.CurrentHp - damageAmount);
+                int actualDmg = hpBefore - targetPlayer.CurrentHp;
 
-            // 2. Áp dụng Shield nếu có
+                EmitEvent(new CombatEventDto(
+                    CombatEventType.DamageDealt,
+                    player.EntityId,
+                    targetPlayer.EntityId,
+                    actualDmg,
+                    "Health sacrificed",
+                    targetPlayer.Position
+                ));
+
+                if (targetPlayer.CurrentHp <= 0)
+                {
+                    EmitEvent(new CombatEventDto(
+                        CombatEventType.EntityDied,
+                        player.EntityId,
+                        targetPlayer.EntityId,
+                        0,
+                        $"{targetPlayer.PlayerName} was defeated!"
+                    ));
+                }
+            }
+
+            // 3. Áp dụng Shield nếu có
             if (shieldAmount > 0)
             {
-                CombatEngine.ApplyShield(player, shieldAmount);
-                EmitEvent(new CombatEventDto(
-                    CombatEventType.ShieldApplied,
-                    player.EntityId,
-                    player.EntityId,
-                    shieldAmount,
-                    "Shield barrier active"
-                ));
+                if (targetCard.Data != null && targetCard.Data.TargetType == TargetType.AllAllies)
+                {
+                    foreach (var p in _players.Values)
+                    {
+                        if (p.IsAlive)
+                        {
+                            CombatEngine.ApplyShield(p, shieldAmount);
+                            EmitEvent(new CombatEventDto(
+                                CombatEventType.ShieldApplied,
+                                player.EntityId,
+                                p.EntityId,
+                                shieldAmount,
+                                "Party shield barrier active"
+                            ));
+                        }
+                    }
+                }
+                else
+                {
+                    var recipient = targetPlayer ?? player;
+                    CombatEngine.ApplyShield(recipient, shieldAmount);
+                    EmitEvent(new CombatEventDto(
+                        CombatEventType.ShieldApplied,
+                        player.EntityId,
+                        recipient.EntityId,
+                        shieldAmount,
+                        "Shield barrier active"
+                    ));
+                }
             }
 
-            // 3. Áp dụng Heal nếu có
+            // 4. Áp dụng Heal nếu có
             if (healAmount > 0)
             {
-                int healed = CombatEngine.ApplyHeal(player, healAmount);
-                EmitEvent(new CombatEventDto(
-                    CombatEventType.HealApplied,
-                    player.EntityId,
-                    player.EntityId,
-                    healed,
-                    "Health restored"
-                ));
+                if (targetCard.Data != null && targetCard.Data.TargetType == TargetType.AllAllies)
+                {
+                    foreach (var p in _players.Values)
+                    {
+                        if (p.IsAlive)
+                        {
+                            int h = CombatEngine.ApplyHeal(p, healAmount);
+                            EmitEvent(new CombatEventDto(
+                                CombatEventType.HealApplied,
+                                player.EntityId,
+                                p.EntityId,
+                                h,
+                                "Party health restored"
+                            ));
+                        }
+                    }
+                }
+                else
+                {
+                    var recipient = targetPlayer ?? player;
+                    int healed = CombatEngine.ApplyHeal(recipient, healAmount);
+                    EmitEvent(new CombatEventDto(
+                        CombatEventType.HealApplied,
+                        player.EntityId,
+                        recipient.EntityId,
+                        healed,
+                        "Health restored"
+                    ));
+                }
             }
 
-            // 4. Cho CardDeckSystem thi triển bài: Bài vào Discard Pile & Tự động rút lá mới!
+            // 5. Cho CardDeckSystem thi triển bài: Bài vào Discard Pile & Tự động rút lá mới!
             if (player.DeckSystem != null)
             {
+                Game.Core.Interfaces.ICombatEntity targetEntity = null;
+                Game.Core.Interfaces.ICombatEntity casterEntity = null;
+
+                var bridge = NetworkCombatBridge.Instance;
+                if (bridge != null)
+                {
+                    casterEntity = (player.ClientId == bridge.LocalClientId) ? bridge.LocalPlayerEntity : null;
+                    if (IsBossTarget(targetId))
+                    {
+                        targetEntity = bridge.BossEntity;
+                    }
+                    else if (isSelfOrPlayerTarget)
+                    {
+                        targetEntity = casterEntity;
+                    }
+                }
+
                 if (player.DeckSystem.IsInHand(targetCard))
                 {
-                    player.DeckSystem.PlayCard(targetCard, null);
+                    player.DeckSystem.PlayCard(targetCard, casterEntity, targetEntity);
                 }
                 else if (action.HandIndex >= 0 && action.HandIndex < player.DeckSystem.HandCount)
                 {
                     var handCard = player.DeckSystem.Hand[action.HandIndex];
-                    player.DeckSystem.PlayCard(handCard, null);
+                    player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
                 }
                 else if (player.DeckSystem.HandCount > 0)
                 {
                     var handCard = player.DeckSystem.Hand[0];
-                    player.DeckSystem.PlayCard(handCard, null);
+                    player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
                 }
             }
 
@@ -505,54 +618,68 @@ namespace Game.Networking.Server.Session
 
         #region ITargetQuery Implementation
 
-        public bool EntityExists(string entityId)
+        /// <summary>
+        /// Tìm PlayerSessionState theo EntityId, hỗ trợ fallback theo pattern "player_{clientId}".
+        /// </summary>
+        private PlayerSessionState FindPlayerByEntityId(string entityId)
         {
-            if (Boss != null && Boss.EntityId == entityId) return true;
+            if (string.IsNullOrEmpty(entityId)) return null;
             foreach (var p in _players.Values)
             {
-                if (p.EntityId == entityId) return true;
+                if (p.EntityId == entityId) return p;
             }
-            return false;
+            // Fallback: match "player_{clientId}" pattern khi EntityId không khớp chính xác
+            if (entityId.StartsWith("player_"))
+            {
+                string idPart = entityId.Substring(7);
+                if (ulong.TryParse(idPart, out ulong cid) && _players.TryGetValue(cid, out var player))
+                    return player;
+            }
+            return null;
+        }
+
+        public bool IsBossTarget(string entityId)
+        {
+            if (Boss == null || string.IsNullOrEmpty(entityId)) return false;
+            if (Boss.EntityId == entityId) return true;
+            string lower = entityId.ToLowerInvariant();
+            string bossLower = !string.IsNullOrEmpty(Boss.EntityId) ? Boss.EntityId.ToLowerInvariant() : "";
+            return lower == "boss" || lower == "overlord" || lower == "boss_overlord" ||
+                   lower == "boss_1" || (!string.IsNullOrEmpty(bossLower) && (bossLower.Contains(lower) || lower.Contains(bossLower)));
+        }
+
+        public bool EntityExists(string entityId)
+        {
+            if (IsBossTarget(entityId)) return true;
+            return FindPlayerByEntityId(entityId) != null;
         }
 
         public bool IsEntityAlive(string entityId)
         {
-            if (Boss != null && Boss.EntityId == entityId) return Boss.IsAlive;
-            foreach (var p in _players.Values)
-            {
-                if (p.EntityId == entityId) return p.IsAlive;
-            }
-            return false;
+            if (IsBossTarget(entityId)) return Boss != null && Boss.IsAlive;
+            var p = FindPlayerByEntityId(entityId);
+            return p != null && p.IsAlive;
         }
 
         public int GetEntityFaction(string entityId)
         {
-            if (Boss != null && Boss.EntityId == entityId) return Boss.FactionId;
-            foreach (var p in _players.Values)
-            {
-                if (p.EntityId == entityId) return p.FactionId;
-            }
-            return -1;
+            if (IsBossTarget(entityId)) return Boss != null ? Boss.FactionId : 1;
+            var p = FindPlayerByEntityId(entityId);
+            return p != null ? p.FactionId : -1;
         }
 
         public Vector3 GetEntityPosition(string entityId)
         {
-            if (Boss != null && Boss.EntityId == entityId) return Boss.Position;
-            foreach (var p in _players.Values)
-            {
-                if (p.EntityId == entityId) return p.Position;
-            }
-            return Vector3.zero;
+            if (IsBossTarget(entityId)) return Boss != null ? Boss.Position : Vector3.zero;
+            var p = FindPlayerByEntityId(entityId);
+            return p != null ? p.Position : Vector3.zero;
         }
 
         public bool HasStatus(string entityId, StatusEffectType statusType)
         {
-            if (Boss != null && Boss.EntityId == entityId) return Boss.HasStatus(statusType);
-            foreach (var p in _players.Values)
-            {
-                if (p.EntityId == entityId) return p.HasStatus(statusType);
-            }
-            return false;
+            if (IsBossTarget(entityId)) return Boss != null && Boss.HasStatus(statusType);
+            var p = FindPlayerByEntityId(entityId);
+            return p != null && p.HasStatus(statusType);
         }
 
         public static CardDataSO ResolveCardData(string cardId, string cardInstanceId, IPlayerSessionQuery player = null)

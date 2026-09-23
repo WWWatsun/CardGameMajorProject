@@ -19,11 +19,14 @@ namespace Game.Networking.Connection
 
         [SerializeField] private NetworkCombatBridge combatBridge;
 
+        public static event Action<ulong[]> OnRoomMembersUpdated;
+
         private void Awake()
         {
             if (Instance == null)
             {
                 Instance = this;
+                DontDestroyOnLoad(gameObject);
             }
             else if (Instance != this)
             {
@@ -34,6 +37,32 @@ namespace Game.Networking.Connection
             if (combatBridge == null)
             {
                 combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            }
+        }
+
+        private void OnEnable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (combatBridge == null)
+            {
+                combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+            }
+            if (combatBridge != null && NetworkManager.Singleton != null)
+            {
+                combatBridge.SetLocalClientId(NetworkManager.Singleton.LocalClientId);
+            }
+            if (!IsServer && IsSpawned)
+            {
+                RegisterClientHandToServer();
             }
         }
 
@@ -71,12 +100,21 @@ namespace Game.Networking.Connection
             if (!IsServer && NetworkManager.Singleton != null)
             {
                 RegisterClientHandToServer();
+                // Request danh sách phòng hiện tại từ server cho client mới join
+                RequestRoomMembersServerRpc();
             }
         }
 
         public void RegisterClientHandToServer()
         {
-            if (!IsSpawned || IsServer) return;
+            if (IsServer) return;
+
+            if (!IsSpawned)
+            {
+                StopCoroutine(nameof(WaitAndRegisterHandCoroutine));
+                StartCoroutine(nameof(WaitAndRegisterHandCoroutine));
+                return;
+            }
 
             var deckCtrl = FindFirstObjectByType<Game.Gameplay.Combat.PlayerDeckController>();
             if (deckCtrl != null && deckCtrl.DeckSystem != null && deckCtrl.DeckSystem.Hand != null && deckCtrl.DeckSystem.Hand.Count > 0)
@@ -95,6 +133,21 @@ namespace Game.Networking.Connection
                 string joinedInstanceIds = string.Join(";", instanceIds);
                 string joinedCooldowns = string.Join(";", cooldowns);
                 RegisterClientHandServerRpc(joinedCardIds, joinedInstanceIds, joinedCooldowns);
+            }
+        }
+
+        private System.Collections.IEnumerator WaitAndRegisterHandCoroutine()
+        {
+            float timeout = 5f;
+            while (!IsSpawned && timeout > 0f)
+            {
+                timeout -= 0.1f;
+                yield return new WaitForSeconds(0.1f);
+            }
+
+            if (IsSpawned && !IsServer)
+            {
+                RegisterClientHandToServer();
             }
         }
 
@@ -118,6 +171,42 @@ namespace Game.Networking.Connection
                     }
                 }
                 hostSession.RegisterClientHand(senderClientId, cardIds, instanceIds, cooldowns);
+                Debug.Log($"<color=#55ff55>[NetworkActionDispatcher] Host successfully registered {cardIds.Length} cards for Client {senderClientId}.</color>");
+
+                // Broadcast snapshot mới để tất cả client thấy player vừa join
+                var snapshot = hostSession.GenerateSnapshot();
+                HandleServerSnapshotGenerated(snapshot);
+            }
+        }
+
+        /// <summary>
+        /// Yêu cầu Host phát sóng danh sách thành viên trong phòng.
+        /// </summary>
+        public void RequestRoomMembers()
+        {
+            if (IsServer)
+            {
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null)
+                {
+                    var connectedList = manager.GetConnectedClientIds();
+                    BroadcastRoomMembers(connectedList.ToArray());
+                }
+            }
+            else if (IsSpawned)
+            {
+                RequestRoomMembersServerRpc();
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestRoomMembersServerRpc(ServerRpcParams rpcParams = default)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null)
+            {
+                var connectedList = manager.GetConnectedClientIds();
+                BroadcastRoomMembers(connectedList.ToArray());
             }
         }
 
@@ -143,10 +232,16 @@ namespace Game.Networking.Connection
             if (IsServer)
             {
                 // Nếu đang là Server (Host), xử lý trực tiếp không cần qua mạng RPC
-                ProcessActionOnHost(action, NetworkManager.Singleton.LocalClientId);
+                ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : 0;
+                ProcessActionOnHost(action, localId);
             }
             else
             {
+                if (!IsSpawned)
+                {
+                    Debug.LogWarning("[NetworkActionDispatcher] Cannot send PlayCardAction: NetworkObject not spawned!");
+                    return;
+                }
                 // Gửi ServerRpc lên Host
                 string json = JsonUtility.ToJson(action);
                 SubmitPlayCardServerRpc(json);
@@ -218,6 +313,22 @@ namespace Game.Networking.Connection
             {
                 Debug.LogError($"[NetworkActionDispatcher] Failed to parse GameSnapshotDto: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Host phát sóng danh sách người chơi trong phòng cho toàn bộ Client ở Lobby.
+        /// </summary>
+        public void BroadcastRoomMembers(ulong[] clientIds)
+        {
+            if (!IsServer) return;
+            SyncRoomMembersClientRpc(clientIds);
+        }
+
+        [ClientRpc]
+        private void SyncRoomMembersClientRpc(ulong[] clientIds)
+        {
+            NetworkConnectionManager.Instance?.SetSyncedRoomMembers(clientIds);
+            OnRoomMembersUpdated?.Invoke(clientIds);
         }
     }
 }

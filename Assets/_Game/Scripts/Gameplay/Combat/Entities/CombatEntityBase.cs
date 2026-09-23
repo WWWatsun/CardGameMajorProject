@@ -38,6 +38,12 @@ namespace Game.Gameplay.Combat.Entities
         public event Action<int> OnHealed;
         public event Action OnDeath;
 
+        public void SetEntityInfo(string id, string name)
+        {
+            if (!string.IsNullOrEmpty(id)) entityId = id;
+            if (!string.IsNullOrEmpty(name)) entityName = name;
+        }
+
         protected virtual void Awake()
         {
             if (currentHp <= 0 || currentHp > maxHp)
