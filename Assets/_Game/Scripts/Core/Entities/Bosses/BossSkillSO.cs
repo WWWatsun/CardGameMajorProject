@@ -80,8 +80,10 @@ namespace Game.Core.Bosses
     /// <summary>Who the skill resolves its target as.</summary>
     public enum BossSkillTargetType
     {
-        /// <summary>Affects the player (or all players in multiplayer).</summary>
+        /// <summary>Affects one player.</summary>
         TargetPlayer,
+        ///<summary>Affects all the players</summary>
+        TargetAoEPlayer,
         /// <summary>Affects the boss itself (self-buff, self-heal, etc.).</summary>
         TargetSelf,
     }

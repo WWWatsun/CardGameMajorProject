@@ -239,10 +239,6 @@ namespace Game.Gameplay.Combat.Entities
             return living[randomIndex];
         }
 
-        private void PerformPeriodicAttack()
-        {
-            PerformNextBossAttack();
-        }
 
         /// <summary>
         /// Thực thi lượt tấn công của Boss: Tự động luân phiên giữa Đơn mục tiêu (Single Target ngẫu nhiên) và Quét toàn đội (AOE).
@@ -355,12 +351,22 @@ namespace Game.Gameplay.Combat.Entities
             }
         }
 
-        public void UseSpecialFromBT(int index)
+        public void UseSpecialFromBT(int index, PlayerCombatEntity target)
         {
             IReadOnlyList<BossSkillSO> skillList = bossData.Skills;
             if (skillList.Count == 0 || index >= skillList.Count) return;
             BossSkillSO skill = skillList[index];
-            skill.Execute(this, targetPlayer);
+            skill.Execute(this, target);
+            //Sync Damage if boss attacks players
+            if (skill.TargetType == BossSkillTargetType.TargetPlayer) SyncDamageToHostSession(target, 0);
+            else if (skill.TargetType == BossSkillTargetType.TargetAoEPlayer)
+            {
+                PlayerCombatEntity[] players = FindObjectsByType<PlayerCombatEntity>(FindObjectsSortMode.None);
+                foreach (PlayerCombatEntity player in players)
+                {
+                    SyncDamageToHostSession(player, 0);
+                }
+            }
         }
     }
 }

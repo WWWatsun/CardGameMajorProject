@@ -3,6 +3,7 @@ using NaughtyAttributes;
 using Game.Core.Cards;
 using Game.Core.Combat;
 using Game.Core.Interfaces;
+using Game.Gameplay.Combat.Entities;
 
 namespace Game.Core.Bosses
 {
@@ -47,17 +48,35 @@ namespace Game.Core.Bosses
         // ── Execute ───────────────────────────────────────────────────────────
         public override void Execute(ICombatEntity boss, ICombatEntity target)
         {
-            if (target == null || !target.IsAlive) return;
+            if (TargetType == BossSkillTargetType.TargetPlayer)
+            {
+                if (target == null || !target.IsAlive) return;
 
-            // The boss itself doesn't expose its attack stat through ICombatEntity,
-            // so Heavy Strike uses its own configurable bonusFlatDamage as the base.
-            int rawDamage    = Mathf.RoundToInt(bonusFlatDamage * damageMultiplier);
-            DamageInfo info  = new DamageInfo(boss, rawDamage, element, alwaysCritical, breakGaugeDamage);
+                // The boss itself doesn't expose its attack stat through ICombatEntity,
+                // so Heavy Strike uses its own configurable bonusFlatDamage as the base.
+                int rawDamage = Mathf.RoundToInt(bonusFlatDamage * damageMultiplier);
+                DamageInfo info = new DamageInfo(boss, rawDamage, element, alwaysCritical, breakGaugeDamage);
 
-            target.TakeDamage(info);
+                target.TakeDamage(info);
 
-            Debug.Log($"<color=red>[BossSkill] Heavy Strike hit {target.EntityName} for {rawDamage} {element} damage " +
+                Debug.Log($"<color=red>[BossSkill] Heavy Strike hit {target.EntityName} for {rawDamage} {element} damage " +
+                          $"(crit={alwaysCritical}, breakDmg={breakGaugeDamage}).</color>");
+            }
+
+            if (TargetType == BossSkillTargetType.TargetAoEPlayer)
+            {
+                PlayerCombatEntity[] targets = Object.FindObjectsByType<PlayerCombatEntity>(FindObjectsSortMode.None);
+                foreach (PlayerCombatEntity t in targets)
+                {
+                    if (t == null || !t.IsAlive) continue;
+                    int rawDamage = Mathf.RoundToInt(bonusFlatDamage * damageMultiplier);
+                    DamageInfo info = new DamageInfo(boss, rawDamage, element, alwaysCritical, breakGaugeDamage);
+                    t.TakeDamage(info);
+
+                    Debug.Log($"<color=red>[BossSkill] AOE Strike hit {t.EntityName} for {rawDamage} {element} damage " +
                       $"(crit={alwaysCritical}, breakDmg={breakGaugeDamage}).</color>");
+                }
+            }
         }
     }
 }
