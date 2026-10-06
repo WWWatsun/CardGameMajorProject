@@ -22,6 +22,10 @@ namespace Game.Presentation.UI
         [Header("Settings")]
         [SerializeField] private float tweenDuration = 0.25f;
 
+        [Header("Faction Colors")]
+        [SerializeField] private Color allyHealthColor = new Color(0.25f, 0.85f, 0.4f, 1f); // Green for Player / Allies
+        [SerializeField] private Color enemyHealthColor = new Color(0.92f, 0.25f, 0.25f, 1f); // Red for Enemies / Bosses
+
         private Tween _fillTween;
 
         private void Awake()
@@ -43,6 +47,7 @@ namespace Game.Presentation.UI
                     nameText.text = combatEntity.EntityName;
                 }
 
+                UpdateFactionVisuals();
                 UpdateHealth(combatEntity.CurrentHp, combatEntity.MaxHp, immediate: true);
             }
         }
@@ -92,6 +97,24 @@ namespace Game.Presentation.UI
             }
         }
 
+        public void UpdateFactionVisuals()
+        {
+            if (healthFillImage == null) return;
+            if (combatEntity != null)
+            {
+                bool isEnemy = combatEntity.FactionId == 1 || (combatEntity is EnemyCombatEntity) || (combatEntity is BossCombatEntity);
+                healthFillImage.color = isEnemy ? enemyHealthColor : allyHealthColor;
+            }
+        }
+
+        public void SetHealthFillColor(Color color)
+        {
+            if (healthFillImage != null)
+            {
+                healthFillImage.color = color;
+            }
+        }
+
         public void BindCombatEntity(CombatEntityBase entity)
         {
             if (combatEntity != null)
@@ -106,6 +129,7 @@ namespace Game.Presentation.UI
                 {
                     nameText.text = combatEntity.EntityName;
                 }
+                UpdateFactionVisuals();
                 UpdateHealth(combatEntity.CurrentHp, combatEntity.MaxHp, immediate: true);
             }
         }

@@ -210,6 +210,31 @@ namespace Game.Networking.Connection
             }
         }
 
+        public void RequestSummonEnemy(int tier)
+        {
+            if (IsServer)
+            {
+                if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null)
+                {
+                    Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy((Game.Core.Entities.EnemyTier)tier);
+                }
+            }
+            else if (IsSpawned)
+            {
+                RequestSummonEnemyServerRpc(tier);
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestSummonEnemyServerRpc(int tier, ServerRpcParams rpcParams = default)
+        {
+            Debug.Log($"[NetworkActionDispatcher] Client {rpcParams.Receive.SenderClientId} requested summon enemy tier {tier}");
+            if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null)
+            {
+                Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy((Game.Core.Entities.EnemyTier)tier);
+            }
+        }
+
         public override void OnNetworkDespawn()
         {
             base.OnNetworkDespawn();

@@ -19,6 +19,7 @@ namespace Game.Networking.Server.Session
     public class HostCombatSession : ITargetQuery
     {
         private readonly Dictionary<ulong, PlayerSessionState> _players = new Dictionary<ulong, PlayerSessionState>();
+        private readonly Dictionary<string, EnemySessionState> _enemies = new Dictionary<string, EnemySessionState>();
         private readonly List<CombatEventDto> _tickEvents = new List<CombatEventDto>();
 
         public BossSessionState Boss { get; private set; }
@@ -31,6 +32,9 @@ namespace Game.Networking.Server.Session
 
         public IReadOnlyDictionary<ulong, PlayerSessionState> Players => _players;
         public int PlayerCount => _players.Count;
+
+        public IReadOnlyDictionary<string, EnemySessionState> Enemies => _enemies;
+        public int EnemyCount => _enemies.Count;
 
         // Events for network dispatcher or local host bridge
         public event Action<GameSnapshotDto> OnSnapshotGenerated;
@@ -59,12 +63,57 @@ namespace Game.Networking.Server.Session
             CurrentTime = 0f;
             IsSessionActive = true;
             _tickEvents.Clear();
+            _enemies.Clear();
             Validator.ClearHistory();
         }
 
         public void StopSession()
         {
             IsSessionActive = false;
+        }
+
+        public void AddEnemy(EnemySessionState enemy)
+        {
+            if (enemy == null || string.IsNullOrEmpty(enemy.EntityId)) return;
+            _enemies[enemy.EntityId] = enemy;
+        }
+
+        public bool RemoveEnemy(string entityId)
+        {
+            if (string.IsNullOrEmpty(entityId)) return false;
+            return _enemies.Remove(entityId);
+        }
+
+        public void ClearEnemies()
+        {
+            _enemies.Clear();
+        }
+
+        public EnemySessionState FindEnemyByEntityId(string entityId)
+        {
+            if (string.IsNullOrEmpty(entityId)) return null;
+            if (_enemies.TryGetValue(entityId, out var enemy)) return enemy;
+            foreach (var e in _enemies.Values)
+            {
+                if (e.EntityId.Equals(entityId, StringComparison.OrdinalIgnoreCase)) return e;
+            }
+            return null;
+        }
+
+        public void ApplyDirectDamageToPlayer(string playerEntityId, int damage, string attackerEntityId = "")
+        {
+            var p = FindPlayerByEntityId(playerEntityId);
+            if (p != null && p.IsAlive)
+            {
+                p.CurrentHp = Mathf.Max(0, p.CurrentHp - damage);
+                EmitEvent(new CombatEventDto(
+                    CombatEventType.DamageDealt,
+                    attackerEntityId,
+                    p.EntityId,
+                    damage,
+                    $"{p.PlayerName} took {damage} damage"
+                ));
+            }
         }
 
         public PlayerSessionState AddPlayer(
@@ -215,6 +264,22 @@ namespace Game.Networking.Server.Session
                 }
             }
 
+            // 2.5. Tick Enemies Break Recovery & Statuses
+            foreach (var enemy in _enemies.Values)
+            {
+                if (!enemy.IsAlive) continue;
+                if (enemy.IsBroken)
+                {
+                    enemy.BreakStunRemaining -= deltaTime;
+                    if (enemy.BreakStunRemaining <= 0f)
+                    {
+                        enemy.IsBroken = false;
+                        enemy.BreakStunRemaining = 0f;
+                        enemy.CurrentBreakGauge = 0f;
+                    }
+                }
+            }
+
             // 3. Generate Snapshot
             var snapshot = GenerateSnapshot();
             OnSnapshotGenerated?.Invoke(snapshot);
@@ -334,9 +399,11 @@ namespace Game.Networking.Server.Session
 
             if (targetCard == null) return false;
 
-            // Xác định mục tiêu (hỗ trợ cả boss target, self-target, và player target)
+            // Xác định mục tiêu (hỗ trợ cả boss target, enemy target, self-target, và player target)
             string targetId = action.TargetEntityId;
             bool isSelfOrPlayerTarget = false;
+            EnemySessionState targetEnemy = null;
+
             if (string.IsNullOrEmpty(targetId))
             {
                 if (targetCard.Data != null && (targetCard.Data.TargetType == TargetType.Self || targetCard.Data.TargetType == TargetType.SingleAlly || targetCard.Data.TargetType == TargetType.AllAllies))
@@ -344,19 +411,36 @@ namespace Game.Networking.Server.Session
                     targetId = player.EntityId;
                     isSelfOrPlayerTarget = true;
                 }
-                else
+                else if (Boss != null && Boss.IsAlive)
                 {
                     targetId = Boss.EntityId;
+                }
+                else
+                {
+                    // Tìm quái còn sống đầu tiên
+                    foreach (var e in _enemies.Values)
+                    {
+                        if (e.IsAlive)
+                        {
+                            targetEnemy = e;
+                            targetId = e.EntityId;
+                            break;
+                        }
+                    }
                 }
             }
             else if (IsBossTarget(targetId))
             {
-                targetId = Boss.EntityId;
+                targetId = Boss != null ? Boss.EntityId : targetId;
             }
             else
             {
-                // Self-target hoặc player-target card (heal, shield, buff, self-sacrifice)
-                isSelfOrPlayerTarget = true;
+                targetEnemy = FindEnemyByEntityId(targetId);
+                if (targetEnemy == null)
+                {
+                    // Self-target hoặc player-target card (heal, shield, buff, self-sacrifice)
+                    isSelfOrPlayerTarget = true;
+                }
             }
 
             PlayerSessionState targetPlayer = isSelfOrPlayerTarget ? (FindPlayerByEntityId(targetId) ?? player) : null;
@@ -401,7 +485,7 @@ namespace Game.Networking.Server.Session
             }
 
             // 1. Áp dụng Sát thương lên Boss nếu mục tiêu là Boss
-            if (damageAmount > 0 && targetId == Boss.EntityId && Boss.IsAlive)
+            if (damageAmount > 0 && Boss != null && targetId == Boss.EntityId && Boss.IsAlive)
             {
                 var calcResult = CombatEngine.ApplyAttackToBoss(player, Boss, damageAmount, breakGaugeAmount);
 
@@ -434,6 +518,55 @@ namespace Game.Networking.Server.Session
                         Boss.EntityId,
                         0,
                         "Boss Defeated!"
+                    ));
+                }
+            }
+            // 1.5. Áp dụng Sát thương lên Quái (Creep, Elite, Dynamic Boss)
+            else if (damageAmount > 0 && targetEnemy != null && targetEnemy.IsAlive)
+            {
+                int finalDmg = damageAmount;
+                if (targetEnemy.IsBroken)
+                {
+                    finalDmg = Mathf.RoundToInt(finalDmg * 1.5f);
+                }
+
+                targetEnemy.CurrentHp = Mathf.Max(0, targetEnemy.CurrentHp - finalDmg);
+
+                if (breakGaugeAmount > 0f && !targetEnemy.IsBroken)
+                {
+                    targetEnemy.CurrentBreakGauge = Mathf.Min(targetEnemy.MaxBreakGauge, targetEnemy.CurrentBreakGauge + breakGaugeAmount);
+                    if (targetEnemy.CurrentBreakGauge >= targetEnemy.MaxBreakGauge)
+                    {
+                        targetEnemy.IsBroken = true;
+                        targetEnemy.BreakStunRemaining = 3.5f;
+                        EmitEvent(new CombatEventDto(
+                            CombatEventType.BossBreakTriggered,
+                            player.EntityId,
+                            targetEnemy.EntityId,
+                            0,
+                            $"{targetEnemy.EnemyName} STAGGERED!",
+                            targetEnemy.Position
+                        ));
+                    }
+                }
+
+                EmitEvent(new CombatEventDto(
+                    CombatEventType.DamageDealt,
+                    player.EntityId,
+                    targetEnemy.EntityId,
+                    finalDmg,
+                    $"{targetEnemy.EnemyName} took {finalDmg} dmg",
+                    targetEnemy.Position
+                ));
+
+                if (!targetEnemy.IsAlive)
+                {
+                    EmitEvent(new CombatEventDto(
+                        CombatEventType.EntityDied,
+                        player.EntityId,
+                        targetEnemy.EntityId,
+                        0,
+                        $"{targetEnemy.EnemyName} Defeated!"
                     ));
                 }
             }
@@ -547,6 +680,10 @@ namespace Game.Networking.Server.Session
                     {
                         targetEntity = bridge.BossEntity;
                     }
+                    else if (targetEnemy != null)
+                    {
+                        targetEntity = bridge.GetEnemyEntity(targetEnemy.EntityId);
+                    }
                     else if (isSelfOrPlayerTarget)
                     {
                         targetEntity = casterEntity;
@@ -613,7 +750,15 @@ namespace Game.Networking.Server.Session
             }
 
             var bossDto = Boss != null ? Boss.ToDto() : default;
-            return new GameSnapshotDto(CurrentTick, CurrentTime, playerDtos, bossDto, _tickEvents.ToArray());
+
+            var enemyDtos = new EnemyNetworkDto[_enemies.Count];
+            int eIdx = 0;
+            foreach (var kvp in _enemies)
+            {
+                enemyDtos[eIdx++] = kvp.Value.ToDto();
+            }
+
+            return new GameSnapshotDto(CurrentTick, CurrentTime, playerDtos, bossDto, _tickEvents.ToArray(), enemyDtos);
         }
 
         #region ITargetQuery Implementation
@@ -651,35 +796,43 @@ namespace Game.Networking.Server.Session
         public bool EntityExists(string entityId)
         {
             if (IsBossTarget(entityId)) return true;
-            return FindPlayerByEntityId(entityId) != null;
+            if (FindPlayerByEntityId(entityId) != null) return true;
+            return FindEnemyByEntityId(entityId) != null;
         }
 
         public bool IsEntityAlive(string entityId)
         {
             if (IsBossTarget(entityId)) return Boss != null && Boss.IsAlive;
             var p = FindPlayerByEntityId(entityId);
-            return p != null && p.IsAlive;
+            if (p != null) return p.IsAlive;
+            var e = FindEnemyByEntityId(entityId);
+            return e != null && e.IsAlive;
         }
 
         public int GetEntityFaction(string entityId)
         {
             if (IsBossTarget(entityId)) return Boss != null ? Boss.FactionId : 1;
             var p = FindPlayerByEntityId(entityId);
-            return p != null ? p.FactionId : -1;
+            if (p != null) return p.FactionId;
+            var e = FindEnemyByEntityId(entityId);
+            return e != null ? e.FactionId : -1;
         }
 
         public Vector3 GetEntityPosition(string entityId)
         {
             if (IsBossTarget(entityId)) return Boss != null ? Boss.Position : Vector3.zero;
             var p = FindPlayerByEntityId(entityId);
-            return p != null ? p.Position : Vector3.zero;
+            if (p != null) return p.Position;
+            var e = FindEnemyByEntityId(entityId);
+            return e != null ? e.Position : Vector3.zero;
         }
 
         public bool HasStatus(string entityId, StatusEffectType statusType)
         {
             if (IsBossTarget(entityId)) return Boss != null && Boss.HasStatus(statusType);
             var p = FindPlayerByEntityId(entityId);
-            return p != null && p.HasStatus(statusType);
+            if (p != null) return p.HasStatus(statusType);
+            return false;
         }
 
         public static CardDataSO ResolveCardData(string cardId, string cardInstanceId, IPlayerSessionQuery player = null)

@@ -510,13 +510,29 @@ namespace Game.Networking.UI
             // Host: Nút START GAME
             if (isHost)
             {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("<b>Chế độ chơi:</b>", GUILayout.Width(100));
+                if (GUILayout.Toggle(combatSceneName == "WaveCombat_Viet", "Wave Combat (Summon Quái)", "Radio"))
+                {
+                    combatSceneName = "WaveCombat_Viet";
+                }
+                if (GUILayout.Toggle(combatSceneName == "BossWithBT_Viet", "Boss Raid (Behavior Tree)", "Radio"))
+                {
+                    combatSceneName = "BossWithBT_Viet";
+                }
+                GUILayout.EndHorizontal();
+                GUILayout.Space(8);
+
                 var startBtnStyle = new GUIStyle(GUI.skin.button)
                 {
-                    fontSize = 16,
+                    fontSize = 15,
                     fontStyle = FontStyle.Bold
                 };
                 GUI.backgroundColor = new Color(0.2f, 0.85f, 0.3f, 1f);
-                if (GUILayout.Button("START GAME (Enter Combat)", startBtnStyle, GUILayout.Height(52)))
+                string btnLabel = combatSceneName == "WaveCombat_Viet"
+                    ? "⚔ VÀO TRẬN: WAVE COMBAT (SUMMON)"
+                    : "☠ VÀO TRẬN: BOSS RAID (BT)";
+                if (GUILayout.Button(btnLabel, startBtnStyle, GUILayout.Height(50)))
                 {
                     StartGameFromRoom();
                 }

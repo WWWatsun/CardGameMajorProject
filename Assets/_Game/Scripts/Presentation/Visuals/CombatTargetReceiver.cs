@@ -39,6 +39,19 @@ namespace Game.Presentation.Visuals
         public CombatEntityBase CombatEntity => combatEntity;
         public TargetHighlightState CurrentState => _currentState;
 
+        public void BindCombatEntity(CombatEntityBase entity)
+        {
+            combatEntity = entity;
+            if (highlightRenderer != null)
+            {
+                var mainRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+                if (mainRenderer != null)
+                {
+                    highlightRenderer.sprite = mainRenderer.sprite;
+                }
+            }
+        }
+
         private void Awake()
         {
             if (combatEntity == null)

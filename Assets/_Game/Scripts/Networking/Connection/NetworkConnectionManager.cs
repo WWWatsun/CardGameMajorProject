@@ -630,7 +630,7 @@ namespace Game.Networking.Connection
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
             Debug.Log($"[NetworkConnectionManager] Scene loaded: '{scene.name}' (Mode: {mode})");
-            if (scene.name == "BossWithBT_Viet" || scene.name.Contains("Boss"))
+            if (scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave"))
             {
                 BindCombatSceneEntities();
             }

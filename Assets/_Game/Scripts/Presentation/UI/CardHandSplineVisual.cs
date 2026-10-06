@@ -342,6 +342,25 @@ namespace Game.Presentation.UI
 
         private void HandleHandUpdated()
         {
+            bool hasMissingCards = false;
+            if (deckController != null && deckController.Hand != null)
+            {
+                for (int i = 0; i < deckController.Hand.Count; i++)
+                {
+                    var handCard = deckController.Hand[i];
+                    if (handCard != null && FindCardView(handCard) == null)
+                    {
+                        SpawnCardVisual(handCard, immediate: false);
+                        hasMissingCards = true;
+                    }
+                }
+            }
+
+            if (hasMissingCards)
+            {
+                UpdateCardLayout(immediate: false);
+            }
+
             // Update cooldown and ready status on all active cards
             for (int i = 0; i < _spawnedCards.Count; i++)
             {
@@ -753,6 +772,22 @@ namespace Game.Presentation.UI
             if (boss != null && boss.IsAlive)
             {
                 return boss;
+            }
+
+            // Fallback: Tìm quái còn sống từ EnemyWaveManager hoặc trong Scene
+            if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null && Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemies.Count > 0)
+            {
+                var enemies = Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemies;
+                for (int i = 0; i < enemies.Count; i++)
+                {
+                    if (enemies[i] != null && enemies[i].IsAlive) return enemies[i];
+                }
+            }
+
+            var anyEnemy = FindFirstObjectByType<EnemyCombatEntity>();
+            if (anyEnemy != null && anyEnemy.IsAlive)
+            {
+                return anyEnemy;
             }
 
             return null;

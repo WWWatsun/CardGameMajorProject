@@ -11,6 +11,7 @@ using Game.Networking.Server.Session;
 using Game.Networking.Server.Validation;
 using Game.Networking.Shared.Contracts;
 using Game.Networking.Shared.DTOs;
+using Game.Core.Interfaces;
 
 namespace Game.Networking.Connection
 {
@@ -50,9 +51,12 @@ namespace Game.Networking.Connection
         [SerializeField] private ulong localClientId = 0;
 
         private readonly Dictionary<ulong, RemotePlayerCombatVisual> _remotePlayers = new Dictionary<ulong, RemotePlayerCombatVisual>();
+        private readonly Dictionary<string, EnemyCombatEntity> _enemies = new Dictionary<string, EnemyCombatEntity>();
         private bool _localPlayerPositioned = false;
 
         public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
+        public IReadOnlyDictionary<string, EnemyCombatEntity> Enemies => _enemies;
+
         public ulong LocalClientId
         {
             get
@@ -69,6 +73,30 @@ namespace Game.Networking.Connection
 
         public BossCombatEntity BossEntity => bossEntity;
         public PlayerCombatEntity LocalPlayerEntity => localPlayerEntity;
+
+        public EnemyCombatEntity GetEnemyEntity(string entityId)
+        {
+            if (string.IsNullOrEmpty(entityId)) return null;
+            if (_enemies.TryGetValue(entityId, out var e)) return e;
+            foreach (var kvp in _enemies)
+            {
+                if (kvp.Value != null && kvp.Value.EntityId.Equals(entityId, StringComparison.OrdinalIgnoreCase))
+                    return kvp.Value;
+            }
+            return null;
+        }
+
+        public void RegisterEnemyEntity(EnemyCombatEntity enemy)
+        {
+            if (enemy == null || string.IsNullOrEmpty(enemy.EntityId)) return;
+            _enemies[enemy.EntityId] = enemy;
+        }
+
+        public void UnregisterEnemyEntity(string entityId)
+        {
+            if (string.IsNullOrEmpty(entityId)) return;
+            _enemies.Remove(entityId);
+        }
 
         private void Awake()
         {
@@ -94,7 +122,7 @@ namespace Game.Networking.Connection
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
-            if (scene.name == "BossWithBT_Viet" || scene.name.Contains("Boss"))
+            if (scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave"))
             {
                 FindSceneReferencesIfMissing();
                 HookSceneEvents();
@@ -330,6 +358,9 @@ namespace Game.Networking.Connection
             // 1. Xác thực và điều hòa trạng thái Boss
             ValidateAndReconcileBoss(snapshot.Boss, isHost);
 
+            // 1.5. Xác thực và điều hòa trạng thái Quái (Creep, Elite, Boss động)
+            ValidateAndReconcileEnemies(snapshot.Enemies, isHost);
+
             // 2. Xác thực và điều hòa trạng thái Player và Hand
             ValidateAndReconcilePlayers(snapshot.Players, isHost);
 
@@ -339,6 +370,64 @@ namespace Game.Networking.Connection
                 for (int i = 0; i < snapshot.Events.Length; i++)
                 {
                     ProcessCombatEvent(snapshot.Events[i]);
+                }
+            }
+        }
+
+        private void ValidateAndReconcileEnemies(EnemyNetworkDto[] enemyDtos, bool isHost)
+        {
+            if (enemyDtos == null) return;
+
+            var snapshotIds = new HashSet<string>();
+
+            for (int i = 0; i < enemyDtos.Length; i++)
+            {
+                var dto = enemyDtos[i];
+                if (string.IsNullOrEmpty(dto.EntityId)) continue;
+
+                snapshotIds.Add(dto.EntityId);
+
+                if (!_enemies.TryGetValue(dto.EntityId, out var enemy) || enemy == null)
+                {
+                    // Nếu là Client, triệu hồi quái hiển thị dựa trên thông tin Snapshot từ Host
+                    if (!isHost && EnemyWaveManager.Instance != null)
+                    {
+                        enemy = EnemyWaveManager.Instance.CreateEnemyFromDto(dto);
+                        if (enemy != null)
+                        {
+                            _enemies[dto.EntityId] = enemy;
+                        }
+                    }
+                }
+                else
+                {
+                    // Đồng bộ HP và Break Gauge
+                    if (enemy.CurrentHp != dto.CurrentHp)
+                    {
+                        enemy.SetHealthDirectly(dto.CurrentHp, forceNotify: true);
+                    }
+                    enemy.SetBreakGaugeDirectly(dto.CurrentBreakGauge, dto.IsBroken);
+                }
+            }
+
+            // Dọn dẹp quái đã bị xóa khỏi snapshot (chỉ cần chạy trên Client)
+            if (!isHost)
+            {
+                var toRemove = new List<string>();
+                foreach (var kvp in _enemies)
+                {
+                    if (!snapshotIds.Contains(kvp.Key))
+                    {
+                        toRemove.Add(kvp.Key);
+                        if (kvp.Value != null)
+                        {
+                            Destroy(kvp.Value.gameObject, 0.5f);
+                        }
+                    }
+                }
+                foreach (var id in toRemove)
+                {
+                    _enemies.Remove(id);
                 }
             }
         }
@@ -532,6 +621,8 @@ namespace Game.Networking.Connection
             if (deckController == null || deckController.DeckSystem == null || playerDto.HandCards == null) return;
 
             var localHand = deckController.DeckSystem.Hand;
+
+            // 1. Đồng bộ Cooldown cho các lá bài đang có
             foreach (var netCard in playerDto.HandCards)
             {
                 for (int h = 0; h < localHand.Count; h++)
@@ -545,6 +636,16 @@ namespace Game.Networking.Connection
                         }
                         break;
                     }
+                }
+            }
+
+            // 2. Bù bài mới nếu Server có nhiều bài trên tay hơn Client cục bộ (do vừa đánh bài và Server rút lá mới)
+            if (localHand.Count < playerDto.HandCards.Length)
+            {
+                int missingCount = playerDto.HandCards.Length - localHand.Count;
+                for (int i = 0; i < missingCount; i++)
+                {
+                    deckController.DeckSystem.DrawCard();
                 }
             }
         }
@@ -564,7 +665,13 @@ namespace Game.Networking.Connection
                             var remoteVisual = kvp.Value;
                             if (remoteVisual != null && remoteVisual.CombatEntity != null && remoteVisual.CombatEntity.EntityId == evt.SourceEntityId)
                             {
-                                remoteVisual.TriggerCardCast(null, bossEntity);
+                                ICombatEntity targetEnt = bossEntity;
+                                if (!string.IsNullOrEmpty(evt.TargetEntityId))
+                                {
+                                    var enemyEnt = GetEnemyEntity(evt.TargetEntityId);
+                                    if (enemyEnt != null) targetEnt = enemyEnt;
+                                }
+                                remoteVisual.TriggerCardCast(null, targetEnt);
                                 break;
                             }
                         }
