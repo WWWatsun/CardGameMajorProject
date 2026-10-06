@@ -16,13 +16,17 @@ MonoBehaviour:
   bossName: Overlord
   description: 
   bossArtwork: {fileID: 0}
-  bossHp: 250
+  bossHp: 400
   bossAtk: 15
-  bossAttackIntervals: 8
-  bossBreakGauge: 15
+  bossAttackIntervals: 6
+  bossBreakGauge: 40
   bossBreakDuration: 4
   bossBreakMultiplier: 1.5
   element: 0
+  skills:
+  - {fileID: 11400000, guid: bfe039592560e7445af98936ee301e16, type: 2}
+  - {fileID: 11400000, guid: 974d820d07287f3448a1254fa2836eb8, type: 2}
+  - {fileID: 11400000, guid: f156b62668ad82140bd0ae3924a28d80, type: 2}
   castVfxPrefab: {fileID: 0}
   impactVfxPrefab: {fileID: 0}
   castSound: {fileID: 0}

@@ -30,7 +30,7 @@ public partial class AttackTargetAction : Action
             // Nếu Agent là Boss tấn công Player
             if (source is BossCombatEntity boss)
             {
-                boss.PerformNextBossAttack(target as PlayerCombatEntity);
+                boss.PerformAttackFromBT(target as PlayerCombatEntity);
             }
             else
             {

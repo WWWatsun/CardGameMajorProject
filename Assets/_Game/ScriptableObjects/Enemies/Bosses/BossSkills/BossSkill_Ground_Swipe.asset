@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 701d2241bfe4400439a22c5ef8e9f140, type: 3}
+  m_Name: BossSkill_Ground_Swipe
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Bosses.BossHeavyStrikeSkillSO
+  skillId: ground_swipe
+  skillName: Ground Swipe
+  description: Deals 15 damages to all players
+  icon: {fileID: 0}
+  cooldown: 8
+  castTime: 0.5
+  targetType: 1
+  castVfxPrefab: {fileID: 0}
+  impactVfxPrefab: {fileID: 0}
+  castSound: {fileID: 0}
+  impactSound: {fileID: 0}
+  bonusFlatDamage: 15
+  damageMultiplier: 1
+  element: 0
+  breakGaugeDamage: 30
+  alwaysCritical: 0
