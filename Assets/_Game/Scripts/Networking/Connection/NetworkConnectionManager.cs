@@ -4,6 +4,7 @@ using UnityEngine;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using Game.Core.Cards;
+using Game.Core.Deck;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
 using Game.Networking.Server.Session;
@@ -17,6 +18,23 @@ namespace Game.Networking.Connection
         Host,
         Client,
         Server
+    }
+
+    [Serializable]
+    public struct PlayerDeckSelection
+    {
+        public ulong ClientId;
+        public int LeaderIndex;
+        public string LeaderId;
+        public bool IsReady;
+
+        public PlayerDeckSelection(ulong clientId, int leaderIndex, string leaderId, bool isReady)
+        {
+            ClientId = clientId;
+            LeaderIndex = leaderIndex;
+            LeaderId = leaderId ?? "";
+            IsReady = isReady;
+        }
     }
 
     /// <summary>
@@ -47,6 +65,25 @@ namespace Game.Networking.Connection
         public bool IsClient => currentRole == NetworkRole.Client;
         public string DefaultServerIp => defaultServerIp;
         public ushort ServerPort => serverPort;
+        public bool IsInCombatScene { get; private set; } = false;
+
+        // Quản lý lựa chọn Thủ lĩnh và bộ bài của tối đa 4 người chơi trong phòng
+        private readonly Dictionary<ulong, PlayerDeckSelection> _playerSelections = new Dictionary<ulong, PlayerDeckSelection>();
+        public IReadOnlyDictionary<ulong, PlayerDeckSelection> PlayerSelections => _playerSelections;
+
+        public void SetPlayerSelection(ulong clientId, int leaderIndex, string leaderId, bool isReady)
+        {
+            _playerSelections[clientId] = new PlayerDeckSelection(clientId, leaderIndex, leaderId, isReady);
+        }
+
+        public PlayerDeckSelection GetPlayerSelection(ulong clientId)
+        {
+            if (_playerSelections.TryGetValue(clientId, out var sel))
+            {
+                return sel;
+            }
+            return new PlayerDeckSelection(clientId, 0, "Valeria", false);
+        }
 
         // Authoritative Host Session (chỉ hoạt động khi role == Host hoặc Server)
         public HostCombatSession HostSession { get; private set; }
@@ -78,12 +115,28 @@ namespace Game.Networking.Connection
         private void OnEnable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
+#endif
         }
 
         private void OnDisable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged -= HandlePlayModeStateChanged;
+#endif
         }
+
+#if UNITY_EDITOR
+        private void HandlePlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
+            {
+                Disconnect();
+            }
+        }
+#endif
 
         private void Start()
         {
@@ -128,10 +181,20 @@ namespace Game.Networking.Connection
                     StartHost();
                 }
             }
+
+            // Tự động nhận diện nếu Scene khởi chạy ban đầu đã là Combat Scene (khi Play trực tiếp từ Editor)
+            var currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            bool isCurrentCombat = currentScene.name == "BossWithBT_Viet" || currentScene.name == "WaveCombat_Viet" || currentScene.name.Contains("Boss") || currentScene.name.Contains("Wave");
+            IsInCombatScene = isCurrentCombat;
+            if (isCurrentCombat)
+            {
+                BindCombatSceneEntities();
+            }
         }
 
         private void OnDestroy()
         {
+            Disconnect();
             var netManager = NetworkManager.Singleton;
             if (netManager != null)
             {
@@ -150,8 +213,8 @@ namespace Game.Networking.Connection
 
         private void Update()
         {
-            // Nếu đang là Host, tick HostCombatSession định kỳ ở tần số 30Hz chuẩn thay vì gửi dồn dập mỗi frame
-            if (IsHost && HostSession != null && HostSession.IsSessionActive)
+            // Chỉ tick simulation khi đang trong Scene chiến đấu thực sự (WaveCombat / Boss)
+            if (IsHost && HostSession != null && HostSession.IsSessionActive && IsInCombatScene)
             {
                 _serverTickTimer += Time.deltaTime;
                 if (_serverTickTimer >= ServerTickInterval)
@@ -195,7 +258,7 @@ namespace Game.Networking.Connection
 
             // Đăng ký Network Prefab [Network_Dispatcher] vào NetworkManager để NGO có thể spawn qua mạng
             var dispatcherPrefab = Resources.Load<GameObject>("Networking/Network_Dispatcher");
-            if (dispatcherPrefab != null && netManager.NetworkConfig != null)
+            if (dispatcherPrefab != null && netManager.NetworkConfig != null && netManager.NetworkConfig.Prefabs != null)
             {
                 if (!netManager.NetworkConfig.Prefabs.Contains(dispatcherPrefab))
                 {
@@ -206,6 +269,11 @@ namespace Game.Networking.Connection
             if (GetComponent<NetworkCombatBridge>() == null)
             {
                 gameObject.AddComponent<NetworkCombatBridge>();
+            }
+
+            if (GetComponent<Game.Networking.UI.NetworkHUD>() == null)
+            {
+                gameObject.AddComponent<Game.Networking.UI.NetworkHUD>();
             }
         }
 
@@ -256,7 +324,9 @@ namespace Game.Networking.Connection
             try
             {
                 string path = GetActivePortFilePath();
-                System.IO.File.WriteAllText(path, port.ToString());
+                int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+                System.IO.File.WriteAllText(path, $"{port}:{pid}");
+                Debug.Log($"<color=#55ff55>[NetworkConnectionManager] Saved Active Host Port {port} (PID: {pid}) to {path}</color>");
             }
             catch (Exception ex)
             {
@@ -272,8 +342,25 @@ namespace Game.Networking.Connection
                 if (System.IO.File.Exists(path))
                 {
                     string text = System.IO.File.ReadAllText(path).Trim();
-                    if (ushort.TryParse(text, out ushort savedPort))
+                    string[] parts = text.Split(':');
+                    if (ushort.TryParse(parts[0], out ushort savedPort))
                     {
+                        if (parts.Length > 1 && int.TryParse(parts[1], out int pid))
+                        {
+                            try
+                            {
+                                var proc = System.Diagnostics.Process.GetProcessById(pid);
+                                if (!proc.HasExited)
+                                {
+                                    return savedPort;
+                                }
+                            }
+                            catch
+                            {
+                                // Host process no longer alive
+                                return fallbackPort;
+                            }
+                        }
                         return savedPort;
                     }
                 }
@@ -498,7 +585,9 @@ namespace Game.Networking.Connection
 
             currentRole = NetworkRole.None;
             isConnected = false;
+            IsInCombatScene = false;
             _syncedRoomMembers.Clear();
+            _playerSelections.Clear();
 
             var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
             bridge?.ResetCombatSceneState();
@@ -630,7 +719,9 @@ namespace Game.Networking.Connection
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
             Debug.Log($"[NetworkConnectionManager] Scene loaded: '{scene.name}' (Mode: {mode})");
-            if (scene.name == "BossWithBT_Viet" || scene.name.Contains("Boss"))
+            bool isCombat = scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave");
+            IsInCombatScene = isCombat;
+            if (isCombat)
             {
                 BindCombatSceneEntities();
             }
@@ -683,18 +774,56 @@ namespace Game.Networking.Connection
                     HostSession.Boss.CurrentBreakGauge = bossEntity.CurrentBreakGauge;
                     HostSession.Boss.MaxBreakGauge = bossEntity.MaxBreakGauge;
                 }
-
-                if (playerEntity != null && HostSession.GetPlayer(0) != null)
+                else if (bossEntity == null && HostSession != null)
                 {
-                    var p0 = HostSession.GetPlayer(0);
-                    p0.EntityId = "player_0"; // Đảm bảo nhất quán với NetworkCombatBridge
-                    p0.CurrentHp = playerEntity.CurrentHp;
-                    p0.MaxHp = playerEntity.MaxHp;
-                    if (deckController != null && deckController.DeckSystem != null)
+                    // Chế độ Wave Combat: Vô hiệu hóa phantom boss trong HostSession
+                    HostSession.SetWaveCombatMode();
+
+                    // Host tự động triệu hồi quái đầu tiên nếu scene chưa có quái
+                    if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null && Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemyCount == 0 && !Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
                     {
-                        p0.DeckSystem = deckController.DeckSystem;
+                        Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy(Game.Core.Entities.EnemyTier.Creep);
                     }
-                    playerEntity.SetEntityInfo("player_0", p0.PlayerName);
+                }
+
+                // Thiết lập cấu hình 1-4 Players theo đúng Leader và bộ bài 20 lá đã chọn
+                var connectedClients = GetConnectedClientIds();
+                foreach (var cId in connectedClients)
+                {
+                    var selection = GetPlayerSelection(cId);
+                    var deckData = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(selection.LeaderIndex);
+                    int bonusHp = (deckData != null && deckData.LeaderCard != null) ? deckData.LeaderCard.BaseBonusHp : 100;
+                    int finalMaxHp = 100 + bonusHp;
+                    string leaderName = deckData != null && deckData.LeaderCard != null ? deckData.LeaderCard.LeaderName : "Leader";
+                    string pName = (cId == 0) ? $"Host ({leaderName})" : $"Player {cId} ({leaderName})";
+
+                    var existingPlayer = HostSession.GetPlayer(cId);
+                    if (existingPlayer == null)
+                    {
+                        CardDeckSystem customDeck = (cId == 0 && deckController != null) ? deckController.DeckSystem : null;
+                        HostSession.AddPlayer(cId, pName, deckData?.Cards, finalMaxHp, $"player_{cId}", customDeck);
+                    }
+                    else
+                    {
+                        existingPlayer.PlayerName = pName;
+                        existingPlayer.MaxHp = finalMaxHp;
+                        existingPlayer.CurrentHp = finalMaxHp;
+                        if (cId == 0 && deckController != null && deckController.DeckSystem != null)
+                        {
+                            existingPlayer.DeckSystem = deckController.DeckSystem;
+                        }
+                        else if (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
+                        {
+                            existingPlayer.DeckSystem = new CardDeckSystem();
+                            existingPlayer.DeckSystem.Initialize(deckData.Cards, startingHand: 5, maxHand: 5);
+                        }
+                    }
+
+                    if (cId == 0 && playerEntity != null)
+                    {
+                        playerEntity.SetEntityInfo("player_0", pName);
+                        playerEntity.SetHealthDirectly(finalMaxHp);
+                    }
                 }
 
                 if (bossAgent != null)

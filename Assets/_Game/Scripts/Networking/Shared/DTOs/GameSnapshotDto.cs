@@ -13,15 +13,17 @@ namespace Game.Networking.Shared.DTOs
         public float ServerTime;
         public PlayerNetworkDto[] Players;
         public BossNetworkDto Boss;
+        public EnemyNetworkDto[] Enemies;
         public CombatEventDto[] Events;
 
-        public GameSnapshotDto(ulong serverTick, float serverTime, PlayerNetworkDto[] players, BossNetworkDto boss, CombatEventDto[] events = null)
+        public GameSnapshotDto(ulong serverTick, float serverTime, PlayerNetworkDto[] players, BossNetworkDto boss, CombatEventDto[] events = null, EnemyNetworkDto[] enemies = null)
         {
             ServerTick = serverTick;
             ServerTime = serverTime;
             Players = players ?? Array.Empty<PlayerNetworkDto>();
             Boss = boss;
             Events = events ?? Array.Empty<CombatEventDto>();
+            Enemies = enemies ?? Array.Empty<EnemyNetworkDto>();
         }
     }
 }

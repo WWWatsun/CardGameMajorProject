@@ -54,6 +54,7 @@ namespace Game.Editor.CardGameHub
             RunTest("20. Remote Player Visual: Identity, Slot, EntityId & Health Sync", Test_RemotePlayerVisual_InitAndState, ref passed, ref failed);
             RunTest("21. Boss Multi-Targeting: Single Target vs Multi-Player AOE Damage", Test_BossMultiTargetingAndAoe, ref passed, ref failed);
             RunTest("22. Boss Attack Pattern: Single vs AOE Cycle Alternation", Test_BossAttackCycleAlternation, ref passed, ref failed);
+            RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 20-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
 
             if (failed == 0)
             {
@@ -627,6 +628,24 @@ namespace Game.Editor.CardGameHub
             Assert(aoeCount == 2, "Must have 2 AOE attacks (round 3 and 6) in 6 rounds.");
         }
 
+        private static void Test_SelectedDeckHolder_20CardValidationAndFallback()
+        {
+            var mockCards = CreateMockDeck(20, baseCooldown: 0.5f);
+            
+            // Set 20 cards
+            SelectedDeckHolder.SetDeck(mockCards);
+            Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must report valid when exactly 20 cards are set.");
+            Assert(SelectedDeckHolder.SelectedCards.Count == 20, "SelectedDeckHolder must have 20 cards.");
+
+            // Setting fewer cards must fail HasValidDeck
+            SelectedDeckHolder.SetDeck(mockCards.Take(15).ToList());
+            Assert(!SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must not be valid if less than 20 cards.");
+
+            // Re-set 20 cards
+            SelectedDeckHolder.SetDeck(mockCards);
+            Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must be valid with 20 cards.");
+        }
+
         private static void Assert(bool condition, string message)
         {
             if (!condition)
@@ -680,6 +699,7 @@ namespace Game.Editor.CardGameHub
             public int GetEntityFaction(string entityId) => _entities.TryGetValue(entityId, out var d) ? d.FactionId : -1;
             public Vector3 GetEntityPosition(string entityId) => _entities.TryGetValue(entityId, out var d) ? d.Position : Vector3.zero;
             public bool HasStatus(string entityId, StatusEffectType statusType) => _entities.TryGetValue(entityId, out var d) && d.Statuses.Contains(statusType);
+            public bool HasLivingEnemies() => _entities.Values.Any(e => e.IsAlive && e.FactionId == 1);
         }
 
         #endregion

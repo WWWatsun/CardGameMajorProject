@@ -148,7 +148,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 69db07eedab64fc489d14a6e6e124cc3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Game.Networking.UI.LobbyNetworkController
-  combatSceneName: BossWithBT_Viet
+  deckSelectionSceneName: DeckSelection_Viet
+  combatSceneName: WaveCombat_Viet
   targetIp: 127.0.0.1
   targetPort: 7777
 --- !u!4 &162401943

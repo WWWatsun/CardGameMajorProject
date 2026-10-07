@@ -67,12 +67,20 @@ namespace Game.Gameplay.Combat
         {
             get
             {
-                if (_combatEntity == null)
+                if (_combatEntity == null || (_combatEntity is UnityEngine.Object uo && uo == null))
                 {
                     _combatEntity = GetComponent<ICombatEntity>();
-                    if (_combatEntity == null)
+                    if (_combatEntity == null || (_combatEntity is UnityEngine.Object uo2 && uo2 == null))
                     {
-                        _combatEntity = FindFirstObjectByType<Entities.PlayerCombatEntity>();
+                        var players = FindObjectsByType<Entities.PlayerCombatEntity>(FindObjectsSortMode.None);
+                        foreach (var p in players)
+                        {
+                            if (p != null)
+                            {
+                                _combatEntity = p;
+                                break;
+                            }
+                        }
                     }
                 }
                 return _combatEntity;
@@ -86,12 +94,24 @@ namespace Game.Gameplay.Combat
 
         private void Awake()
         {
-            if (_combatEntity == null)
+            if (_combatEntity == null || (_combatEntity is UnityEngine.Object uo && uo == null))
             {
                 _combatEntity = GetComponent<ICombatEntity>() 
                     ?? GetComponentInParent<ICombatEntity>() 
-                    ?? GetComponentInChildren<ICombatEntity>() 
-                    ?? (ICombatEntity)FindFirstObjectByType<Game.Gameplay.Combat.Entities.PlayerCombatEntity>();
+                    ?? GetComponentInChildren<ICombatEntity>();
+
+                if (_combatEntity == null || (_combatEntity is UnityEngine.Object uo2 && uo2 == null))
+                {
+                    var players = FindObjectsByType<Entities.PlayerCombatEntity>(FindObjectsSortMode.None);
+                    foreach (var p in players)
+                    {
+                        if (p != null)
+                        {
+                            _combatEntity = p;
+                            break;
+                        }
+                    }
+                }
             }
 
             if (_deckSystem == null)
@@ -197,6 +217,25 @@ namespace Game.Gameplay.Combat
                 return false;
             }
 
+            if (target != null && !target.IsAlive)
+            {
+                Debug.LogWarning($"[PlayerDeckController] Cannot play card: Target {target.EntityId} is already dead!");
+                if (Game.Presentation.UI.InvalidTargetBannerUI.Instance != null)
+                {
+                    Game.Presentation.UI.InvalidTargetBannerUI.Instance.Show("Target is already defeated!");
+                }
+                return false;
+            }
+
+            if (!EnemyWaveManager.HasLivingEnemyInScene())
+            {
+                if (Game.Presentation.UI.InvalidTargetBannerUI.Instance != null)
+                {
+                    Game.Presentation.UI.InvalidTargetBannerUI.Instance.Show("All enemies defeated! Combat ended.");
+                }
+                return false;
+            }
+
             if (!CanPlayCard(card))
             {
                 return false;
@@ -271,6 +310,7 @@ namespace Game.Gameplay.Combat
         public bool CanPlayCard(RuntimeCard card)
         {
             if (CombatEntity != null && !CombatEntity.IsAlive) return false;
+            if (!EnemyWaveManager.HasLivingEnemyInScene()) return false;
             return _deckSystem != null && _deckSystem.CanPlayCard(card);
         }
 
@@ -292,6 +332,18 @@ namespace Game.Gameplay.Combat
 
         public List<CardDataSO> ResolveDeckCards()
         {
+            // 0. From Deck Selection Room (DeckSelection_Viet)
+            if (SelectedDeckHolder.HasValidDeck)
+            {
+                if (SelectedDeckHolder.SelectedDeckData != null)
+                {
+                    playerDeckData = SelectedDeckHolder.SelectedDeckData;
+                }
+                string leaderName = SelectedDeckHolder.SelectedLeader != null ? SelectedDeckHolder.SelectedLeader.LeaderName : "Custom";
+                Debug.Log($"<color=#55ff55>[PlayerDeckController] Using Leader '{leaderName}' deck ({SelectedDeckHolder.SelectedCards.Count} cards) selected from Deck Selection Room.</color>");
+                return SelectedDeckHolder.GetSelectedCards();
+            }
+
             var result = new List<CardDataSO>();
 
             // 1. From assigned PlayerDeckDataSO

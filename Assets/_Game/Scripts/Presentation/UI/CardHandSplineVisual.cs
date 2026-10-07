@@ -169,6 +169,17 @@ namespace Game.Presentation.UI
                 playerEntity.OnDeath += HandlePlayerDefeated;
                 playerEntity.OnHealthChanged += HandlePlayerHealthChanged;
             }
+
+            if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null)
+            {
+                Game.Gameplay.Combat.EnemyWaveManager.Instance.OnAllEnemiesDefeated += HandleAllEnemiesDefeated;
+            }
+
+            var boss = FindFirstObjectByType<Game.Gameplay.Combat.Entities.BossCombatEntity>();
+            if (boss != null)
+            {
+                boss.OnDeath += HandleAllEnemiesDefeated;
+            }
         }
 
         private void UnhookPlayerEvents()
@@ -180,6 +191,22 @@ namespace Game.Presentation.UI
                 playerEntity.OnDeath -= HandlePlayerDefeated;
                 playerEntity.OnHealthChanged -= HandlePlayerHealthChanged;
             }
+
+            if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null)
+            {
+                Game.Gameplay.Combat.EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+            }
+
+            var boss = FindFirstObjectByType<Game.Gameplay.Combat.Entities.BossCombatEntity>();
+            if (boss != null)
+            {
+                boss.OnDeath -= HandleAllEnemiesDefeated;
+            }
+        }
+
+        private void HandleAllEnemiesDefeated()
+        {
+            UpdateAllCardsVisualState(forceUpdate: true);
         }
 
         private void HandlePlayerDefeated()
@@ -342,6 +369,25 @@ namespace Game.Presentation.UI
 
         private void HandleHandUpdated()
         {
+            bool hasMissingCards = false;
+            if (deckController != null && deckController.Hand != null)
+            {
+                for (int i = 0; i < deckController.Hand.Count; i++)
+                {
+                    var handCard = deckController.Hand[i];
+                    if (handCard != null && FindCardView(handCard) == null)
+                    {
+                        SpawnCardVisual(handCard, immediate: false);
+                        hasMissingCards = true;
+                    }
+                }
+            }
+
+            if (hasMissingCards)
+            {
+                UpdateCardLayout(immediate: false);
+            }
+
             // Update cooldown and ready status on all active cards
             for (int i = 0; i < _spawnedCards.Count; i++)
             {
@@ -494,23 +540,40 @@ namespace Game.Presentation.UI
         public bool CanPlayerAct()
         {
             ICombatEntity entity = deckController != null ? deckController.CombatEntity : null;
-            if (entity != null)
+            if (entity != null && (!(entity is UnityEngine.Object uo) || uo != null))
             {
-                return entity.IsAlive;
+                if (!entity.IsAlive) return false;
+            }
+            else
+            {
+                var player = FindFirstObjectByType<PlayerCombatEntity>();
+                if (player != null && !player.IsAlive) return false;
             }
 
-            var player = FindFirstObjectByType<PlayerCombatEntity>();
-            return player == null || player.IsAlive;
+            // Chặn đánh bài khi mọi entity enemy đã chết
+            if (!Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
+            {
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
-        /// Displays top screen feedback when user tries to act while dead.
+        /// Displays top screen feedback when user tries to act while dead or combat ended.
         /// </summary>
         public void NotifyPlayerDefeated()
         {
             if (InvalidTargetBannerUI.Instance != null)
             {
-                InvalidTargetBannerUI.Instance.Show("You are defeated! Cannot play cards.");
+                if (!Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
+                {
+                    InvalidTargetBannerUI.Instance.Show("All enemies defeated! Combat ended.");
+                }
+                else
+                {
+                    InvalidTargetBannerUI.Instance.Show("You are defeated! Cannot play cards.");
+                }
             }
         }
 
@@ -541,7 +604,9 @@ namespace Game.Presentation.UI
             }
 
             // Block drag if player is dead
-            if (deckController != null && deckController.CombatEntity != null && !deckController.CombatEntity.IsAlive)
+            ICombatEntity casterCheck = deckController != null ? deckController.CombatEntity : null;
+            if (casterCheck is UnityEngine.Object uoCaster0 && uoCaster0 == null) casterCheck = null;
+            if (casterCheck != null && !casterCheck.IsAlive)
             {
                 card.PlayCooldownLockShake();
                 if (InvalidTargetBannerUI.Instance != null)
@@ -601,12 +666,21 @@ namespace Game.Presentation.UI
 
             if (_hoveredTargetReceiver != null && _hoveredTargetReceiver.CombatEntity != null)
             {
-                var validation = TargetValidationHelper.Validate(
-                    card.RuntimeCard.Data,
-                    deckController != null ? deckController.CombatEntity : null,
-                    _hoveredTargetReceiver.CombatEntity);
+                var receiverEntity = _hoveredTargetReceiver.CombatEntity;
+                if (receiverEntity is UnityEngine.Object uoRec && uoRec == null) receiverEntity = null;
 
-                _hoveredTargetReceiver.SetHighlight(validation.IsValid ? TargetHighlightState.ValidHover : TargetHighlightState.InvalidHover);
+                if (receiverEntity != null)
+                {
+                    ICombatEntity casterCheck = deckController != null ? deckController.CombatEntity : null;
+                    if (casterCheck is UnityEngine.Object uoCas && uoCas == null) casterCheck = null;
+
+                    var validation = TargetValidationHelper.Validate(
+                        card.RuntimeCard.Data,
+                        casterCheck,
+                        receiverEntity);
+
+                    _hoveredTargetReceiver.SetHighlight(validation.IsValid ? TargetHighlightState.ValidHover : TargetHighlightState.InvalidHover);
+                }
             }
         }
 
@@ -638,6 +712,7 @@ namespace Game.Presentation.UI
             }
 
             ICombatEntity caster = deckController != null ? deckController.CombatEntity : null;
+            if (caster is UnityEngine.Object uoCaster && uoCaster == null) caster = null;
             if (caster != null && !caster.IsAlive)
             {
                 card.PlayCooldownLockShake();
@@ -652,20 +727,25 @@ namespace Game.Presentation.UI
             // Case 1: Dropped onto a World Combat Entity
             if (droppedReceiver != null && droppedReceiver.CombatEntity != null)
             {
-                var validation = TargetValidationHelper.Validate(card.RuntimeCard.Data, caster, droppedReceiver.CombatEntity);
-                if (!validation.IsValid)
+                var receiverEntity = droppedReceiver.CombatEntity;
+                if (receiverEntity is UnityEngine.Object uoRec && uoRec == null) receiverEntity = null;
+                if (receiverEntity != null)
                 {
-                    if (InvalidTargetBannerUI.Instance != null)
+                    var validation = TargetValidationHelper.Validate(card.RuntimeCard.Data, caster, receiverEntity);
+                    if (!validation.IsValid)
                     {
-                        InvalidTargetBannerUI.Instance.Show(validation.FailureReason);
+                        if (InvalidTargetBannerUI.Instance != null)
+                        {
+                            InvalidTargetBannerUI.Instance.Show(validation.FailureReason);
+                        }
+                        UpdateCardLayout(immediate: false);
+                        return;
                     }
-                    UpdateCardLayout(immediate: false);
+
+                    // Target is valid! Play card
+                    deckController.TryPlayCard(card.RuntimeCard, target: receiverEntity);
                     return;
                 }
-
-                // Target is valid! Play card
-                deckController.TryPlayCard(card.RuntimeCard, target: droppedReceiver.CombatEntity);
-                return;
             }
 
             // Case 2: Dropped into play area without target
@@ -678,24 +758,23 @@ namespace Game.Presentation.UI
                     return;
                 }
 
-                if (targetingOption == DragTargetingOption.SmartDropOrAutoTarget)
+                // Luôn hỗ trợ auto-target hoặc fallback mượt mà cho WaveCombat / Boss
+                ICombatEntity autoTarget = ResolveDefaultTarget(card.RuntimeCard.Data, caster);
+                if (autoTarget != null)
                 {
-                    ICombatEntity autoTarget = ResolveDefaultTarget(card.RuntimeCard.Data, caster);
-                    if (autoTarget != null)
+                    var validation = TargetValidationHelper.Validate(card.RuntimeCard.Data, caster, autoTarget);
+                    if (validation.IsValid)
                     {
-                        var validation = TargetValidationHelper.Validate(card.RuntimeCard.Data, caster, autoTarget);
-                        if (validation.IsValid)
-                        {
-                            deckController.TryPlayCard(card.RuntimeCard, target: autoTarget);
-                            return;
-                        }
+                        deckController.TryPlayCard(card.RuntimeCard, target: autoTarget);
+                        return;
                     }
                 }
-                else
+
+                if (targetingOption != DragTargetingOption.SmartDropOrAutoTarget)
                 {
                     if (InvalidTargetBannerUI.Instance != null)
                     {
-                        InvalidTargetBannerUI.Instance.Show("Drag onto a target (Player or Boss) to cast!");
+                        InvalidTargetBannerUI.Instance.Show("Drag onto a target (Player or Enemy) to cast!");
                     }
                 }
             }
@@ -708,7 +787,10 @@ namespace Game.Presentation.UI
         {
             if (card == null || card.RuntimeCard == null || !card.RuntimeCard.IsReady) return;
 
-            if (deckController != null && deckController.CombatEntity != null && !deckController.CombatEntity.IsAlive)
+            ICombatEntity caster = deckController != null ? deckController.CombatEntity : null;
+            if (caster is UnityEngine.Object uoCaster && uoCaster == null) caster = null;
+
+            if (caster != null && !caster.IsAlive)
             {
                 card.PlayCooldownLockShake();
                 if (InvalidTargetBannerUI.Instance != null)
@@ -720,8 +802,25 @@ namespace Game.Presentation.UI
 
             if (deckController != null && deckController.CanPlayCard(card.RuntimeCard))
             {
-                ICombatEntity caster = deckController.CombatEntity;
                 ICombatEntity target = ResolveDefaultTarget(card.RuntimeCard.Data, caster);
+                if (target == null && (card.RuntimeCard.Data.TargetType == TargetType.SingleEnemy || card.RuntimeCard.Data.TargetType == TargetType.SingleAlly))
+                {
+                    card.PlayCooldownLockShake();
+                    if (InvalidTargetBannerUI.Instance != null)
+                    {
+                        InvalidTargetBannerUI.Instance.Show("No living target available!");
+                    }
+                    return;
+                }
+                if (target != null && !target.IsAlive)
+                {
+                    card.PlayCooldownLockShake();
+                    if (InvalidTargetBannerUI.Instance != null)
+                    {
+                        InvalidTargetBannerUI.Instance.Show("Target is already defeated!");
+                    }
+                    return;
+                }
                 deckController.TryPlayCard(card.RuntimeCard, target: target);
             }
         }
@@ -746,13 +845,33 @@ namespace Game.Presentation.UI
 
             if (isHelpful)
             {
-                return caster ?? FindFirstObjectByType<PlayerCombatEntity>();
+                if (caster != null && (!(caster is UnityEngine.Object uoCaster) || uoCaster != null))
+                {
+                    return caster;
+                }
+                return FindFirstObjectByType<PlayerCombatEntity>();
             }
 
             var boss = FindFirstObjectByType<BossCombatEntity>();
             if (boss != null && boss.IsAlive)
             {
                 return boss;
+            }
+
+            // Fallback: Tìm quái còn sống từ EnemyWaveManager hoặc trong Scene
+            if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null && Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemies.Count > 0)
+            {
+                var enemies = Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemies;
+                for (int i = 0; i < enemies.Count; i++)
+                {
+                    if (enemies[i] != null && enemies[i].IsAlive) return enemies[i];
+                }
+            }
+
+            var allEnemies = FindObjectsByType<EnemyCombatEntity>(FindObjectsSortMode.None);
+            for (int i = 0; i < allEnemies.Length; i++)
+            {
+                if (allEnemies[i] != null && allEnemies[i].IsAlive) return allEnemies[i];
             }
 
             return null;

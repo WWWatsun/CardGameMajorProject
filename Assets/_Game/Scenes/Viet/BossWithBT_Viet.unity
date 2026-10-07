@@ -2125,7 +2125,7 @@ MonoBehaviour:
   hoverScale: 1.18
   straightenOnHover: 1
   hoverNeighborSeparationT: 0.035
-  targetingOption: 0
+  targetingOption: 1
   playThresholdY: 160
   drawAnimationDuration: 0.45
   reorderDuration: 0.25

@@ -29,8 +29,8 @@ namespace Game.Gameplay.Combat.Entities
         public int CurrentHp => currentHp;
         public int MaxHp => maxHp;
         public int FactionId => factionId;
-        public Vector3 Position => transform.position;
-        public Transform Transform => transform;
+        public Vector3 Position => (this != null && gameObject != null) ? transform.position : Vector3.zero;
+        public Transform Transform => (this != null && gameObject != null) ? transform : null;
 
         // Events
         public event Action<int, int> OnHealthChanged; // currentHp, maxHp
