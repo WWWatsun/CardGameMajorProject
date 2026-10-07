@@ -290,7 +290,15 @@ namespace Game.Core.Deck
                 CurrentGlobalCooldown = GlobalCooldownDuration;
             }
 
-            OnCardPlayed?.Invoke(card, context);
+            try
+            {
+                OnCardPlayed?.Invoke(card, context);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
+
             OnPileCountsChanged?.Invoke(_drawPile.Count, _discardPile.Count);
 
             // Automatically replenish hand with a new card

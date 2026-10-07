@@ -72,6 +72,15 @@ namespace Game.Networking.Server.Session
             IsSessionActive = false;
         }
 
+        public void SetWaveCombatMode()
+        {
+            if (Boss != null)
+            {
+                Boss.CurrentHp = 0;
+                Boss.MaxHp = 0;
+            }
+        }
+
         public void AddEnemy(EnemySessionState enemy)
         {
             if (enemy == null || string.IsNullOrEmpty(enemy.EntityId)) return;
@@ -411,7 +420,7 @@ namespace Game.Networking.Server.Session
                     targetId = player.EntityId;
                     isSelfOrPlayerTarget = true;
                 }
-                else if (Boss != null && Boss.IsAlive)
+                else if (Boss != null && Boss.IsAlive && Boss.MaxHp > 0)
                 {
                     targetId = Boss.EntityId;
                 }
@@ -785,7 +794,7 @@ namespace Game.Networking.Server.Session
 
         public bool IsBossTarget(string entityId)
         {
-            if (Boss == null || string.IsNullOrEmpty(entityId)) return false;
+            if (Boss == null || Boss.MaxHp <= 0 || string.IsNullOrEmpty(entityId)) return false;
             if (Boss.EntityId == entityId) return true;
             string lower = entityId.ToLowerInvariant();
             string bossLower = !string.IsNullOrEmpty(Boss.EntityId) ? Boss.EntityId.ToLowerInvariant() : "";
@@ -802,7 +811,7 @@ namespace Game.Networking.Server.Session
 
         public bool IsEntityAlive(string entityId)
         {
-            if (IsBossTarget(entityId)) return Boss != null && Boss.IsAlive;
+            if (IsBossTarget(entityId)) return Boss != null && Boss.IsAlive && Boss.MaxHp > 0;
             var p = FindPlayerByEntityId(entityId);
             if (p != null) return p.IsAlive;
             var e = FindEnemyByEntityId(entityId);
@@ -832,6 +841,16 @@ namespace Game.Networking.Server.Session
             if (IsBossTarget(entityId)) return Boss != null && Boss.HasStatus(statusType);
             var p = FindPlayerByEntityId(entityId);
             if (p != null) return p.HasStatus(statusType);
+            return false;
+        }
+
+        public bool HasLivingEnemies()
+        {
+            if (Boss != null && Boss.IsAlive && Boss.MaxHp > 0) return true;
+            foreach (var e in _enemies.Values)
+            {
+                if (e.IsAlive) return true;
+            }
             return false;
         }
 
@@ -881,6 +900,18 @@ namespace Game.Networking.Server.Session
                 }
             }
 #endif
+
+            // 4. Fallback cuối cùng: Tìm trong CardDatabase toàn cục
+            var db = Game.Core.Deck.SelectedDeckHolder.GetDatabase();
+            if (db != null)
+            {
+                if (db.TryGetCard(search, out var dbCard) && dbCard != null) return dbCard;
+                for (int i = 0; i < db.AllCards.Count; i++)
+                {
+                    if (db.AllCards[i] != null && IsCardMatch(db.AllCards[i], search))
+                        return db.AllCards[i];
+                }
+            }
 
             return null;
         }

@@ -116,6 +116,7 @@ namespace Game.Gameplay.Combat.Entities
         {
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             if (visualAnimator == null) visualAnimator = GetComponent<EntityVisualAnimator>();
+            if (visualAnimator != null) visualAnimator.BindCombatEntity(this);
             if (healthBarUI == null) healthBarUI = GetComponentInChildren<EntityWorldHealthBarUI>();
         }
 

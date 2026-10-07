@@ -75,6 +75,16 @@ namespace Game.Presentation.Visuals
             KillAllTweens();
         }
 
+        public void BindCombatEntity(CombatEntityBase entity)
+        {
+            UnhookEntityEvents();
+            _combatEntity = entity;
+            if (_combatEntity != null)
+            {
+                HookEntityEvents();
+            }
+        }
+
         private void HookEntityEvents()
         {
             if (_combatEntity != null)
@@ -83,8 +93,8 @@ namespace Game.Presentation.Visuals
                 _combatEntity.OnDeath += HandleDeath;
             }
 
-            // If this is the Player, listen to Card Played events from PlayerDeckController
-            if (_combatEntity is PlayerCombatEntity)
+            // Only hook Card Played if this entity is a valid, living PlayerCombatEntity
+            if (_combatEntity != null && _combatEntity is PlayerCombatEntity)
             {
                 var deckController = FindFirstObjectByType<PlayerDeckController>();
                 if (deckController != null)
@@ -94,12 +104,20 @@ namespace Game.Presentation.Visuals
             }
 
             // If this is the Boss, listen to Boss attack event
-            if (_combatEntity is BossCombatEntity boss)
+            if (_combatEntity != null && _combatEntity is BossCombatEntity boss)
             {
                 boss.OnAttackTriggered += HandleBossAttack;
                 boss.OnAoeAttackTriggered += HandleBossAoeAttack;
                 boss.OnBreakStarted += HandleBossBreakStarted;
                 boss.OnBreakRecovered += HandleBossBreakRecovered;
+            }
+
+            // If this is an Enemy, listen to Enemy attack and break events
+            if (_combatEntity != null && _combatEntity is EnemyCombatEntity enemy)
+            {
+                enemy.OnAttackTriggered += HandleBossAttack;
+                enemy.OnBreakStarted += HandleBossBreakStarted;
+                enemy.OnBreakRecovered += HandleBossBreakRecovered;
             }
         }
 
@@ -117,12 +135,19 @@ namespace Game.Presentation.Visuals
                 deckController.OnCardPlayed -= HandleCardPlayed;
             }
 
-            if (_combatEntity is BossCombatEntity boss)
+            if (_combatEntity != null && _combatEntity is BossCombatEntity boss)
             {
                 boss.OnAttackTriggered -= HandleBossAttack;
                 boss.OnAoeAttackTriggered -= HandleBossAoeAttack;
                 boss.OnBreakStarted -= HandleBossBreakStarted;
                 boss.OnBreakRecovered -= HandleBossBreakRecovered;
+            }
+
+            if (_combatEntity != null && _combatEntity is EnemyCombatEntity enemy)
+            {
+                enemy.OnAttackTriggered -= HandleBossAttack;
+                enemy.OnBreakStarted -= HandleBossBreakStarted;
+                enemy.OnBreakRecovered -= HandleBossBreakRecovered;
             }
         }
 
@@ -203,7 +228,8 @@ namespace Game.Presentation.Visuals
             KillTransformTweens();
 
             Vector3 lungeDir = Vector3.right;
-            if (target != null && target.Transform != null)
+            bool isTargetValid = target != null && (!(target is UnityEngine.Object uo) || uo != null);
+            if (isTargetValid && target.Transform != null)
             {
                 lungeDir = (target.Position - transform.position).normalized;
             }

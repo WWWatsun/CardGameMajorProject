@@ -41,7 +41,8 @@ namespace Game.Networking.UI
     public class LobbyNetworkController : MonoBehaviour
     {
         [Header("Scene Configuration")]
-        [SerializeField] private string combatSceneName = "BossWithBT_Viet";
+        [SerializeField] private string deckSelectionSceneName = "DeckSelection_Viet";
+        [SerializeField] private string combatSceneName = "WaveCombat_Viet";
 
         [Header("Default Connection Settings")]
         [SerializeField] private string targetIp = "127.0.0.1";
@@ -147,10 +148,35 @@ namespace Game.Networking.UI
         }
 
         private float _nextRoomSyncTime = 0f;
+        private float _nextHostCheckTime = 0f;
+        private bool _activeHostDetected = false;
+        private ushort _detectedHostPort = 7777;
 
         private void Update()
         {
-            if (_currentState == LobbyState.InRoom)
+            if (_currentState == LobbyState.MainMenu)
+            {
+                if (Time.time >= _nextHostCheckTime)
+                {
+                    _nextHostCheckTime = Time.time + 1.0f;
+                    ushort hostPort = NetworkConnectionManager.GetLastActiveHostPort(0);
+                    if (hostPort > 0)
+                    {
+                        _activeHostDetected = true;
+                        _detectedHostPort = hostPort;
+                        if (_isClone || targetIp == "127.0.0.1" || targetIp == "localhost")
+                        {
+                            targetPort = hostPort;
+                            _portInput = hostPort.ToString();
+                        }
+                    }
+                    else
+                    {
+                        _activeHostDetected = false;
+                    }
+                }
+            }
+            else if (_currentState == LobbyState.InRoom)
             {
                 if (Time.time >= _nextRoomSyncTime)
                 {
@@ -244,14 +270,15 @@ namespace Game.Networking.UI
 
             string resolvedIp = string.IsNullOrEmpty(targetIp) ? "127.0.0.1" : targetIp.Trim();
 
-            // Kiểm tra port nếu kết nối localhost
+            // Tự động đồng bộ port nếu kết nối localhost / ParrelSync
             if (resolvedIp == "127.0.0.1" || resolvedIp == "localhost")
             {
-                if (NetworkConnectionManager.IsPortAvailable(targetPort))
+                ushort activePort = NetworkConnectionManager.GetLastActiveHostPort(0);
+                if (activePort > 0 && targetPort != activePort)
                 {
-                    _statusMessage = $"<color=#ff4444><b>[Connection Failed] No Host running on {resolvedIp}:{targetPort}!\nPlease start Host first.</b></color>";
-                    Debug.LogWarning($"[LobbyNetworkController] Port {targetPort} is idle. Staying in Lobby.");
-                    return;
+                    Debug.Log($"<color=#55ff55>[LobbyNetworkController] Auto-syncing port from {targetPort} to active host port {activePort}</color>");
+                    targetPort = activePort;
+                    _portInput = activePort.ToString();
                 }
             }
 
@@ -294,17 +321,18 @@ namespace Game.Networking.UI
                 return;
             }
 
-            Debug.Log($"<color=#55ff55><b>[LobbyNetworkController] Host started the game! Transitioning to '{combatSceneName}'...</b></color>");
+            string targetScene = !string.IsNullOrEmpty(deckSelectionSceneName) ? deckSelectionSceneName : combatSceneName;
+            Debug.Log($"<color=#55ff55><b>[LobbyNetworkController] Host started the game! Transitioning to '{targetScene}' for Deck Selection...</b></color>");
 
             // Chuyển Scene đồng bộ tự động qua Netcode SceneManager
             var netManager = Unity.Netcode.NetworkManager.Singleton;
             if (netManager != null && netManager.IsServer && netManager.SceneManager != null)
             {
-                netManager.SceneManager.LoadScene(combatSceneName, LoadSceneMode.Single);
+                netManager.SceneManager.LoadScene(targetScene, LoadSceneMode.Single);
             }
             else
             {
-                SceneManager.LoadScene(combatSceneName);
+                SceneManager.LoadScene(targetScene);
             }
         }
 
@@ -382,6 +410,11 @@ namespace Game.Networking.UI
 
             // Cấu hình kết nối cho Client
             GUILayout.Label("<b>Join Existing Game (Client):</b>");
+            if (_activeHostDetected)
+            {
+                GUILayout.Label($"<color=#55ff55>🟢 <b>Phát hiện LAN Host sẵn sàng tại Cổng: {_detectedHostPort}</b></color>");
+            }
+
             GUILayout.BeginHorizontal();
             GUILayout.Label("IP:", GUILayout.Width(35));
             targetIp = GUILayout.TextField(targetIp, GUILayout.Width(180));
@@ -409,7 +442,8 @@ namespace Game.Networking.UI
             };
 
             GUI.backgroundColor = new Color(0.2f, 0.6f, 1.0f, 1f);
-            if (GUILayout.Button("2. CONNECT TO SERVER (Join Room)", joinButtonStyle, GUILayout.Height(50)))
+            string joinLabel = _activeHostDetected ? $"2. CONNECT TO SERVER (Port {targetPort})" : "2. CONNECT TO SERVER (Join Room)";
+            if (GUILayout.Button(joinLabel, joinButtonStyle, GUILayout.Height(50)))
             {
                 ConnectToServer();
             }
@@ -512,13 +546,24 @@ namespace Game.Networking.UI
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("<b>Chế độ chơi:</b>", GUILayout.Width(100));
-                if (GUILayout.Toggle(combatSceneName == "WaveCombat_Viet", "Wave Combat (Summon Quái)", "Radio"))
+                bool isWave = combatSceneName == "WaveCombat_Viet";
+                bool newWave = GUILayout.Toggle(isWave, "Wave Combat (Summon Quái)", "Toggle");
+                bool isBoss = combatSceneName == "BossWithBT_Viet";
+                bool newBoss = GUILayout.Toggle(isBoss, "Boss Raid (Behavior Tree)", "Toggle");
+
+                if (newWave && !isWave)
                 {
                     combatSceneName = "WaveCombat_Viet";
+                    Game.Core.Deck.SelectedDeckHolder.TargetCombatScene = combatSceneName;
                 }
-                if (GUILayout.Toggle(combatSceneName == "BossWithBT_Viet", "Boss Raid (Behavior Tree)", "Radio"))
+                else if (newBoss && !isBoss)
                 {
                     combatSceneName = "BossWithBT_Viet";
+                    Game.Core.Deck.SelectedDeckHolder.TargetCombatScene = combatSceneName;
+                }
+                else
+                {
+                    Game.Core.Deck.SelectedDeckHolder.TargetCombatScene = combatSceneName;
                 }
                 GUILayout.EndHorizontal();
                 GUILayout.Space(8);
@@ -529,9 +574,7 @@ namespace Game.Networking.UI
                     fontStyle = FontStyle.Bold
                 };
                 GUI.backgroundColor = new Color(0.2f, 0.85f, 0.3f, 1f);
-                string btnLabel = combatSceneName == "WaveCombat_Viet"
-                    ? "⚔ VÀO TRẬN: WAVE COMBAT (SUMMON)"
-                    : "☠ VÀO TRẬN: BOSS RAID (BT)";
+                string btnLabel = "🃏 VÀO TRẬN (CHỌN DECK 20 LÁ)";
                 if (GUILayout.Button(btnLabel, startBtnStyle, GUILayout.Height(50)))
                 {
                     StartGameFromRoom();

@@ -13,6 +13,7 @@ namespace Game.Networking.Shared.DTOs
         public int Tier; // 0 = Creep, 1 = EliteCreep, 2 = Boss
         public int CurrentHp;
         public int MaxHp;
+        public bool IsAlive;
         public int CurrentShield;
         public float CurrentBreakGauge;
         public float MaxBreakGauge;
@@ -32,6 +33,7 @@ namespace Game.Networking.Shared.DTOs
             int tier,
             int currentHp,
             int maxHp,
+            bool isAlive,
             int currentShield,
             float currentBreakGauge,
             float maxBreakGauge,
@@ -50,6 +52,7 @@ namespace Game.Networking.Shared.DTOs
             Tier = tier;
             CurrentHp = currentHp;
             MaxHp = maxHp;
+            IsAlive = isAlive;
             CurrentShield = currentShield;
             CurrentBreakGauge = currentBreakGauge;
             MaxBreakGauge = maxBreakGauge;

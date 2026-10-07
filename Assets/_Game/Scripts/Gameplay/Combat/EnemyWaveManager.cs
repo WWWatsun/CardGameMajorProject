@@ -42,6 +42,35 @@ namespace Game.Gameplay.Combat
 
         public IReadOnlyList<EnemyCombatEntity> ActiveEnemies => _activeEnemies;
         public int ActiveEnemyCount => _activeEnemies.Count;
+        public int TotalSummonedCount => _enemyIndexCounter;
+
+        public event Action OnAllEnemiesDefeated;
+
+        public bool HasLivingEnemies()
+        {
+            for (int i = 0; i < _activeEnemies.Count; i++)
+            {
+                if (_activeEnemies[i] != null && _activeEnemies[i].IsAlive)
+                    return true;
+            }
+            return false;
+        }
+
+        public static bool HasLivingEnemyInScene()
+        {
+            var boss = UnityEngine.Object.FindFirstObjectByType<BossCombatEntity>();
+            if (boss != null && boss.IsAlive) return true;
+
+            if (Instance != null && Instance.HasLivingEnemies()) return true;
+
+            var enemies = UnityEngine.Object.FindObjectsByType<EnemyCombatEntity>(FindObjectsSortMode.None);
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                if (enemies[i] != null && enemies[i].IsAlive) return true;
+            }
+
+            return false;
+        }
 
         public EnemyDataSO CreepData => creepData;
         public EnemyDataSO EliteCreepData => eliteCreepData;
@@ -71,7 +100,25 @@ namespace Game.Gameplay.Combat
                 eliteCreepData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/EliteCreep_Orc.asset");
             if (bossData == null)
                 bossData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/Boss_Dragon.asset");
+            if (enemyTemplate == null)
+                enemyTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/CombatEntity/Enemy_Template.prefab");
 #endif
+            if (enemyTemplate == null)
+            {
+                enemyTemplate = Resources.Load<GameObject>("CombatEntity/Enemy_Template");
+            }
+        }
+
+        private void Start()
+        {
+            var manager = NetworkConnectionManager.Instance;
+            bool isNetworkActive = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
+            bool isHost = !isNetworkActive || (manager != null && manager.IsHost);
+
+            if (isHost && _activeEnemies.Count == 0 && !HasLivingEnemyInScene())
+            {
+                SummonEnemy(EnemyTier.Creep);
+            }
         }
 
         /// <summary>
@@ -175,6 +222,15 @@ namespace Game.Gameplay.Combat
                 NetworkCombatBridge.Instance.RegisterEnemyEntity(enemyEntity);
             }
 
+            // Phát sóng snapshot tức thời tới tất cả client để client sinh quái ngay lập tức
+            if (manager != null && manager.HostSession != null)
+            {
+                var snapshot = manager.HostSession.GenerateSnapshot();
+                NetworkCombatBridge.Instance?.ApplySnapshot(snapshot);
+                var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
+                dispatcher?.HandleServerSnapshotGenerated(snapshot);
+            }
+
             Debug.Log($"<color=#ffaa00><b>[EnemyWaveManager] Host summoned {data.EnemyName} [{tier}] (ID: {entityId}) at {spawnPos}. Active enemies: {_activeEnemies.Count}</b></color>");
 
             return enemyEntity;
@@ -198,6 +254,17 @@ namespace Game.Gameplay.Combat
         public EnemyCombatEntity CreateEnemyInstance(EnemyDataSO data, string entityId, Vector3 position)
         {
             GameObject template = enemyTemplate;
+            if (template == null)
+            {
+#if UNITY_EDITOR
+                template = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/CombatEntity/Enemy_Template.prefab");
+#endif
+                if (template == null)
+                {
+                    template = Resources.Load<GameObject>("CombatEntity/Enemy_Template");
+                }
+            }
+
             if (template == null && NetworkCombatBridge.Instance != null && NetworkCombatBridge.Instance.LocalPlayerEntity != null)
             {
                 template = NetworkCombatBridge.Instance.LocalPlayerEntity.gameObject;
@@ -240,6 +307,12 @@ namespace Game.Gameplay.Combat
                 targetReceiver.BindCombatEntity(enemyComp);
             }
 
+            var visualAnim = clone.GetComponent<EntityVisualAnimator>();
+            if (visualAnim != null)
+            {
+                visualAnim.BindCombatEntity(enemyComp);
+            }
+
             enemyComp.Initialize(data, entityId, position);
             return enemyComp;
         }
@@ -258,8 +331,23 @@ namespace Game.Gameplay.Combat
                 enemyComp.SetEntityInfo(dto.EntityId, dto.EnemyName);
                 enemyComp.SetHealthDirectly(dto.CurrentHp, forceNotify: true);
                 enemyComp.SetBreakGaugeDirectly(dto.CurrentBreakGauge, dto.IsBroken);
+
+                if (!_activeEnemies.Contains(enemyComp))
+                {
+                    _activeEnemies.Add(enemyComp);
+                }
+                if (NetworkCombatBridge.Instance != null)
+                {
+                    NetworkCombatBridge.Instance.RegisterEnemyEntity(enemyComp);
+                }
             }
             return enemyComp;
+        }
+
+        public void UnregisterEnemyOnClient(EnemyCombatEntity enemy)
+        {
+            if (enemy == null) return;
+            _activeEnemies.Remove(enemy);
         }
 
         public void HandleEnemyDied(EnemyCombatEntity enemy)
@@ -268,19 +356,46 @@ namespace Game.Gameplay.Combat
 
             _activeEnemies.Remove(enemy);
 
+            // Cập nhật trạng thái chết trên Server session để Snapshot phát sóng IsAlive = false cho các Client
             var manager = NetworkConnectionManager.Instance;
-            if (manager != null && manager.HostSession != null)
+            if (manager != null && manager.IsHost && manager.HostSession != null)
             {
-                manager.HostSession.RemoveEnemy(enemy.EntityId);
+                var s = manager.HostSession.FindEnemyByEntityId(enemy.EntityId);
+                if (s != null) s.CurrentHp = 0;
             }
 
-            if (NetworkCombatBridge.Instance != null)
+            StartCoroutine(CleanupDeadEnemy(enemy, 1.2f));
+
+            if (!HasLivingEnemyInScene())
+            {
+                Debug.Log("<color=#ffff00><b>[EnemyWaveManager] All enemy entities defeated! Combat ended.</b></color>");
+                OnAllEnemiesDefeated?.Invoke();
+            }
+        }
+
+        private System.Collections.IEnumerator CleanupDeadEnemy(EnemyCombatEntity enemy, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && enemy != null)
+            {
+                manager.HostSession.RemoveEnemy(enemy.EntityId);
+                var snapshot = manager.HostSession.GenerateSnapshot();
+                NetworkCombatBridge.Instance?.ApplySnapshot(snapshot);
+                var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
+                dispatcher?.HandleServerSnapshotGenerated(snapshot);
+            }
+
+            if (NetworkCombatBridge.Instance != null && enemy != null)
             {
                 NetworkCombatBridge.Instance.UnregisterEnemyEntity(enemy.EntityId);
             }
 
-            // Hủy GameObject sau một khoảng ngắn để hoàn thành animation chết
-            Destroy(enemy.gameObject, 0.8f);
+            if (enemy != null && enemy.gameObject != null)
+            {
+                Destroy(enemy.gameObject);
+            }
         }
     }
 }

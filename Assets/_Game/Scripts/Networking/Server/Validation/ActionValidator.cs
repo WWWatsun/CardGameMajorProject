@@ -144,6 +144,11 @@ namespace Game.Networking.Server.Validation
 
         private ValidationResult ValidatePlayCard(PlayCardAction action, IPlayerSessionQuery player, ITargetQuery targetQuery)
         {
+            if (targetQuery != null && !targetQuery.HasLivingEnemies())
+            {
+                return ValidationResult.Failed(ValidationErrorCode.InvalidTarget, "All enemies have been defeated! Combat ended.");
+            }
+
             if (string.IsNullOrEmpty(action.CardInstanceId))
             {
                 return ValidationResult.Failed(ValidationErrorCode.CardNotInHand, "CardInstanceId is missing.");

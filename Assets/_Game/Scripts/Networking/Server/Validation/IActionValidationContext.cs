@@ -31,5 +31,6 @@ namespace Game.Networking.Server.Validation
         int GetEntityFaction(string entityId);
         Vector3 GetEntityPosition(string entityId);
         bool HasStatus(string entityId, StatusEffectType statusType);
+        bool HasLivingEnemies();
     }
 }

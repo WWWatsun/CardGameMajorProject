@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f54590aeaaf8a134ea619c341fa7b24a, type: 3}
+  m_Name: Deck_Zephyr
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PlayerDeckDataSO
+  deckName: Zephyr - Windwalker Tempest Combo
+  leaderCard: {fileID: 11400000, guid: a7c2dc2a3c4482b489c4f6f1e6b286a0, type: 2}
+  cards:
+  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
+  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
+  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
+  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
+  - {fileID: 11400000, guid: 67aff13bdfe67d946a26b69748e8f963, type: 2}
+  - {fileID: 11400000, guid: 67aff13bdfe67d946a26b69748e8f963, type: 2}
+  - {fileID: 11400000, guid: 33b331e541f3bda4dac3844ea212c8c7, type: 2}
+  - {fileID: 11400000, guid: 33b331e541f3bda4dac3844ea212c8c7, type: 2}
+  - {fileID: 11400000, guid: 239c67cc133322f4182a9efd7366f00f, type: 2}
+  - {fileID: 11400000, guid: 375fc9ef24f228d478b5551ec4228312, type: 2}
+  - {fileID: 11400000, guid: 2836474a93749b2419205c88a57c870b, type: 2}
+  - {fileID: 11400000, guid: c6cee1a8b0f2ee444845b5643a27ac70, type: 2}
+  - {fileID: 11400000, guid: 92ff80cbf8a3c9f4f9ed6ad5f96a0f17, type: 2}
+  - {fileID: 11400000, guid: cf82fc413a37d31488e2b85e1c8bfbe7, type: 2}
+  - {fileID: 11400000, guid: 56446e25558f08545b86fb255237fdd2, type: 2}
+  - {fileID: 11400000, guid: 9f46b4c4c5834334aacb68d49b9b51b7, type: 2}
+  - {fileID: 11400000, guid: 3137533c09b452c4db5ea4e979831a4e, type: 2}
+  - {fileID: 11400000, guid: 82d44ccb3c591bb479769d19f3fc17da, type: 2}
+  - {fileID: 11400000, guid: e6cc66fa92df1d14f9648a01e13f94d0, type: 2}
+  - {fileID: 11400000, guid: 83fb95daafa25ef449ceb29fe232b944, type: 2}

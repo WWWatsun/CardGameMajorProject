@@ -68,6 +68,7 @@ namespace Game.Networking.Server.Session
                 (int)Tier,
                 CurrentHp,
                 MaxHp,
+                IsAlive,
                 CurrentShield,
                 CurrentBreakGauge,
                 MaxBreakGauge,

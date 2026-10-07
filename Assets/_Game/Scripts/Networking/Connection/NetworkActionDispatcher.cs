@@ -316,7 +316,7 @@ namespace Game.Networking.Connection
 
         public void HandleServerSnapshotGenerated(GameSnapshotDto snapshot)
         {
-            if (!IsServer) return;
+            if (!IsServer || !IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
 
             // Broadcast snapshot tới toàn bộ client
             string snapshotJson = JsonUtility.ToJson(snapshot);
@@ -345,7 +345,7 @@ namespace Game.Networking.Connection
         /// </summary>
         public void BroadcastRoomMembers(ulong[] clientIds)
         {
-            if (!IsServer) return;
+            if (!IsServer || !IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
             SyncRoomMembersClientRpc(clientIds);
         }
 
@@ -354,6 +354,118 @@ namespace Game.Networking.Connection
         {
             NetworkConnectionManager.Instance?.SetSyncedRoomMembers(clientIds);
             OnRoomMembersUpdated?.Invoke(clientIds);
+        }
+
+        public static event Action<ulong[], int[], bool[]> OnDeckSelectionsUpdated;
+
+        /// <summary>
+        /// Người chơi (Host hoặc Client) gửi lựa chọn Thủ lĩnh và trạng thái Ready lên Host.
+        /// </summary>
+        public void SubmitDeckSelection(ulong clientId, int leaderIndex, bool isReady)
+        {
+            if (IsServer)
+            {
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null)
+                {
+                    string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndex);
+                    manager.SetPlayerSelection(clientId, leaderIndex, lId, isReady);
+                    BroadcastCurrentDeckSelections();
+                }
+            }
+            else if (IsSpawned)
+            {
+                SubmitDeckSelectionServerRpc(clientId, leaderIndex, isReady);
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void SubmitDeckSelectionServerRpc(ulong clientId, int leaderIndex, bool isReady, ServerRpcParams rpcParams = default)
+        {
+            ulong sender = rpcParams.Receive.SenderClientId;
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null)
+            {
+                string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndex);
+                manager.SetPlayerSelection(sender, leaderIndex, lId, isReady);
+                BroadcastCurrentDeckSelections();
+            }
+        }
+
+        public void RequestDeckSelections()
+        {
+            if (IsServer)
+            {
+                BroadcastCurrentDeckSelections();
+            }
+            else if (IsSpawned)
+            {
+                RequestDeckSelectionsServerRpc();
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestDeckSelectionsServerRpc(ServerRpcParams rpcParams = default)
+        {
+            BroadcastCurrentDeckSelections();
+        }
+
+        private void BroadcastCurrentDeckSelections()
+        {
+            if (!IsServer || !IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
+
+            var manager = NetworkConnectionManager.Instance;
+            if (manager == null) return;
+
+            var selections = manager.PlayerSelections;
+            var connected = manager.GetConnectedClientIds();
+
+            var cIds = new ulong[connected.Count];
+            var lIndices = new int[connected.Count];
+            var rStates = new bool[connected.Count];
+
+            for (int i = 0; i < connected.Count; i++)
+            {
+                ulong id = connected[i];
+                cIds[i] = id;
+                if (selections.TryGetValue(id, out var sel))
+                {
+                    lIndices[i] = sel.LeaderIndex;
+                    rStates[i] = sel.IsReady;
+                }
+                else
+                {
+                    lIndices[i] = 0;
+                    rStates[i] = false;
+                }
+            }
+
+            SyncDeckSelectionsClientRpc(cIds, lIndices, rStates);
+        }
+
+        [ClientRpc]
+        private void SyncDeckSelectionsClientRpc(ulong[] clientIds, int[] leaderIndices, bool[] readyStates)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && clientIds != null && leaderIndices != null && readyStates != null)
+            {
+                manager.SetSyncedRoomMembers(clientIds);
+                for (int i = 0; i < clientIds.Length; i++)
+                {
+                    string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndices[i]);
+                    manager.SetPlayerSelection(clientIds[i], leaderIndices[i], lId, readyStates[i]);
+                }
+            }
+            OnDeckSelectionsUpdated?.Invoke(clientIds, leaderIndices, readyStates);
+        }
+
+        public override void OnDestroy()
+        {
+            base.OnDestroy();
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
     }
 }

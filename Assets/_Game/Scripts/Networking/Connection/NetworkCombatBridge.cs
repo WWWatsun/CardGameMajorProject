@@ -401,10 +401,14 @@ namespace Game.Networking.Connection
                 }
                 else
                 {
-                    // Đồng bộ HP và Break Gauge
+                    // Đồng bộ HP, trạng thái sống/chết và Break Gauge
                     if (enemy.CurrentHp != dto.CurrentHp)
                     {
                         enemy.SetHealthDirectly(dto.CurrentHp, forceNotify: true);
+                    }
+                    if (!dto.IsAlive && enemy.IsAlive)
+                    {
+                        enemy.SetHealthDirectly(0, forceNotify: true);
                     }
                     enemy.SetBreakGaugeDirectly(dto.CurrentBreakGauge, dto.IsBroken);
                 }
@@ -421,6 +425,10 @@ namespace Game.Networking.Connection
                         toRemove.Add(kvp.Key);
                         if (kvp.Value != null)
                         {
+                            if (EnemyWaveManager.Instance != null)
+                            {
+                                EnemyWaveManager.Instance.UnregisterEnemyOnClient(kvp.Value);
+                            }
                             Destroy(kvp.Value.gameObject, 0.5f);
                         }
                     }
@@ -657,7 +665,7 @@ namespace Game.Networking.Connection
                 case CombatEventType.DamageDealt:
                     Debug.Log($"<color=#ff5555>[CombatEvent] {evt.SourceEntityId} dealt {evt.Value} dmg to {evt.TargetEntityId} ({evt.MetaData})</color>");
 
-                    // Nếu SourceEntityId là Remote Player -> Kích hoạt animation tung chiêu lướt lên Boss
+                    // Nếu SourceEntityId là Remote Player -> Kích hoạt animation tung chiêu lướt lên Boss/Enemy
                     if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("player_"))
                     {
                         foreach (var kvp in _remotePlayers)
@@ -673,6 +681,35 @@ namespace Game.Networking.Connection
                                 }
                                 remoteVisual.TriggerCardCast(null, targetEnt);
                                 break;
+                            }
+                        }
+                    }
+                    // Nếu SourceEntityId là Enemy -> Quái tấn công Player (chạy animation trên Client)
+                    else if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("enemy_"))
+                    {
+                        var enemyEnt = GetEnemyEntity(evt.SourceEntityId);
+                        if (enemyEnt != null)
+                        {
+                            ICombatEntity targetPlayer = null;
+                            if (localPlayerEntity != null && localPlayerEntity.EntityId == evt.TargetEntityId)
+                            {
+                                targetPlayer = localPlayerEntity;
+                            }
+                            else
+                            {
+                                foreach (var kvp in _remotePlayers)
+                                {
+                                    if (kvp.Value != null && kvp.Value.CombatEntity != null && kvp.Value.CombatEntity.EntityId == evt.TargetEntityId)
+                                    {
+                                        targetPlayer = kvp.Value.CombatEntity;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (targetPlayer != null)
+                            {
+                                var anim = enemyEnt.GetComponent<EntityVisualAnimator>();
+                                anim?.PlayBossAttackAnimation(targetPlayer);
                             }
                         }
                     }

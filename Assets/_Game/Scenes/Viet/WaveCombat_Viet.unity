@@ -868,6 +868,8 @@ MonoBehaviour:
   healthText: {fileID: 304833564}
   nameText: {fileID: 1184286937}
   tweenDuration: 0.25
+  allyHealthColor: {r: 0.25, g: 0.85, b: 0.4, a: 1}
+  enemyHealthColor: {r: 0.92, g: 0.25, b: 0.25, a: 1}
 --- !u!223 &642860959
 Canvas:
   m_ObjectHideFlags: 0
@@ -1364,7 +1366,7 @@ MonoBehaviour:
   creepData: {fileID: 11400000, guid: ccf2b180ebe0e5c42ad17abdf20d5f4e, type: 2}
   eliteCreepData: {fileID: 11400000, guid: 6622d5397a328a14faea175231556ec9, type: 2}
   bossData: {fileID: 11400000, guid: be576532b709cd140b831b5765eb4370, type: 2}
-  enemyTemplate: {fileID: 0}
+  enemyTemplate: {fileID: 717783875365571768, guid: 72b8bb9cdd7a70d41906201fb4fa70a2, type: 3}
 --- !u!4 &1201438523
 Transform:
   m_ObjectHideFlags: 0
@@ -1580,7 +1582,7 @@ MonoBehaviour:
   hoverScale: 1.18
   straightenOnHover: 1
   hoverNeighborSeparationT: 0.035
-  targetingOption: 0
+  targetingOption: 1
   playThresholdY: 160
   drawAnimationDuration: 0.45
   reorderDuration: 0.25
