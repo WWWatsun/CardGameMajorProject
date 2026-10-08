@@ -1,0 +1,56 @@
+using Game.Core.Map;
+using UnityEngine;
+
+public class MapManager : MonoBehaviour
+{
+    public static MapManager Instance { get;  private set; }
+    [SerializeField] private int currentFloor = 0;
+    public int CurrentFloor => currentFloor;
+
+    [SerializeField] private RoomNode currentRoom = null;
+
+    private void Awake()
+    {
+        if (Instance == null)
+        {
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+        else if (Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+    }
+
+    public void FloorIncrement()
+    {
+        currentFloor++;
+    }
+
+    public bool LegalNode(RoomNode node)
+    {
+        //Start of the game: All layer 0 is legal
+        if (currentRoom == null && node.layer == 0)
+        {
+            return true;
+        }
+        else if (currentRoom != null)
+        {
+            //Check the Target node ID compare to any of the outnode of the current one
+            var outNodeIds = currentRoom.outNodeIds;
+            foreach (var outNodeId in outNodeIds)
+            {
+                if (node.id == outNodeId) return true;
+            }
+        }
+
+        //Otherwise: Not legal
+        return false;
+    }
+
+    public void SetNode(RoomNode node)
+    {
+        currentRoom = node;
+    }
+}

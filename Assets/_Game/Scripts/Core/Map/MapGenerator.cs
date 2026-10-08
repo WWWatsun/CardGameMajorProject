@@ -35,6 +35,10 @@ namespace Game.Core.Map
         [Header("Random Seed (0 = random)")]
         [SerializeField] private int seed = 0;
 
+        [Header("Player current floor")]
+        [SerializeField] private int currentFloor = 0;
+        public int CurrentFloor => currentFloor;
+
         private GameplayMap map;
 
         /// <summary>

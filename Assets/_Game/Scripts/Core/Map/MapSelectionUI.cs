@@ -2,6 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 using TMPro;
+using Unity.Jobs;
+using Game.Gameplay.Combat;
+using System.Collections;
 
 namespace Game.Core.Map
 {
@@ -103,8 +106,15 @@ namespace Game.Core.Map
                 return;
             }
 
+            EnemyWaveManager.Instance.OnAllEnemiesDefeated += MapToggle;
+
             map = mapGenerator.GenerateMap();
             BuildUI();
+        }
+
+        private void OnDestroy()
+        {
+            EnemyWaveManager.Instance.OnAllEnemiesDefeated -= MapToggle;
         }
 
         // ─────────────────────────────────────────────
@@ -240,7 +250,6 @@ namespace Game.Core.Map
 
             // Background / Sprite Graphic
             var bg = nodeGO.AddComponent<Image>();
-            bool hasCustomSprite;
             Sprite nodeSpr = defaultNodeSprite;
             bg.sprite = nodeSpr;
             bg.type = Image.Type.Simple;
@@ -386,8 +395,52 @@ namespace Game.Core.Map
         {
             var node = map.GetNode(nodeId);
             if (node == null) return;
+            Debug.Log(MapManager.Instance);
 
             Debug.Log($"[MapSelectionUI] Clicked node {nodeId} — {node.roomType} (Floor {node.layer + 1})");
+            if (!MapManager.Instance.LegalNode(node))
+            {
+                Debug.Log($"[MapSelectionUI] the node does not clickable");
+            }
+            else
+            {
+                Debug.Log($"[MapSelectionUI] advanced to layer {node.layer + 1}");
+                MapManager.Instance.FloorIncrement();
+                MapManager.Instance.SetNode(node);
+                SummonIfEncouterNode(node);
+                MapToggle();
+            }
+        }
+
+        public void MapToggle()
+        {
+            gameObject.SetActive(!gameObject.activeSelf);
+        }
+
+        private void SummonIfEncouterNode(RoomNode node)
+        {
+            if (node.roomType == RoomType.Normal)
+            {
+                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.Creep);            
+            }
+            else if (node.roomType == RoomType.Elite)
+            {
+                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.EliteCreep);          
+            }
+            else if (node.roomType == RoomType.Boss)
+            {
+                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.Boss);
+            }
+            else
+            {
+                Invoke(nameof(OnWaitComplete), 3f);
+            }
+        }
+
+        void OnWaitComplete()
+        {
+            Debug.Log("[MapSelectionUI] Toggle after non fighting");
+            MapToggle();
         }
 
         // ─────────────────────────────────────────────
