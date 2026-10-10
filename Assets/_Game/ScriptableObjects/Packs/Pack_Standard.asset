@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93ebc79634c8fea468762eb06ee9474b, type: 3}
+  m_Name: Pack_Standard
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PackDataSO
+  packId: pack_standard
+  packName: Standard Booster Pack
+  description: Contains 5 random cards. Guaranteed at least 1 Rare or higher card!
+  packArtwork: {fileID: 0}
+  packAccentColor: {r: 0.95, g: 0.75, b: 0.2, a: 1}
+  cardsPerPack: 5
+  commonWeight: 65
+  uncommonWeight: 23
+  rareWeight: 8.5
+  epicWeight: 3
+  legendaryWeight: 0.5
+  hasGuaranteedSlot: 1
+  guaranteedMinRarity: 2
