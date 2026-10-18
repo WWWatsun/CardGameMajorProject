@@ -117,7 +117,7 @@ namespace Game.Gameplay.Combat
 
             if (isHost && _activeEnemies.Count == 0 && !HasLivingEnemyInScene())
             {
-                SummonEnemy(EnemyTier.Creep);
+                //SummonEnemy(EnemyTier.Creep);
             }
         }
 
