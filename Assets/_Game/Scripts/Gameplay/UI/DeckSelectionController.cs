@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using Unity.Netcode;
 using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.Networking.Connection;
@@ -83,12 +82,12 @@ namespace Game.Gameplay.UI
             float timeout = 5f;
             while (timeout > 0f)
             {
-                var netManager = NetworkManager.Singleton;
+                var manager = NetworkConnectionManager.Instance;
                 var dispatcher = NetworkActionDispatcher.Instance;
-                if (netManager != null && netManager.IsListening && dispatcher != null && (dispatcher.IsSpawned || netManager.IsServer))
+                if (manager != null && manager.IsNetworkActive && dispatcher != null && dispatcher.IsReady)
                 {
-                    ulong myId = netManager.LocalClientId;
-                    bool isHost = netManager.IsServer;
+                    ulong myId = manager.LocalClientId;
+                    bool isHost = manager.IsHost;
                     _isClientReady = isHost;
                     dispatcher.SubmitDeckSelection(myId, _selectedLeaderIndex, _isClientReady);
                     dispatcher.RequestDeckSelections();
@@ -177,11 +176,11 @@ namespace Game.Gameplay.UI
                 string leaderName = leader != null ? leader.LeaderName : deck.DeckName;
                 _statusFeedback = $"<color=#55ff55>Đã chọn: <b>{leaderName}</b> (Bộ bài 20 lá sẵn sàng)</color>";
 
-                var netManager = NetworkManager.Singleton;
-                if (netManager != null && netManager.IsListening)
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null && manager.IsNetworkActive)
                 {
-                    ulong myId = netManager.LocalClientId;
-                    bool isHost = netManager.IsServer;
+                    ulong myId = manager.LocalClientId;
+                    bool isHost = manager.IsHost;
                     NetworkActionDispatcher.Instance?.SubmitDeckSelection(myId, _selectedLeaderIndex, isHost ? true : _isClientReady);
                 }
             }
@@ -200,17 +199,15 @@ namespace Game.Gameplay.UI
             SelectedDeckHolder.SetLeaderAndDeck(currentDeck.LeaderCard, currentDeck.Cards, currentDeck);
             SelectedDeckHolder.SaveToPrefs();
 
-            var netManager = NetworkManager.Singleton;
-            bool isHost = netManager != null && netManager.IsListening && netManager.IsServer;
-
             string finalCombatScene = !string.IsNullOrEmpty(SelectedDeckHolder.TargetCombatScene)
                 ? SelectedDeckHolder.TargetCombatScene
                 : targetCombatScene;
 
-            if (isHost && netManager.SceneManager != null)
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.IsNetworkActive)
             {
                 Debug.Log($"<color=#55ff55>[DeckSelectionController] Host bắt đầu trận đấu! Tải Scene '{finalCombatScene}'...</color>");
-                netManager.SceneManager.LoadScene(finalCombatScene, LoadSceneMode.Single);
+                manager.LoadNetworkScene(finalCombatScene);
             }
             else
             {
@@ -231,10 +228,10 @@ namespace Game.Gameplay.UI
             string lName = currentDeck.LeaderCard != null ? currentDeck.LeaderCard.LeaderName : "Thủ lĩnh";
             _statusFeedback = $"<color=#55ff55><b>✔ ĐÃ CHỌN {lName}! ĐANG CHỜ HOST BẤM PLAY...</b></color>";
 
-            var netManager = NetworkManager.Singleton;
-            if (netManager != null && netManager.IsListening)
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsNetworkActive)
             {
-                ulong myId = netManager.LocalClientId;
+                ulong myId = manager.LocalClientId;
                 NetworkActionDispatcher.Instance?.SubmitDeckSelection(myId, _selectedLeaderIndex, true);
             }
         }
@@ -260,9 +257,9 @@ namespace Game.Gameplay.UI
 
         private void OnGUI()
         {
-            var netManager = NetworkManager.Singleton;
-            bool isConnected = netManager != null && netManager.IsListening;
-            bool isHost = !isConnected || netManager.IsServer;
+            var manager = NetworkConnectionManager.Instance;
+            bool isConnected = manager != null && manager.IsNetworkActive;
+            bool isHost = !isConnected || manager.IsHost;
 
             float pad = 15f;
             float topBarHeight = 50f;
@@ -641,10 +638,10 @@ namespace Game.Gameplay.UI
                     if (GUILayout.Button(waitLabel, waitStyle, GUILayout.Width(380), GUILayout.Height(44)))
                     {
                         _isClientReady = false;
-                        var netManager = NetworkManager.Singleton;
-                        if (netManager != null && netManager.IsListening)
+                        var manager = NetworkConnectionManager.Instance;
+                        if (manager != null && manager.IsNetworkActive)
                         {
-                            NetworkActionDispatcher.Instance?.SubmitDeckSelection(netManager.LocalClientId, _selectedLeaderIndex, false);
+                            NetworkActionDispatcher.Instance?.SubmitDeckSelection(manager.LocalClientId, _selectedLeaderIndex, false);
                         }
                     }
                     GUI.backgroundColor = Color.white;

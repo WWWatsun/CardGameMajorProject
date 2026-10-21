@@ -159,7 +159,7 @@ namespace Game.Gameplay.Combat
         public void SyncHandWithServer()
         {
             var dispatcher = FindFirstObjectByType<Game.Networking.Connection.NetworkActionDispatcher>();
-            if (dispatcher != null && dispatcher.IsSpawned && !dispatcher.IsServer)
+            if (dispatcher != null && dispatcher.IsReady)
             {
                 dispatcher.RegisterClientHandToServer();
             }

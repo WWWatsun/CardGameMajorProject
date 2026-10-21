@@ -52,7 +52,6 @@ namespace Game.Networking.Connection
 
         private readonly Dictionary<ulong, RemotePlayerCombatVisual> _remotePlayers = new Dictionary<ulong, RemotePlayerCombatVisual>();
         private readonly Dictionary<string, EnemyCombatEntity> _enemies = new Dictionary<string, EnemyCombatEntity>();
-        private bool _localPlayerPositioned = false;
 
         public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
         public IReadOnlyDictionary<string, EnemyCombatEntity> Enemies => _enemies;
@@ -61,9 +60,10 @@ namespace Game.Networking.Connection
         {
             get
             {
-                if (Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening)
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null && manager.IsNetworkActive)
                 {
-                    return Unity.Netcode.NetworkManager.Singleton.LocalClientId;
+                    return manager.LocalClientId;
                 }
                 return localClientId;
             }
@@ -126,7 +126,6 @@ namespace Game.Networking.Connection
             {
                 FindSceneReferencesIfMissing();
                 HookSceneEvents();
-                _localPlayerPositioned = false;
                 PositionAndColorLocalPlayer();
             }
         }
@@ -261,7 +260,6 @@ namespace Game.Networking.Connection
             {
                 healthUI.SetEntityName($"Player {slotIndex + 1}");
             }
-            _localPlayerPositioned = true;
         }
 
         public void SetLocalPlayer(PlayerCombatEntity player) => localPlayerEntity = player;
@@ -274,7 +272,7 @@ namespace Game.Networking.Connection
         public bool SubmitPlayCard(string cardInstanceId, string targetEntityId = null, Vector3 targetPos = default, string cardId = null, int handIndex = -1)
         {
             var action = new PlayCardAction(cardInstanceId, targetEntityId, targetPos, 0, cardId, handIndex);
-            var manager = NetworkConnectionManager.Instance != null ? NetworkConnectionManager.Instance : FindFirstObjectByType<NetworkConnectionManager>();
+            var manager = NetworkConnectionManager.Instance;
 
             if (manager != null && manager.IsHost && manager.HostSession != null)
             {
@@ -286,7 +284,7 @@ namespace Game.Networking.Connection
                 }
                 return ok;
             }
-            else if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsSpawned)
+            else if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsReady)
             {
                 // Remote Client gửi ServerRpc lên Host
                 NetworkActionDispatcher.Instance.SendPlayCardAction(action);
@@ -318,7 +316,6 @@ namespace Game.Networking.Connection
         {
             HasSnapshot = false;
             LatestSnapshot = default;
-            _localPlayerPositioned = false;
 
             foreach (var kvp in _remotePlayers)
             {
@@ -549,7 +546,6 @@ namespace Game.Networking.Connection
                     {
                         healthUI.SetEntityName($"Player {slotIndex + 1}");
                     }
-                    _localPlayerPositioned = true;
 
                     // Nếu Server báo Player còn sống nhưng cục bộ bị chết
                     if (playerDto.CurrentHp > 0 && !localPlayerEntity.IsAlive)

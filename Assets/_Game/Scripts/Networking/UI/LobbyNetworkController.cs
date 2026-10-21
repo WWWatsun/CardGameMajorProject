@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Game.Networking.Connection;
+using Game.Networking.Discovery;
+using Game.Networking.Shared.DTOs;
 
 namespace Game.Networking.UI
 {
     public enum LobbyState
     {
         MainMenu,
+        Connecting,
         InRoom
     }
 
@@ -52,6 +55,14 @@ namespace Game.Networking.UI
         private string _portInput = "7777";
         private string _statusMessage = "Select an option to start:";
         private bool _isClone = false;
+        private float _connectionTimeoutAt;
+        private const float ConnectionTimeoutSeconds = 12f;
+
+        private LanRoomDiscoveryService _discoveryService;
+        private readonly Dictionary<string, RoomAdvertisementDto> _discoveredRooms =
+            new Dictionary<string, RoomAdvertisementDto>();
+        private readonly List<RoomAdvertisementDto> _roomDisplayBuffer =
+            new List<RoomAdvertisementDto>();
 
         private readonly List<ulong> _roomMembers = new List<ulong>();
 
@@ -68,6 +79,7 @@ namespace Game.Networking.UI
             EnsureNetworkManagerReady();
 
             HookNetworkEvents();
+            StartRoomDiscovery();
 
             if (!string.IsNullOrEmpty(LobbyLaunchConfig.LastErrorMessage))
             {
@@ -86,7 +98,58 @@ namespace Game.Networking.UI
 
         private void OnDestroy()
         {
+            StopRoomDiscovery();
             UnhookNetworkEvents();
+        }
+
+        private void StartRoomDiscovery()
+        {
+            if (_discoveryService != null) return;
+
+            var manager = NetworkConnectionManager.Instance;
+            _discoveryService = manager != null ? manager.DiscoveryService : null;
+            if (_discoveryService == null)
+            {
+                _statusMessage = "<color=#ffcc66>LAN room browser unavailable. Manual connection is still available.</color>";
+                return;
+            }
+
+            _discoveryService.RoomAdvertised += HandleRoomAdvertised;
+            _discoveryService.RoomRemoved += HandleRoomRemoved;
+            _discoveryService.StartBrowsing();
+        }
+
+        private void StopRoomDiscovery()
+        {
+            if (_discoveryService != null)
+            {
+                _discoveryService.RoomAdvertised -= HandleRoomAdvertised;
+                _discoveryService.RoomRemoved -= HandleRoomRemoved;
+                _discoveryService.StopBrowsing();
+            }
+
+            _discoveryService = null;
+            _discoveredRooms.Clear();
+        }
+
+        private void HandleRoomAdvertised(RoomAdvertisementDto room)
+        {
+            if (room == null || string.IsNullOrEmpty(room.RoomId)) return;
+            _discoveredRooms[room.RoomId] = room.Clone();
+        }
+
+        private void HandleRoomRemoved(string roomId)
+        {
+            if (!string.IsNullOrEmpty(roomId)) _discoveredRooms.Remove(roomId);
+        }
+
+        private void JoinDiscoveredRoom(RoomAdvertisementDto room)
+        {
+            if (room == null || !room.IsJoinable) return;
+            targetIp = room.HostAddress;
+            targetPort = room.GameplayPort;
+            _portInput = targetPort.ToString();
+            ConnectToServer();
         }
 
         private void EnsureNetworkManagerReady()
@@ -132,6 +195,13 @@ namespace Game.Networking.UI
 
         private void HandlePlayerConnected(ulong clientId)
         {
+            if (_currentState == LobbyState.Connecting)
+            {
+                _currentState = LobbyState.InRoom;
+                _connectionTimeoutAt = 0f;
+                _statusMessage = "<color=#55ff55>Connected to room.</color>";
+                StopRoomDiscovery();
+            }
             RefreshRoomMembers();
         }
 
@@ -143,8 +213,10 @@ namespace Game.Networking.UI
         private void HandleDisconnectedFromServer()
         {
             _currentState = LobbyState.MainMenu;
+            _connectionTimeoutAt = 0f;
             _statusMessage = "<color=#ff5555>Disconnected from Room / Host.</color>";
             _roomMembers.Clear();
+            StartRoomDiscovery();
         }
 
         private float _nextRoomSyncTime = 0f;
@@ -176,13 +248,29 @@ namespace Game.Networking.UI
                     }
                 }
             }
+            else if (_currentState == LobbyState.Connecting)
+            {
+                if (_connectionTimeoutAt > 0f && Time.unscaledTime >= _connectionTimeoutAt)
+                {
+                    var manager = NetworkConnectionManager.Instance;
+                    if (manager != null && manager.IsClient)
+                    {
+                        manager.Disconnect();
+                    }
+
+                    _connectionTimeoutAt = 0f;
+                    _currentState = LobbyState.MainMenu;
+                    _statusMessage = "<color=#ff5555>Connection timed out. Select another room or try again.</color>";
+                    StartRoomDiscovery();
+                }
+            }
             else if (_currentState == LobbyState.InRoom)
             {
                 if (Time.time >= _nextRoomSyncTime)
                 {
                     _nextRoomSyncTime = Time.time + 1.0f;
                     var dispatcher = NetworkActionDispatcher.Instance;
-                    if (dispatcher != null && dispatcher.IsSpawned)
+                    if (dispatcher != null && dispatcher.IsReady)
                     {
                         var manager = NetworkConnectionManager.Instance;
                         if (manager != null && manager.IsHost)
@@ -232,6 +320,8 @@ namespace Game.Networking.UI
 
         public void HostGame()
         {
+            if (_currentState != LobbyState.MainMenu) return;
+
             if (ushort.TryParse(_portInput, out ushort parsedPort))
             {
                 targetPort = parsedPort;
@@ -253,6 +343,8 @@ namespace Game.Networking.UI
             if (manager.IsHost)
             {
                 _currentState = LobbyState.InRoom;
+                _connectionTimeoutAt = 0f;
+                StopRoomDiscovery();
                 RefreshRoomMembers();
             }
             else
@@ -263,6 +355,8 @@ namespace Game.Networking.UI
 
         public void ConnectToServer()
         {
+            if (_currentState == LobbyState.Connecting || _currentState == LobbyState.InRoom) return;
+
             if (ushort.TryParse(_portInput, out ushort parsedPort))
             {
                 targetPort = parsedPort;
@@ -290,13 +384,14 @@ namespace Game.Networking.UI
                 return;
             }
 
+            targetIp = resolvedIp;
+            _currentState = LobbyState.Connecting;
+            _connectionTimeoutAt = Time.unscaledTime + ConnectionTimeoutSeconds;
             _statusMessage = $"<color=#33ccff>Connecting to {resolvedIp}:{targetPort}...</color>";
+            StopRoomDiscovery();
             Debug.Log($"[LobbyNetworkController] Connecting as Client to {resolvedIp}:{targetPort}...");
 
             manager.StartClient(resolvedIp, targetPort);
-
-            _currentState = LobbyState.InRoom;
-            RefreshRoomMembers();
         }
 
         public void LeaveRoom()
@@ -308,8 +403,10 @@ namespace Game.Networking.UI
             }
 
             _currentState = LobbyState.MainMenu;
+            _connectionTimeoutAt = 0f;
             _roomMembers.Clear();
             _statusMessage = "<color=#cccccc>Left room. Ready to Host or Join.</color>";
+            StartRoomDiscovery();
         }
 
         public void StartGameFromRoom()
@@ -324,16 +421,7 @@ namespace Game.Networking.UI
             string targetScene = !string.IsNullOrEmpty(deckSelectionSceneName) ? deckSelectionSceneName : combatSceneName;
             Debug.Log($"<color=#55ff55><b>[LobbyNetworkController] Host started the game! Transitioning to '{targetScene}' for Deck Selection...</b></color>");
 
-            // Chuyển Scene đồng bộ tự động qua Netcode SceneManager
-            var netManager = Unity.Netcode.NetworkManager.Singleton;
-            if (netManager != null && netManager.IsServer && netManager.SceneManager != null)
-            {
-                netManager.SceneManager.LoadScene(targetScene, LoadSceneMode.Single);
-            }
-            else
-            {
-                SceneManager.LoadScene(targetScene);
-            }
+            manager.LoadNetworkScene(targetScene);
         }
 
         private void OnGUI()
@@ -391,6 +479,44 @@ namespace Game.Networking.UI
             }
 
             GUILayout.Space(15);
+
+            // LAN room browser
+            GUILayout.Label("<b>Available LAN Rooms:</b>");
+            _roomDisplayBuffer.Clear();
+            _roomDisplayBuffer.AddRange(_discoveredRooms.Values);
+            _roomDisplayBuffer.Sort((left, right) =>
+            {
+                int stateCompare = string.Compare(left.State, right.State, StringComparison.OrdinalIgnoreCase);
+                if (stateCompare != 0) return stateCompare;
+                return string.Compare(left.RoomName, right.RoomName, StringComparison.OrdinalIgnoreCase);
+            });
+
+            if (_roomDisplayBuffer.Count == 0)
+            {
+                GUILayout.Label("No room found... for now");
+            }
+            else
+            {
+                foreach (RoomAdvertisementDto room in _roomDisplayBuffer)
+                {
+                    GUILayout.BeginHorizontal("box");
+                    GUILayout.BeginVertical();
+                    GUILayout.Label($"<b>{room.RoomName}</b>");
+                    GUILayout.Label($"{room.HostAddress}:{room.GameplayPort}  |  {room.PlayerCount}/{room.MaxPlayers} players  |  {room.Mode}  |  {room.State}");
+                    GUILayout.EndVertical();
+
+                    bool canJoin = room.IsJoinable;
+                    GUI.enabled = canJoin;
+                    if (GUILayout.Button(canJoin ? "Join" : "Unavailable", GUILayout.Width(90f), GUILayout.Height(36f)))
+                    {
+                        JoinDiscoveredRoom(room);
+                    }
+                    GUI.enabled = true;
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            GUILayout.Space(12);
 
             // Nút 1: Host Game (Tạo phòng)
             var hostButtonStyle = new GUIStyle(GUI.skin.button)

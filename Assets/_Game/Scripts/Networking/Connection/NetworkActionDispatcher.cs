@@ -1,25 +1,76 @@
 using System;
 using UnityEngine;
-using Unity.Netcode;
-using Game.Networking.Server.Session;
-using Game.Networking.Server.Validation;
+using FishNet;
+using FishNet.Broadcast;
+using FishNet.Connection;
+using FishNet.Transporting;
 using Game.Networking.Shared.Contracts;
 using Game.Networking.Shared.DTOs;
 
 namespace Game.Networking.Connection
 {
+    public struct RegisterHandBroadcast : IBroadcast
+    {
+        public string[] CardIds;
+        public string[] InstanceIds;
+        public float[] Cooldowns;
+    }
+
+    public struct PlayCardBroadcast : IBroadcast
+    {
+        public PlayCardAction Action;
+    }
+
+    public struct ActionRejectedBroadcast : IBroadcast
+    {
+        public string Reason;
+    }
+
+    public struct SnapshotBroadcast : IBroadcast
+    {
+        public GameSnapshotDto Snapshot;
+    }
+
+    public struct RoomMembersBroadcast : IBroadcast
+    {
+        public ulong[] ClientIds;
+    }
+
+    public struct DeckSelectionBroadcast : IBroadcast
+    {
+        public int LeaderIndex;
+        public bool IsReady;
+    }
+
+    public struct SyncDeckSelectionsBroadcast : IBroadcast
+    {
+        public ulong[] ClientIds;
+        public int[] LeaderIndices;
+        public bool[] ReadyStates;
+    }
+
+    public struct RequestStateBroadcast : IBroadcast
+    {
+        public byte RequestType; // 0 = RoomMembers, 1 = DeckSelections, 2 = SummonEnemy
+        public int IntParam;
+    }
+
     /// <summary>
-    /// NetworkBehaviour quản lý giao tiếp RPC giữa Client và Host bằng Unity Netcode for GameObjects (NGO).
-    /// - Nhận Action từ Client qua ServerRpc và chuyển tiếp tới HostCombatSession.
-    /// - Phát sóng Snapshot và Combat Events từ Host về Client qua ClientRpc.
+    /// Quản lý giao tiếp mạng giữa Client và Host bằng FishNet IBroadcast (Auto-Serialized Binary).
     /// </summary>
-    public class NetworkActionDispatcher : NetworkBehaviour
+    public class NetworkActionDispatcher : MonoBehaviour
     {
         public static NetworkActionDispatcher Instance { get; private set; }
 
         [SerializeField] private NetworkCombatBridge combatBridge;
 
         public static event Action<ulong[]> OnRoomMembersUpdated;
+        public static event Action<ulong[], int[], bool[]> OnDeckSelectionsUpdated;
+
+        private bool _broadcastsRegistered = false;
+
+        private bool IsHost => NetworkConnectionManager.Instance != null && NetworkConnectionManager.Instance.IsHost;
+        public bool IsReady => NetworkConnectionManager.Instance != null && NetworkConnectionManager.Instance.IsNetworkActive;
 
         private void Awake()
         {
@@ -38,32 +89,19 @@ namespace Game.Networking.Connection
             {
                 combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
             }
+
+            EnsureBroadcastsRegistered();
         }
 
         private void OnEnable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+            EnsureBroadcastsRegistered();
         }
 
         private void OnDisable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
-        }
-
-        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
-        {
-            if (combatBridge == null)
-            {
-                combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
-            }
-            if (combatBridge != null && NetworkManager.Singleton != null)
-            {
-                combatBridge.SetLocalClientId(NetworkManager.Singleton.LocalClientId);
-            }
-            if (!IsServer && IsSpawned)
-            {
-                RegisterClientHandToServer();
-            }
         }
 
         private void Start()
@@ -72,49 +110,49 @@ namespace Game.Networking.Connection
             {
                 combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
             }
+            EnsureBroadcastsRegistered();
         }
 
-        public override void OnNetworkSpawn()
+        public void EnsureBroadcastsRegistered()
         {
-            base.OnNetworkSpawn();
+            if (_broadcastsRegistered) return;
+            var nm = InstanceFinder.NetworkManager;
+            if (nm == null || !nm.Initialized) return;
 
+            _broadcastsRegistered = true;
+
+            nm.ServerManager.RegisterBroadcast<RegisterHandBroadcast>(OnServerRegisterHand, false);
+            nm.ServerManager.RegisterBroadcast<PlayCardBroadcast>(OnServerPlayCard, false);
+            nm.ServerManager.RegisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection, false);
+            nm.ServerManager.RegisterBroadcast<RequestStateBroadcast>(OnServerRequestState, false);
+
+            nm.ClientManager.RegisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
+            nm.ClientManager.RegisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
+            nm.ClientManager.RegisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
+            nm.ClientManager.RegisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
             if (combatBridge == null)
             {
                 combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
             }
-
-            if (IsServer)
+            var manager = NetworkConnectionManager.Instance;
+            if (combatBridge != null && manager != null && manager.IsNetworkActive)
             {
-                var manager = NetworkConnectionManager.Instance;
-                if (manager != null && manager.HostSession != null)
-                {
-                    manager.HostSession.OnSnapshotGenerated += HandleServerSnapshotGenerated;
-                }
+                combatBridge.SetLocalClientId(manager.LocalClientId);
             }
-
-            if (combatBridge != null && NetworkManager.Singleton != null)
-            {
-                combatBridge.SetLocalClientId(NetworkManager.Singleton.LocalClientId);
-            }
-
-            if (!IsServer && NetworkManager.Singleton != null)
+            if (!IsHost && IsReady)
             {
                 RegisterClientHandToServer();
-                // Request danh sách phòng hiện tại từ server cho client mới join
-                RequestRoomMembersServerRpc();
             }
         }
 
         public void RegisterClientHandToServer()
         {
-            if (IsServer) return;
-
-            if (!IsSpawned)
-            {
-                StopCoroutine(nameof(WaitAndRegisterHandCoroutine));
-                StartCoroutine(nameof(WaitAndRegisterHandCoroutine));
-                return;
-            }
+            if (IsHost || !IsReady) return;
+            EnsureBroadcastsRegistered();
 
             var deckCtrl = FindFirstObjectByType<Game.Gameplay.Combat.PlayerDeckController>();
             if (deckCtrl != null && deckCtrl.DeckSystem != null && deckCtrl.DeckSystem.Hand != null && deckCtrl.DeckSystem.Hand.Count > 0)
@@ -122,173 +160,109 @@ namespace Game.Networking.Connection
                 var hand = deckCtrl.DeckSystem.Hand;
                 var cardIds = new string[hand.Count];
                 var instanceIds = new string[hand.Count];
-                var cooldowns = new string[hand.Count];
+                var cooldowns = new float[hand.Count];
                 for (int i = 0; i < hand.Count; i++)
                 {
                     cardIds[i] = hand[i]?.Data != null ? (!string.IsNullOrEmpty(hand[i].Data.CardId) ? hand[i].Data.CardId : hand[i].Data.CardName) : string.Empty;
                     instanceIds[i] = hand[i]?.RuntimeInstanceId ?? string.Empty;
-                    cooldowns[i] = (hand[i] != null ? hand[i].CurrentInitialCooldown : 0f).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+                    cooldowns[i] = hand[i] != null ? hand[i].CurrentInitialCooldown : 0f;
                 }
-                string joinedCardIds = string.Join(";", cardIds);
-                string joinedInstanceIds = string.Join(";", instanceIds);
-                string joinedCooldowns = string.Join(";", cooldowns);
-                RegisterClientHandServerRpc(joinedCardIds, joinedInstanceIds, joinedCooldowns);
+
+                InstanceFinder.ClientManager?.Broadcast(new RegisterHandBroadcast
+                {
+                    CardIds = cardIds,
+                    InstanceIds = instanceIds,
+                    Cooldowns = cooldowns
+                });
             }
         }
 
-        private System.Collections.IEnumerator WaitAndRegisterHandCoroutine()
+        private void OnServerRegisterHand(NetworkConnection sender, RegisterHandBroadcast msg, Channel channel)
         {
-            float timeout = 5f;
-            while (!IsSpawned && timeout > 0f)
-            {
-                timeout -= 0.1f;
-                yield return new WaitForSeconds(0.1f);
-            }
-
-            if (IsSpawned && !IsServer)
-            {
-                RegisterClientHandToServer();
-            }
-        }
-
-        [ServerRpc(RequireOwnership = false)]
-        private void RegisterClientHandServerRpc(string joinedCardIds, string joinedInstanceIds, string joinedCooldowns, ServerRpcParams rpcParams = default)
-        {
-            ulong senderClientId = rpcParams.Receive.SenderClientId;
+            ulong senderClientId = (ulong)Mathf.Max(0, sender.ClientId);
             var hostSession = NetworkConnectionManager.Instance?.HostSession;
             if (hostSession != null)
             {
-                string[] cardIds = !string.IsNullOrEmpty(joinedCardIds) ? joinedCardIds.Split(';') : Array.Empty<string>();
-                string[] instanceIds = !string.IsNullOrEmpty(joinedInstanceIds) ? joinedInstanceIds.Split(';') : Array.Empty<string>();
-                float[] cooldowns = null;
-                if (!string.IsNullOrEmpty(joinedCooldowns))
-                {
-                    var cdStrs = joinedCooldowns.Split(';');
-                    cooldowns = new float[cdStrs.Length];
-                    for (int i = 0; i < cdStrs.Length; i++)
-                    {
-                        float.TryParse(cdStrs[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out cooldowns[i]);
-                    }
-                }
-                hostSession.RegisterClientHand(senderClientId, cardIds, instanceIds, cooldowns);
-                Debug.Log($"<color=#55ff55>[NetworkActionDispatcher] Host successfully registered {cardIds.Length} cards for Client {senderClientId}.</color>");
+                string[] cardIds = msg.CardIds ?? Array.Empty<string>();
+                string[] instanceIds = msg.InstanceIds ?? Array.Empty<string>();
+                hostSession.RegisterClientHand(senderClientId, cardIds, instanceIds, msg.Cooldowns);
+                Debug.Log($"<color=#55ff55>[NetworkActionDispatcher] Host registered {cardIds.Length} cards for Client {senderClientId}.</color>");
 
-                // Broadcast snapshot mới để tất cả client thấy player vừa join
                 var snapshot = hostSession.GenerateSnapshot();
                 HandleServerSnapshotGenerated(snapshot);
             }
         }
 
-        /// <summary>
-        /// Yêu cầu Host phát sóng danh sách thành viên trong phòng.
-        /// </summary>
         public void RequestRoomMembers()
         {
-            if (IsServer)
+            EnsureBroadcastsRegistered();
+            if (IsHost)
             {
                 var manager = NetworkConnectionManager.Instance;
                 if (manager != null)
                 {
-                    var connectedList = manager.GetConnectedClientIds();
-                    BroadcastRoomMembers(connectedList.ToArray());
+                    BroadcastRoomMembers(manager.GetConnectedClientIds().ToArray());
                 }
             }
-            else if (IsSpawned)
+            else if (IsReady)
             {
-                RequestRoomMembersServerRpc();
-            }
-        }
-
-        [ServerRpc(RequireOwnership = false)]
-        private void RequestRoomMembersServerRpc(ServerRpcParams rpcParams = default)
-        {
-            var manager = NetworkConnectionManager.Instance;
-            if (manager != null)
-            {
-                var connectedList = manager.GetConnectedClientIds();
-                BroadcastRoomMembers(connectedList.ToArray());
+                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 0 });
             }
         }
 
         public void RequestSummonEnemy(int tier)
         {
-            if (IsServer)
+            EnsureBroadcastsRegistered();
+            if (IsHost)
             {
-                if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null)
-                {
-                    Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy((Game.Core.Entities.EnemyTier)tier);
-                }
+                Game.Gameplay.Combat.EnemyWaveManager.Instance?.SummonEnemy((Game.Core.Entities.EnemyTier)tier);
             }
-            else if (IsSpawned)
+            else if (IsReady)
             {
-                RequestSummonEnemyServerRpc(tier);
+                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 2, IntParam = tier });
             }
         }
 
-        [ServerRpc(RequireOwnership = false)]
-        private void RequestSummonEnemyServerRpc(int tier, ServerRpcParams rpcParams = default)
+        private void OnServerRequestState(NetworkConnection sender, RequestStateBroadcast msg, Channel channel)
         {
-            Debug.Log($"[NetworkActionDispatcher] Client {rpcParams.Receive.SenderClientId} requested summon enemy tier {tier}");
-            if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null)
-            {
-                Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy((Game.Core.Entities.EnemyTier)tier);
-            }
-        }
-
-        public override void OnNetworkDespawn()
-        {
-            base.OnNetworkDespawn();
-
-            if (IsServer)
+            if (msg.RequestType == 0)
             {
                 var manager = NetworkConnectionManager.Instance;
-                if (manager != null && manager.HostSession != null)
+                if (manager != null)
                 {
-                    manager.HostSession.OnSnapshotGenerated -= HandleServerSnapshotGenerated;
+                    BroadcastRoomMembers(manager.GetConnectedClientIds().ToArray());
                 }
+            }
+            else if (msg.RequestType == 1)
+            {
+                BroadcastCurrentDeckSelections();
+            }
+            else if (msg.RequestType == 2)
+            {
+                Game.Gameplay.Combat.EnemyWaveManager.Instance?.SummonEnemy((Game.Core.Entities.EnemyTier)msg.IntParam);
             }
         }
 
-        /// <summary>
-        /// Được gọi bởi Client để gửi PlayCardAction lên Server.
-        /// </summary>
         public void SendPlayCardAction(PlayCardAction action)
         {
-            if (IsServer)
+            EnsureBroadcastsRegistered();
+            if (IsHost)
             {
-                // Nếu đang là Server (Host), xử lý trực tiếp không cần qua mạng RPC
-                ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : 0;
-                ProcessActionOnHost(action, localId);
+                ProcessActionOnHost(action, 0, null);
             }
-            else
+            else if (IsReady)
             {
-                if (!IsSpawned)
-                {
-                    Debug.LogWarning("[NetworkActionDispatcher] Cannot send PlayCardAction: NetworkObject not spawned!");
-                    return;
-                }
-                // Gửi ServerRpc lên Host
-                string json = JsonUtility.ToJson(action);
-                SubmitPlayCardServerRpc(json);
+                InstanceFinder.ClientManager?.Broadcast(new PlayCardBroadcast { Action = action });
             }
         }
 
-        [ServerRpc(RequireOwnership = false)]
-        private void SubmitPlayCardServerRpc(string actionJson, ServerRpcParams rpcParams = default)
+        private void OnServerPlayCard(NetworkConnection sender, PlayCardBroadcast msg, Channel channel)
         {
-            ulong senderClientId = rpcParams.Receive.SenderClientId;
-            try
-            {
-                var action = JsonUtility.FromJson<PlayCardAction>(actionJson);
-                ProcessActionOnHost(action, senderClientId);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[NetworkActionDispatcher] Failed to deserialize PlayCardAction from Client {senderClientId}: {ex.Message}");
-            }
+            ulong senderClientId = (ulong)Mathf.Max(0, sender.ClientId);
+            ProcessActionOnHost(msg.Action, senderClientId, sender);
         }
 
-        private void ProcessActionOnHost(IGameAction action, ulong clientId)
+        private void ProcessActionOnHost(IGameAction action, ulong clientId, NetworkConnection senderConn)
         {
             var hostSession = NetworkConnectionManager.Instance?.HostSession;
             if (hostSession == null) return;
@@ -297,73 +271,58 @@ namespace Game.Networking.Connection
             if (!success)
             {
                 Debug.LogWarning($"[NetworkActionDispatcher] Action from Client {clientId} REJECTED: {valResult.Reason}");
-                NotifyActionRejectedClientRpc(valResult.Reason, new ClientRpcParams
+                if (senderConn != null && clientId != 0)
                 {
-                    Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } }
-                });
+                    InstanceFinder.ServerManager?.Broadcast(senderConn, new ActionRejectedBroadcast { Reason = valResult.Reason }, false);
+                }
+                else
+                {
+                    if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
+                    combatBridge?.NotifyActionRejected(valResult.Reason);
+                }
             }
         }
 
-        [ClientRpc]
-        private void NotifyActionRejectedClientRpc(string reason, ClientRpcParams clientRpcParams = default)
+        private void OnClientActionRejected(ActionRejectedBroadcast msg, Channel channel)
         {
             if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
-            if (combatBridge != null)
-            {
-                combatBridge.NotifyActionRejected(reason);
-            }
+            combatBridge?.NotifyActionRejected(msg.Reason);
         }
 
         public void HandleServerSnapshotGenerated(GameSnapshotDto snapshot)
         {
-            if (!IsServer || !IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
-
-            // Broadcast snapshot tới toàn bộ client
-            string snapshotJson = JsonUtility.ToJson(snapshot);
-            BroadcastSnapshotClientRpc(snapshotJson);
+            if (!IsHost || !IsReady) return;
+            EnsureBroadcastsRegistered();
+            InstanceFinder.ServerManager?.Broadcast(new SnapshotBroadcast { Snapshot = snapshot }, false);
         }
 
-        [ClientRpc]
-        private void BroadcastSnapshotClientRpc(string snapshotJson)
+        private void OnClientSnapshot(SnapshotBroadcast msg, Channel channel)
         {
+            if (IsHost) return;
             if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
-            if (combatBridge == null) return;
-
-            try
-            {
-                var snapshot = JsonUtility.FromJson<GameSnapshotDto>(snapshotJson);
-                combatBridge.ApplySnapshot(snapshot);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[NetworkActionDispatcher] Failed to parse GameSnapshotDto: {ex.Message}");
-            }
+            combatBridge?.ApplySnapshot(msg.Snapshot);
         }
 
-        /// <summary>
-        /// Host phát sóng danh sách người chơi trong phòng cho toàn bộ Client ở Lobby.
-        /// </summary>
         public void BroadcastRoomMembers(ulong[] clientIds)
         {
-            if (!IsServer || !IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
-            SyncRoomMembersClientRpc(clientIds);
-        }
-
-        [ClientRpc]
-        private void SyncRoomMembersClientRpc(ulong[] clientIds)
-        {
+            if (!IsHost || !IsReady) return;
+            EnsureBroadcastsRegistered();
             NetworkConnectionManager.Instance?.SetSyncedRoomMembers(clientIds);
             OnRoomMembersUpdated?.Invoke(clientIds);
+            InstanceFinder.ServerManager?.Broadcast(new RoomMembersBroadcast { ClientIds = clientIds }, false);
         }
 
-        public static event Action<ulong[], int[], bool[]> OnDeckSelectionsUpdated;
+        private void OnClientRoomMembers(RoomMembersBroadcast msg, Channel channel)
+        {
+            if (IsHost) return;
+            NetworkConnectionManager.Instance?.SetSyncedRoomMembers(msg.ClientIds);
+            OnRoomMembersUpdated?.Invoke(msg.ClientIds);
+        }
 
-        /// <summary>
-        /// Người chơi (Host hoặc Client) gửi lựa chọn Thủ lĩnh và trạng thái Ready lên Host.
-        /// </summary>
         public void SubmitDeckSelection(ulong clientId, int leaderIndex, bool isReady)
         {
-            if (IsServer)
+            EnsureBroadcastsRegistered();
+            if (IsHost)
             {
                 var manager = NetworkConnectionManager.Instance;
                 if (manager != null)
@@ -373,46 +332,41 @@ namespace Game.Networking.Connection
                     BroadcastCurrentDeckSelections();
                 }
             }
-            else if (IsSpawned)
+            else if (IsReady)
             {
-                SubmitDeckSelectionServerRpc(clientId, leaderIndex, isReady);
+                InstanceFinder.ClientManager?.Broadcast(new DeckSelectionBroadcast { LeaderIndex = leaderIndex, IsReady = isReady });
             }
         }
 
-        [ServerRpc(RequireOwnership = false)]
-        private void SubmitDeckSelectionServerRpc(ulong clientId, int leaderIndex, bool isReady, ServerRpcParams rpcParams = default)
+        private void OnServerDeckSelection(NetworkConnection sender, DeckSelectionBroadcast msg, Channel channel)
         {
-            ulong sender = rpcParams.Receive.SenderClientId;
+            ulong senderId = (ulong)Mathf.Max(0, sender.ClientId);
             var manager = NetworkConnectionManager.Instance;
             if (manager != null)
             {
-                string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndex);
-                manager.SetPlayerSelection(sender, leaderIndex, lId, isReady);
+                string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(msg.LeaderIndex);
+                manager.SetPlayerSelection(senderId, msg.LeaderIndex, lId, msg.IsReady);
                 BroadcastCurrentDeckSelections();
             }
         }
 
         public void RequestDeckSelections()
         {
-            if (IsServer)
+            EnsureBroadcastsRegistered();
+            if (IsHost)
             {
                 BroadcastCurrentDeckSelections();
             }
-            else if (IsSpawned)
+            else if (IsReady)
             {
-                RequestDeckSelectionsServerRpc();
+                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 1 });
             }
-        }
-
-        [ServerRpc(RequireOwnership = false)]
-        private void RequestDeckSelectionsServerRpc(ServerRpcParams rpcParams = default)
-        {
-            BroadcastCurrentDeckSelections();
         }
 
         private void BroadcastCurrentDeckSelections()
         {
-            if (!IsServer || !IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
+            if (!IsHost || !IsReady) return;
+            EnsureBroadcastsRegistered();
 
             var manager = NetworkConnectionManager.Instance;
             if (manager == null) return;
@@ -440,28 +394,51 @@ namespace Game.Networking.Connection
                 }
             }
 
-            SyncDeckSelectionsClientRpc(cIds, lIndices, rStates);
+            OnDeckSelectionsUpdated?.Invoke(cIds, lIndices, rStates);
+            InstanceFinder.ServerManager?.Broadcast(new SyncDeckSelectionsBroadcast
+            {
+                ClientIds = cIds,
+                LeaderIndices = lIndices,
+                ReadyStates = rStates
+            }, false);
         }
 
-        [ClientRpc]
-        private void SyncDeckSelectionsClientRpc(ulong[] clientIds, int[] leaderIndices, bool[] readyStates)
+        private void OnClientSyncDeckSelections(SyncDeckSelectionsBroadcast msg, Channel channel)
         {
+            if (IsHost) return;
             var manager = NetworkConnectionManager.Instance;
-            if (manager != null && clientIds != null && leaderIndices != null && readyStates != null)
+            if (manager != null && msg.ClientIds != null && msg.LeaderIndices != null && msg.ReadyStates != null)
             {
-                manager.SetSyncedRoomMembers(clientIds);
-                for (int i = 0; i < clientIds.Length; i++)
+                manager.SetSyncedRoomMembers(msg.ClientIds);
+                for (int i = 0; i < msg.ClientIds.Length; i++)
                 {
-                    string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndices[i]);
-                    manager.SetPlayerSelection(clientIds[i], leaderIndices[i], lId, readyStates[i]);
+                    string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(msg.LeaderIndices[i]);
+                    manager.SetPlayerSelection(msg.ClientIds[i], msg.LeaderIndices[i], lId, msg.ReadyStates[i]);
                 }
             }
-            OnDeckSelectionsUpdated?.Invoke(clientIds, leaderIndices, readyStates);
+            OnDeckSelectionsUpdated?.Invoke(msg.ClientIds, msg.LeaderIndices, msg.ReadyStates);
         }
 
-        public override void OnDestroy()
+        private void OnDestroy()
         {
-            base.OnDestroy();
+            if (_broadcastsRegistered)
+            {
+                var nm = InstanceFinder.NetworkManager;
+                if (nm != null && nm.Initialized)
+                {
+                    nm.ServerManager?.UnregisterBroadcast<RegisterHandBroadcast>(OnServerRegisterHand);
+                    nm.ServerManager?.UnregisterBroadcast<PlayCardBroadcast>(OnServerPlayCard);
+                    nm.ServerManager?.UnregisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection);
+                    nm.ServerManager?.UnregisterBroadcast<RequestStateBroadcast>(OnServerRequestState);
+
+                    nm.ClientManager?.UnregisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
+                    nm.ClientManager?.UnregisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
+                    nm.ClientManager?.UnregisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
+                    nm.ClientManager?.UnregisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
+                }
+                _broadcastsRegistered = false;
+            }
+
             if (Instance == this)
             {
                 Instance = null;
