@@ -2,16 +2,15 @@ using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 using TMPro;
-using Unity.Jobs;
 using Game.Gameplay.Combat;
+using Game.Networking.Connection;
 using System.Collections;
 
 namespace Game.Core.Map
 {
     /// <summary>
     /// Builds and displays the Slay-the-Spire style node map on a UI Canvas.
-    /// Generates all UI elements at runtime — no prefabs required.
-    /// Assign custom sprites in the Inspector or let the script generate procedural circle and line sprites automatically.
+    /// Synchronizes map seed, open/close state, selected node, and 30s countdown timer across Host and Clients.
     /// </summary>
     public class MapSelectionUI : MonoBehaviour
     {
@@ -50,6 +49,10 @@ namespace Game.Core.Map
         [Tooltip("Width of the connection lines between nodes.")]
         [SerializeField] private float lineWidth = 5f;
 
+        [Header("Timer Settings")]
+        [Tooltip("Time limit (seconds) for the Host to choose the next room before auto-selecting.")]
+        [SerializeField] private float selectionTimeLimit = 30f;
+
         // ─────────────────────────────────────────────
         //  Runtime state
         // ─────────────────────────────────────────────
@@ -58,13 +61,20 @@ namespace Game.Core.Map
         private Canvas rootCanvas;
         private GameObject scrollViewGO;
         private RectTransform contentRect;
+        private TextMeshProUGUI _timerBannerText;
+
+        private bool _isMapOpen = true;
+        private float _selectionTimer = 30f;
+        private float _syncBroadcastTimer = 0f;
+        private int _lastDisplayedSecond = -1;
 
         // Cached runtime procedural sprites
         private static Sprite _proceduralCircleSprite;
         private static Sprite _proceduralSolidSprite;
 
-        // Map from node id → its UI RectTransform (for drawing lines)
-        private Dictionary<string, RectTransform> nodeRects = new Dictionary<string, RectTransform>();
+        // Map from node id → its UI RectTransform & Image
+        private readonly Dictionary<string, RectTransform> nodeRects = new Dictionary<string, RectTransform>();
+        private readonly Dictionary<string, Image> nodeImages = new Dictionary<string, Image>();
 
         // Colours per room type
         private static readonly Dictionary<RoomType, Color> roomColors = new Dictionary<RoomType, Color>
@@ -77,7 +87,7 @@ namespace Game.Core.Map
             { RoomType.Boss,    new Color(0.90f, 0.20f, 0.25f) },  // red
         };
 
-        // Unicode icons per room type (used when no custom room sprite is assigned)
+        // Icons per room type
         private static readonly Dictionary<RoomType, string> roomIcons = new Dictionary<RoomType, string>
         {
             { RoomType.Normal,  "⚔" },
@@ -92,7 +102,42 @@ namespace Game.Core.Map
         //  Lifecycle
         // ─────────────────────────────────────────────
 
+        private void OnEnable()
+        {
+            NetworkActionDispatcher.OnMapStateUpdated += HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateRequested += HandleServerMapStateRequested;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            NetworkActionDispatcher.OnMapStateUpdated -= HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateRequested -= HandleServerMapStateRequested;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
         private void Start()
+        {
+            InitializeMapForCombatScene();
+        }
+
+        private void OnDestroy()
+        {
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+            }
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (scene.name == "WaveCombat_Viet" || scene.name.Contains("Wave"))
+            {
+                InitializeMapForCombatScene();
+            }
+        }
+
+        private void InitializeMapForCombatScene()
         {
             if (mapGenerator == null)
                 mapGenerator = GetComponentInParent<MapGenerator>();
@@ -106,15 +151,71 @@ namespace Game.Core.Map
                 return;
             }
 
-            EnemyWaveManager.Instance.OnAllEnemiesDefeated += MapToggle;
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated += HandleAllEnemiesDefeated;
+            }
 
-            map = mapGenerator.GenerateMap();
-            BuildUI();
+            if (map == null || rootCanvas == null)
+            {
+                if (MapManager.Instance != null)
+                {
+                    MapManager.Instance.ResetProgress();
+                }
+                map = mapGenerator.GenerateMap();
+                BuildUI();
+            }
+
+            if (IsHostPlayer())
+            {
+                OpenMapWithTimer(selectionTimeLimit);
+            }
+            else
+            {
+                // Hiển thị ngay trên Client và yêu cầu trạng thái chuẩn (Seed + Timer) từ Host
+                SetMapVisible(true, selectionTimeLimit);
+                NetworkActionDispatcher.Instance?.RequestMapState();
+            }
         }
 
-        private void OnDestroy()
+        private void Update()
         {
-            EnemyWaveManager.Instance.OnAllEnemiesDefeated -= MapToggle;
+            // Đảm bảo đăng ký sự kiện với EnemyWaveManager nếu Instance khởi tạo muộn
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated += HandleAllEnemiesDefeated;
+            }
+
+            if (!_isMapOpen) return;
+
+            if (_selectionTimer > 0f)
+            {
+                _selectionTimer = Mathf.Max(0f, _selectionTimer - Time.deltaTime);
+            }
+
+            int sec = Mathf.CeilToInt(_selectionTimer);
+            if (sec != _lastDisplayedSecond)
+            {
+                _lastDisplayedSecond = sec;
+                UpdateTimerBannerText(sec);
+            }
+
+            if (IsHostPlayer())
+            {
+                _syncBroadcastTimer += Time.deltaTime;
+                if (_syncBroadcastTimer >= 1.0f)
+                {
+                    _syncBroadcastTimer = 0f;
+                    BroadcastCurrentMapState();
+                }
+
+                if (_selectionTimer <= 0f)
+                {
+                    AutoSelectNextNodeOnTimeout();
+                }
+            }
         }
 
         // ─────────────────────────────────────────────
@@ -128,10 +229,14 @@ namespace Game.Core.Map
         {
             if (scrollViewGO != null) Destroy(scrollViewGO);
             if (rootCanvas != null) Destroy(rootCanvas.gameObject);
+            _dialogGO = null;
+            _timerBannerText = null;
             nodeRects.Clear();
+            nodeImages.Clear();
 
             map = mapGenerator.GenerateMap();
             BuildUI();
+            RefreshNodeVisuals();
         }
 
         // ─────────────────────────────────────────────
@@ -156,10 +261,14 @@ namespace Game.Core.Map
             // 5. Create node buttons on top of lines
             CreateAllNodes();
 
-            // 6. Scroll to the bottom so floor 0 is visible first
+            // 6. Create top header banner with 30s countdown timer
+            CreateTimerHeaderBanner();
+
+            // 7. Scroll to the bottom so floor 0 is visible first
             Canvas.ForceUpdateCanvases();
             var scrollRect = scrollViewGO.GetComponent<ScrollRect>();
             scrollRect.verticalNormalizedPosition = 0f;
+            RefreshNodeVisuals();
         }
 
         // ────────── Canvas ──────────
@@ -179,6 +288,52 @@ namespace Game.Core.Map
             scaler.matchWidthOrHeight = 0.5f;
 
             canvasGO.AddComponent<GraphicRaycaster>();
+        }
+
+        private void CreateTimerHeaderBanner()
+        {
+            if (rootCanvas == null) return;
+
+            var headerGO = CreateUIObject("MapTimerHeader", rootCanvas.transform);
+            var rt = headerGO.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -18f);
+            rt.sizeDelta = new Vector2(860f, 64f);
+
+            var bg = headerGO.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.09f, 0.14f, 0.92f);
+
+            var textGO = CreateUIObject("TimerText", headerGO.transform);
+            var textRt = textGO.GetComponent<RectTransform>();
+            StretchFull(textRt);
+            textRt.offsetMin = new Vector2(16f, 6f);
+            textRt.offsetMax = new Vector2(-16f, -6f);
+
+            _timerBannerText = textGO.AddComponent<TextMeshProUGUI>();
+            _timerBannerText.fontSize = 24;
+            _timerBannerText.color = new Color(1f, 0.92f, 0.45f, 1f);
+            _timerBannerText.alignment = TextAlignmentOptions.Center;
+            _timerBannerText.textWrappingMode = TextWrappingModes.NoWrap;
+
+            _lastDisplayedSecond = -1;
+            UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
+        }
+
+        private void UpdateTimerBannerText(int remainingSeconds)
+        {
+            if (_timerBannerText == null) return;
+
+            int nextFloor = (MapManager.Instance != null ? MapManager.Instance.CurrentFloor : 0) + 1;
+            if (IsHostPlayer())
+            {
+                _timerBannerText.text = $"CHỦ PHÒNG CHỌN PHÒNG TIẾP THEO (Tầng {nextFloor}) — Tự chọn sau: {remainingSeconds}s";
+            }
+            else
+            {
+                _timerBannerText.text = $"ĐANG CHỜ CHỦ PHÒNG CHỌN ĐƯỜNG (Tầng {nextFloor}) — Tự chọn sau: {remainingSeconds}s";
+            }
         }
 
         // ────────── ScrollView ──────────
@@ -258,128 +413,155 @@ namespace Game.Core.Map
             // Make it an interactive Button
             var btn = nodeGO.AddComponent<Button>();
             btn.targetGraphic = bg;
+
             var colors = btn.colors;
-            colors.highlightedColor = new Color(1f, 1f, 1f, 1f);
-            colors.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
             btn.colors = colors;
 
             // Click handler
             string nodeId = node.id;
             btn.onClick.AddListener(() => OnNodeClicked(nodeId));
 
-            // Icon text (TMP) - only displayed when not using a custom room art sprite
+            // Icon text (TMP)
             var iconGO = CreateUIObject("Icon", rt);
             var iconRect = iconGO.GetComponent<RectTransform>();
             StretchFull(iconRect);
+
             var iconTMP = iconGO.AddComponent<TextMeshProUGUI>();
             iconTMP.text = (roomIcons.ContainsKey(node.roomType) ? roomIcons[node.roomType] : "?");
-            iconTMP.fontSize = nodeSize * 0.42f;
+            iconTMP.fontSize = nodeSize * 0.4f;
             iconTMP.alignment = TextAlignmentOptions.Center;
             iconTMP.color = Color.white;
             iconTMP.textWrappingMode = TextWrappingModes.NoWrap;
             iconTMP.overflowMode = TextOverflowModes.Overflow;
-            iconTMP.raycastTarget = false;
 
-            // Label below the node showing the room type name
+            // Room type label below the node
             var labelGO = CreateUIObject("Label", rt);
             var labelRect = labelGO.GetComponent<RectTransform>();
-            labelRect.anchorMin = new Vector2(0f, 0f);
-            labelRect.anchorMax = new Vector2(1f, 0f);
+            labelRect.anchorMin = new Vector2(0.5f, 0f);
+            labelRect.anchorMax = new Vector2(0.5f, 0f);
             labelRect.pivot = new Vector2(0.5f, 1f);
-            labelRect.anchoredPosition = new Vector2(0, -6f);
-            labelRect.sizeDelta = new Vector2(nodeSize * 1.8f, 22f);
+            labelRect.anchoredPosition = new Vector2(0, -4f);
+            labelRect.sizeDelta = new Vector2(140f, 26f);
+
             var labelTMP = labelGO.AddComponent<TextMeshProUGUI>();
             labelTMP.text = node.roomType.ToString();
-            labelTMP.fontSize = 13f;
-            labelTMP.fontStyle = FontStyles.Bold;
+            labelTMP.fontSize = 15;
+            labelTMP.color = new Color(0.85f, 0.85f, 0.85f, 0.9f);
             labelTMP.alignment = TextAlignmentOptions.Top;
-            labelTMP.color = new Color(0.9f, 0.9f, 0.9f);
             labelTMP.textWrappingMode = TextWrappingModes.NoWrap;
             labelTMP.overflowMode = TextOverflowModes.Overflow;
-            labelTMP.raycastTarget = false;
 
             // Floor indicator (small text above node)
-            var floorGO = CreateUIObject("Floor", rt);
-            var floorRect = floorGO.GetComponent<RectTransform>();
-            floorRect.anchorMin = new Vector2(0f, 1f);
-            floorRect.anchorMax = new Vector2(1f, 1f);
-            floorRect.pivot = new Vector2(0.5f, 0f);
-            floorRect.anchoredPosition = new Vector2(0, 5f);
-            floorRect.sizeDelta = new Vector2(nodeSize, 18f);
-            var floorTMP = floorGO.AddComponent<TextMeshProUGUI>();
-            floorTMP.text = $"F{node.layer + 1}";
-            floorTMP.fontSize = 12f;
-            floorTMP.alignment = TextAlignmentOptions.Bottom;
-            floorTMP.color = new Color(0.7f, 0.7f, 0.7f);
-            floorTMP.textWrappingMode = TextWrappingModes.NoWrap;
-            floorTMP.raycastTarget = false;
+            if (node.column == 0)
+            {
+                var floorGO = CreateUIObject("FloorLabel", rt);
+                var floorRect = floorGO.GetComponent<RectTransform>();
+                floorRect.anchorMin = new Vector2(0.5f, 1f);
+                floorRect.anchorMax = new Vector2(0.5f, 1f);
+                floorRect.pivot = new Vector2(0.5f, 0f);
+                floorRect.anchoredPosition = new Vector2(0, 4f);
+                floorRect.sizeDelta = new Vector2(120f, 22f);
+
+                var floorTMP = floorGO.AddComponent<TextMeshProUGUI>();
+                floorTMP.text = $"F{node.layer + 1}";
+                floorTMP.fontSize = 12;
+                floorTMP.color = new Color(0.6f, 0.6f, 0.65f, 0.7f);
+                floorTMP.alignment = TextAlignmentOptions.Bottom;
+                floorTMP.textWrappingMode = TextWrappingModes.NoWrap;
+            }
 
             nodeRects[node.id] = rt;
+            nodeImages[node.id] = bg;
+        }
+
+        private void RefreshNodeVisuals()
+        {
+            if (map == null || MapManager.Instance == null) return;
+
+            foreach (var kvp in nodeRects)
+            {
+                string id = kvp.Key;
+                var rt = kvp.Value;
+                if (rt == null) continue;
+
+                var node = map.GetNode(id);
+                if (node == null) continue;
+
+                bool isLegal = MapManager.Instance.LegalNode(node);
+                bool isCurrent = MapManager.Instance.CurrentRoom != null && MapManager.Instance.CurrentRoom.id == id;
+
+                Color baseCol = roomColors.ContainsKey(node.roomType) ? roomColors[node.roomType] : Color.gray;
+                if (nodeImages.TryGetValue(id, out var img) && img != null)
+                {
+                    if (isLegal)
+                    {
+                        img.color = baseCol;
+                        rt.localScale = Vector3.one * 1.15f;
+                    }
+                    else if (isCurrent)
+                    {
+                        img.color = Color.Lerp(baseCol, Color.white, 0.35f);
+                        rt.localScale = Vector3.one * 1.05f;
+                    }
+                    else
+                    {
+                        img.color = new Color(baseCol.r * 0.55f, baseCol.g * 0.55f, baseCol.b * 0.55f, 0.65f);
+                        rt.localScale = Vector3.one * 0.92f;
+                    }
+                }
+            }
         }
 
         // ────────── Connection Lines ──────────
 
         private void DrawAllConnections()
         {
-            for (int layer = 0; layer < map.totalLayers; layer++)
+            for (int layer = 0; layer < map.totalLayers - 1; layer++)
             {
-                foreach (var node in map.GetLayer(layer))
+                var nodes = map.GetLayer(layer);
+                foreach (var fromNode in nodes)
                 {
-                    Vector2 fromPos = GetNodePosition(node);
+                    Vector2 fromPos = GetNodePosition(fromNode);
 
-                    foreach (var childId in node.outNodeIds)
+                    foreach (string toId in fromNode.outNodeIds)
                     {
-                        var child = map.GetNode(childId);
-                        if (child == null) continue;
+                        var toNode = map.GetNode(toId);
+                        if (toNode == null) continue;
 
-                        Vector2 toPos = GetNodePosition(child);
-                        DrawLine(fromPos, toPos, node.roomType);
+                        Vector2 toPos = GetNodePosition(toNode);
+                        DrawLine(fromPos, toPos, $"Line_{fromNode.id}_to_{toId}");
                     }
                 }
             }
         }
 
-        /// <summary>
-        /// Draws a single line between two points inside the content RectTransform
-        /// using a stretched UI Image with an assigned Sprite.
-        /// </summary>
-        private void DrawLine(Vector2 from, Vector2 to, RoomType fromType)
+        private void DrawLine(Vector2 from, Vector2 to, string lineName)
         {
-            var lineGO = CreateUIObject("Line", contentRect);
+            var lineGO = CreateUIObject(lineName, contentRect);
             var rt = lineGO.GetComponent<RectTransform>();
 
-            var img = lineGO.AddComponent<Image>();
-            // Assign sprite so UGUI can properly render the line
-            img.sprite = lineSprite;
-            img.type = Image.Type.Simple;
-
-            Color lineColor = roomColors.ContainsKey(fromType) ? roomColors[fromType] : Color.gray;
-            lineColor.a = 0.65f;
-            img.color = lineColor;
-            img.raycastTarget = false;
-
-            // Position & rotate the rect to span from → to
             Vector2 diff = to - from;
             float distance = diff.magnitude;
             float angle = Mathf.Atan2(diff.y, diff.x) * Mathf.Rad2Deg;
 
             rt.anchorMin = new Vector2(0.5f, 0f);
             rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = (from + to) * 0.5f;
             rt.sizeDelta = new Vector2(distance, lineWidth);
-            rt.anchoredPosition = from;
             rt.localRotation = Quaternion.Euler(0, 0, angle);
+
+            var img = lineGO.AddComponent<Image>();
+            img.sprite = lineSprite;
+            img.color = new Color(0.55f, 0.55f, 0.60f, 0.50f);
+            img.raycastTarget = false;
         }
 
+        // ────────── Positioning ──────────
 
-        // ─────────────────────────────────────────────
-        //  Positioning helpers
-        // ─────────────────────────────────────────────
-
-        /// <summary>
-        /// Converts a RoomNode's logical position to a pixel position inside the
-        /// content RectTransform. Floor 0 is at the bottom, boss floor at the top.
-        /// </summary>
         private Vector2 GetNodePosition(RoomNode node)
         {
             float y = verticalPadding + node.layer * layerSpacing;
@@ -388,44 +570,258 @@ namespace Game.Core.Map
         }
 
         // ─────────────────────────────────────────────
-        //  Interaction
+        //  Host Verification, Timer & Network Sync
         // ─────────────────────────────────────────────
+
+        private GameObject _dialogGO;
+        private Coroutine _dialogCoroutine;
+
+        private bool IsHostPlayer()
+        {
+            var netManager = NetworkConnectionManager.Instance;
+            return netManager == null || !netManager.IsNetworkActive || netManager.IsHost;
+        }
+
+        private void ShowHostOnlyDialog()
+        {
+            if (rootCanvas == null) return;
+
+            if (_dialogGO == null)
+            {
+                _dialogGO = CreateUIObject("HostOnlyDialogPanel", rootCanvas.transform);
+                var rt = _dialogGO.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(560f, 130f);
+
+                var img = _dialogGO.AddComponent<Image>();
+                img.color = new Color(0.12f, 0.12f, 0.14f, 0.95f);
+
+                var textGO = CreateUIObject("DialogText", _dialogGO.transform);
+                var textRt = textGO.GetComponent<RectTransform>();
+                StretchFull(textRt);
+                textRt.offsetMin = new Vector2(20f, 15f);
+                textRt.offsetMax = new Vector2(-20f, -15f);
+
+                var tmp = textGO.AddComponent<TextMeshProUGUI>();
+                tmp.text = "Chỉ có chủ phòng được phép chọn phòng tiếp theo";
+                tmp.fontSize = 24;
+                tmp.color = new Color(1f, 0.85f, 0.4f, 1f);
+                tmp.alignment = TextAlignmentOptions.Center;
+                tmp.enableWordWrapping = true;
+            }
+
+            _dialogGO.transform.SetAsLastSibling();
+            _dialogGO.SetActive(true);
+
+            if (_dialogCoroutine != null)
+            {
+                StopCoroutine(_dialogCoroutine);
+            }
+            _dialogCoroutine = StartCoroutine(HideDialogRoutine(2.5f));
+        }
+
+        private IEnumerator HideDialogRoutine(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (_dialogGO != null)
+            {
+                _dialogGO.SetActive(false);
+            }
+            _dialogCoroutine = null;
+        }
 
         private void OnNodeClicked(string nodeId)
         {
+            if (!IsHostPlayer())
+            {
+                ShowHostOnlyDialog();
+                return;
+            }
+
+            if (map == null) return;
             var node = map.GetNode(nodeId);
             if (node == null) return;
-            Debug.Log(MapManager.Instance);
 
             Debug.Log($"[MapSelectionUI] Clicked node {nodeId} — {node.roomType} (Floor {node.layer + 1})");
-            if (!MapManager.Instance.LegalNode(node))
+            if (MapManager.Instance != null && !MapManager.Instance.LegalNode(node))
             {
-                Debug.Log($"[MapSelectionUI] the node does not clickable");
+                Debug.Log("[MapSelectionUI] The selected node is not legal for the current path.");
+                return;
+            }
+
+            SelectNodeAsHost(node);
+        }
+
+        private void SelectNodeAsHost(RoomNode node)
+        {
+            if (node == null) return;
+
+            Debug.Log($"[MapSelectionUI] Host selected node {node.id} ({node.roomType}) -> advancing to Floor {node.layer + 1}");
+            if (MapManager.Instance != null)
+            {
+                MapManager.Instance.FloorIncrement();
+                MapManager.Instance.SetNode(node);
+            }
+
+            SetMapVisible(false, 0f);
+            BroadcastCurrentMapState();
+            SummonIfEncouterNode(node);
+        }
+
+        private void AutoSelectNextNodeOnTimeout()
+        {
+            if (map == null || MapManager.Instance == null) return;
+
+            var legalNodes = new List<RoomNode>();
+            for (int layer = 0; layer < map.totalLayers; layer++)
+            {
+                var layerNodes = map.GetLayer(layer);
+                for (int i = 0; i < layerNodes.Count; i++)
+                {
+                    if (MapManager.Instance.LegalNode(layerNodes[i]))
+                    {
+                        legalNodes.Add(layerNodes[i]);
+                    }
+                }
+            }
+
+            if (legalNodes.Count > 0)
+            {
+                var chosen = legalNodes[UnityEngine.Random.Range(0, legalNodes.Count)];
+                Debug.Log($"<color=#ffaa00><b>[MapSelectionUI] Hết 30s lựa chọn! Tự động chọn phòng tiếp theo: {chosen.id} ({chosen.roomType})</b></color>");
+                SelectNodeAsHost(chosen);
             }
             else
             {
-                Debug.Log($"[MapSelectionUI] advanced to layer {node.layer + 1}");
-                MapManager.Instance.FloorIncrement();
-                MapManager.Instance.SetNode(node);
-                SummonIfEncouterNode(node);
-                MapToggle();
+                SetMapVisible(false, 0f);
+                BroadcastCurrentMapState();
+            }
+        }
+
+        private void HandleAllEnemiesDefeated()
+        {
+            if (!IsHostPlayer()) return;
+
+            // Mở lại Map cho cả phòng với 30 giây đếm ngược sau khi diệt xong quái của phòng hiện tại
+            OpenMapWithTimer(selectionTimeLimit);
+        }
+
+        public void OpenMapWithTimer(float duration)
+        {
+            SetMapVisible(true, duration > 0f ? duration : selectionTimeLimit);
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        public void SetMapVisible(bool visible, float timer = 30f)
+        {
+            if (!gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
+            _isMapOpen = visible;
+            if (visible)
+            {
+                _selectionTimer = timer > 0f ? timer : selectionTimeLimit;
+                _lastDisplayedSecond = -1;
+            }
+
+            if (rootCanvas != null)
+            {
+                rootCanvas.gameObject.SetActive(visible);
+            }
+
+            if (visible)
+            {
+                RefreshNodeVisuals();
+                UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
             }
         }
 
         public void MapToggle()
         {
-            gameObject.SetActive(!gameObject.activeSelf);
+            SetMapVisible(!_isMapOpen, selectionTimeLimit);
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        private void BroadcastCurrentMapState()
+        {
+            if (!IsHostPlayer() || mapGenerator == null) return;
+
+            string curNodeId = (MapManager.Instance != null && MapManager.Instance.CurrentRoom != null)
+                ? MapManager.Instance.CurrentRoom.id
+                : string.Empty;
+            int curFloor = MapManager.Instance != null ? MapManager.Instance.CurrentFloor : 0;
+
+            NetworkActionDispatcher.Instance?.BroadcastMapState(
+                mapGenerator.Seed,
+                _isMapOpen,
+                curNodeId,
+                curFloor,
+                _selectionTimer
+            );
+        }
+
+        private void HandleServerMapStateRequested()
+        {
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        private void HandleClientMapStateUpdated(MapStateBroadcast msg)
+        {
+            if (IsHostPlayer()) return;
+
+            if (mapGenerator == null)
+            {
+                mapGenerator = GetComponentInParent<MapGenerator>() ?? FindFirstObjectByType<MapGenerator>();
+            }
+
+            if (mapGenerator != null && msg.MapSeed != 0 && (map == null || mapGenerator.Seed != msg.MapSeed))
+            {
+                mapGenerator.Seed = msg.MapSeed;
+                Rebuild();
+            }
+
+            if (MapManager.Instance != null && map != null)
+            {
+                MapManager.Instance.SetFloor(msg.CurrentFloor);
+                if (!string.IsNullOrEmpty(msg.CurrentNodeId))
+                {
+                    var node = map.GetNode(msg.CurrentNodeId);
+                    if (node != null)
+                    {
+                        MapManager.Instance.SetNode(node);
+                    }
+                }
+                else
+                {
+                    MapManager.Instance.SetNode(null);
+                }
+            }
+
+            SetMapVisible(msg.IsMapOpen, msg.RemainingTimer);
         }
 
         private void SummonIfEncouterNode(RoomNode node)
         {
             if (node.roomType == RoomType.Normal)
             {
-                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.Creep);            
+                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.Creep);
             }
             else if (node.roomType == RoomType.Elite)
             {
-                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.EliteCreep);          
+                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.EliteCreep);
             }
             else if (node.roomType == RoomType.Boss)
             {
@@ -437,10 +833,13 @@ namespace Game.Core.Map
             }
         }
 
-        void OnWaitComplete()
+        private void OnWaitComplete()
         {
-            Debug.Log("[MapSelectionUI] Toggle after non fighting");
-            MapToggle();
+            Debug.Log("[MapSelectionUI] Re-opening map for all players after non-combat room");
+            if (IsHostPlayer())
+            {
+                OpenMapWithTimer(selectionTimeLimit);
+            }
         }
 
         // ─────────────────────────────────────────────
@@ -463,4 +862,3 @@ namespace Game.Core.Map
         }
     }
 }
-

@@ -51,8 +51,17 @@ namespace Game.Networking.Connection
 
     public struct RequestStateBroadcast : IBroadcast
     {
-        public byte RequestType; // 0 = RoomMembers, 1 = DeckSelections, 2 = SummonEnemy
+        public byte RequestType; // 0 = RoomMembers, 1 = DeckSelections, 2 = SummonEnemy, 3 = MapState
         public int IntParam;
+    }
+
+    public struct MapStateBroadcast : IBroadcast
+    {
+        public int MapSeed;
+        public bool IsMapOpen;
+        public string CurrentNodeId;
+        public int CurrentFloor;
+        public float RemainingTimer;
     }
 
     /// <summary>
@@ -66,6 +75,8 @@ namespace Game.Networking.Connection
 
         public static event Action<ulong[]> OnRoomMembersUpdated;
         public static event Action<ulong[], int[], bool[]> OnDeckSelectionsUpdated;
+        public static event Action<MapStateBroadcast> OnMapStateUpdated;
+        public static event Action OnMapStateRequested;
 
         private bool _broadcastsRegistered = false;
 
@@ -130,6 +141,7 @@ namespace Game.Networking.Connection
             nm.ClientManager.RegisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
             nm.ClientManager.RegisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
             nm.ClientManager.RegisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
+            nm.ClientManager.RegisterBroadcast<MapStateBroadcast>(OnClientMapState);
         }
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
@@ -241,6 +253,39 @@ namespace Game.Networking.Connection
             {
                 Game.Gameplay.Combat.EnemyWaveManager.Instance?.SummonEnemy((Game.Core.Entities.EnemyTier)msg.IntParam);
             }
+            else if (msg.RequestType == 3)
+            {
+                OnMapStateRequested?.Invoke();
+            }
+        }
+
+        public void RequestMapState()
+        {
+            EnsureBroadcastsRegistered();
+            if (!IsHost && IsReady)
+            {
+                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 3 });
+            }
+        }
+
+        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer)
+        {
+            if (!IsHost || !IsReady) return;
+            EnsureBroadcastsRegistered();
+            InstanceFinder.ServerManager?.Broadcast(new MapStateBroadcast
+            {
+                MapSeed = mapSeed,
+                IsMapOpen = isMapOpen,
+                CurrentNodeId = currentNodeId ?? string.Empty,
+                CurrentFloor = currentFloor,
+                RemainingTimer = remainingTimer
+            }, false);
+        }
+
+        private void OnClientMapState(MapStateBroadcast msg, Channel channel)
+        {
+            if (IsHost) return;
+            OnMapStateUpdated?.Invoke(msg);
         }
 
         public void SendPlayCardAction(PlayCardAction action)
@@ -435,6 +480,7 @@ namespace Game.Networking.Connection
                     nm.ClientManager?.UnregisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
                     nm.ClientManager?.UnregisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
                     nm.ClientManager?.UnregisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
+                    nm.ClientManager?.UnregisterBroadcast<MapStateBroadcast>(OnClientMapState);
                 }
                 _broadcastsRegistered = false;
             }

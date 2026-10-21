@@ -905,10 +905,10 @@ namespace Game.Networking.Connection
                     HostSession.SetWaveCombatMode();
 
                     // Host tự động triệu hồi quái đầu tiên nếu scene chưa có quái
-                    if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null && Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemyCount == 0 && !Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
-                    {
-                        Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy(Game.Core.Entities.EnemyTier.Creep);
-                    }
+                    //if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null && Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemyCount == 0 && !Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
+                    //{
+                    //    Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy(Game.Core.Entities.EnemyTier.Creep);
+                    //}
                 }
 
                 // Thiết lập cấu hình 1-4 Players theo đúng Leader và bộ bài 20 lá đã chọn

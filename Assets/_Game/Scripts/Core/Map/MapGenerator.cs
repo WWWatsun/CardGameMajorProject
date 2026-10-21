@@ -34,6 +34,7 @@ namespace Game.Core.Map
 
         [Header("Random Seed (0 = random)")]
         [SerializeField] private int seed = 0;
+        public int Seed { get => seed; set => seed = value; }
 
         [Header("Player current floor")]
         [SerializeField] private int currentFloor = 0;
@@ -62,9 +63,11 @@ namespace Game.Core.Map
 
         public GameplayMap GenerateMap()
         {
-            System.Random rng = seed == 0
-                ? new System.Random()
-                : new System.Random(seed);
+            if (seed == 0)
+            {
+                seed = UnityEngine.Random.Range(10000, 999999);
+            }
+            System.Random rng = new System.Random(seed);
 
             map = new GameplayMap { totalLayers = totalLayers };
 

@@ -3,11 +3,12 @@ using UnityEngine;
 
 public class MapManager : MonoBehaviour
 {
-    public static MapManager Instance { get;  private set; }
+    public static MapManager Instance { get; private set; }
     [SerializeField] private int currentFloor = 0;
     public int CurrentFloor => currentFloor;
 
     [SerializeField] private RoomNode currentRoom = null;
+    public RoomNode CurrentRoom => currentRoom;
 
     private void Awake()
     {
@@ -28,16 +29,29 @@ public class MapManager : MonoBehaviour
         currentFloor++;
     }
 
+    public void SetFloor(int floor)
+    {
+        currentFloor = floor;
+    }
+
+    public void ResetProgress()
+    {
+        currentFloor = 0;
+        currentRoom = null;
+    }
+
     public bool LegalNode(RoomNode node)
     {
-        //Start of the game: All layer 0 is legal
+        if (node == null) return false;
+
+        // Start of the game: All layer 0 is legal
         if (currentRoom == null && node.layer == 0)
         {
             return true;
         }
-        else if (currentRoom != null)
+        else if (currentRoom != null && currentRoom.outNodeIds != null)
         {
-            //Check the Target node ID compare to any of the outnode of the current one
+            // Check the Target node ID compare to any of the outnode of the current one
             var outNodeIds = currentRoom.outNodeIds;
             foreach (var outNodeId in outNodeIds)
             {
@@ -45,7 +59,7 @@ public class MapManager : MonoBehaviour
             }
         }
 
-        //Otherwise: Not legal
+        // Otherwise: Not legal
         return false;
     }
 
