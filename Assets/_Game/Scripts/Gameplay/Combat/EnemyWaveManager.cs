@@ -112,13 +112,13 @@ namespace Game.Gameplay.Combat
         private void Start()
         {
             var manager = NetworkConnectionManager.Instance;
-            bool isNetworkActive = manager != null && manager.IsNetworkActive;
-            bool isHost = !isNetworkActive || manager.IsHost;
+            bool isNetworkActive = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
+            bool isHost = !isNetworkActive || (manager != null && manager.IsHost);
 
-            //if (isHost && _activeEnemies.Count == 0 && !HasLivingEnemyInScene())
-            //{
-            //    SummonEnemy(EnemyTier.Creep);
-            //}
+            if (isHost && _activeEnemies.Count == 0 && !HasLivingEnemyInScene())
+            {
+                //SummonEnemy(EnemyTier.Creep);
+            }
         }
 
         /// <summary>
@@ -130,8 +130,8 @@ namespace Game.Gameplay.Combat
         public void RequestSummon(EnemyTier tier)
         {
             var manager = NetworkConnectionManager.Instance;
-            bool isNetworkActive = manager != null && manager.IsNetworkActive;
-            bool isHost = !isNetworkActive || manager.IsHost;
+            bool isNetworkActive = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
+            bool isHost = !isNetworkActive || (manager != null && manager.IsHost);
 
             if (isHost)
             {
@@ -157,8 +157,8 @@ namespace Game.Gameplay.Combat
         public EnemyCombatEntity SummonEnemy(EnemyTier tier)
         {
             var manager = NetworkConnectionManager.Instance;
-            bool isNetworkActive = manager != null && manager.IsNetworkActive;
-            bool isHost = !isNetworkActive || manager.IsHost;
+            bool isNetworkActive = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
+            bool isHost = !isNetworkActive || (manager != null && manager.IsHost);
 
             if (!isHost)
             {
