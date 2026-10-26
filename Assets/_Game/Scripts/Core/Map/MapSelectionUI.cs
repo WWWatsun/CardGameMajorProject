@@ -101,6 +101,20 @@ namespace Game.Core.Map
         // ─────────────────────────────────────────────
         //  Lifecycle
         // ─────────────────────────────────────────────
+        public static MapSelectionUI Instance { get; private set; }
+        private void Awake()
+        {
+            if (Instance == null)
+            {
+                Instance = this;
+                DontDestroyOnLoad(gameObject);
+            }
+            else if (Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+        }
 
         private void OnEnable()
         {
@@ -667,7 +681,7 @@ namespace Game.Core.Map
 
             SetMapVisible(false, 0f);
             BroadcastCurrentMapState();
-            SummonIfEncouterNode(node);
+            MapManager.Instance.HandleNodeSelection(node);
         }
 
         private void AutoSelectNextNodeOnTimeout()
@@ -708,7 +722,7 @@ namespace Game.Core.Map
             OpenMapWithTimer(selectionTimeLimit);
         }
 
-        public void OpenMapWithTimer(float duration)
+        public void OpenMapWithTimer(float duration = 30f)
         {
             SetMapVisible(true, duration > 0f ? duration : selectionTimeLimit);
             if (IsHostPlayer())
@@ -811,35 +825,6 @@ namespace Game.Core.Map
             }
 
             SetMapVisible(msg.IsMapOpen, msg.RemainingTimer);
-        }
-
-        private void SummonIfEncouterNode(RoomNode node)
-        {
-            if (node.roomType == RoomType.Normal)
-            {
-                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.Creep);
-            }
-            else if (node.roomType == RoomType.Elite)
-            {
-                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.EliteCreep);
-            }
-            else if (node.roomType == RoomType.Boss)
-            {
-                EnemyWaveManager.Instance.SummonEnemy(Entities.EnemyTier.Boss);
-            }
-            else
-            {
-                Invoke(nameof(OnWaitComplete), 3f);
-            }
-        }
-
-        private void OnWaitComplete()
-        {
-            Debug.Log("[MapSelectionUI] Re-opening map for all players after non-combat room");
-            if (IsHostPlayer())
-            {
-                OpenMapWithTimer(selectionTimeLimit);
-            }
         }
 
         // ─────────────────────────────────────────────

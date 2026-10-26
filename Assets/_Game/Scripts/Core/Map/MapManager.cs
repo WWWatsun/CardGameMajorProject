@@ -1,5 +1,8 @@
 using Game.Core.Map;
+using Game.Core.Entities;
+using Game.Gameplay.Combat;
 using UnityEngine;
+using System.Collections;
 
 public class MapManager : MonoBehaviour
 {
@@ -24,6 +27,9 @@ public class MapManager : MonoBehaviour
         }
     }
 
+    // ─────────────────────────────────────────────
+    //  Map Settings
+    // ─────────────────────────────────────────────
     public void FloorIncrement()
     {
         currentFloor++;
@@ -34,11 +40,20 @@ public class MapManager : MonoBehaviour
         currentFloor = floor;
     }
 
+    public void SetNode(RoomNode node)
+    {
+        currentRoom = node;
+    }
+
     public void ResetProgress()
     {
         currentFloor = 0;
         currentRoom = null;
     }
+
+    // ─────────────────────────────────────────────
+    //  Checking
+    // ─────────────────────────────────────────────
 
     public bool LegalNode(RoomNode node)
     {
@@ -63,8 +78,47 @@ public class MapManager : MonoBehaviour
         return false;
     }
 
-    public void SetNode(RoomNode node)
+    // ─────────────────────────────────────────────
+    //  Handling
+    // ─────────────────────────────────────────────
+    public void HandleNodeSelection(RoomNode node)
     {
-        currentRoom = node;
+        if (node.roomType == RoomType.Normal)
+        {
+            EnemyWaveManager.Instance.SummonEnemy(EnemyTier.Creep);
+        }
+        else if (node.roomType == RoomType.Elite)
+        {
+            EnemyWaveManager.Instance.SummonEnemy(EnemyTier.EliteCreep);
+        }
+        else if (node.roomType == RoomType.Boss)
+        {
+            EnemyWaveManager.Instance.SummonEnemy(EnemyTier.Boss);
+        }
+        else if (node.roomType == RoomType.Rest)
+        {
+            // Open the Resting UI, 2s for notice
+            StartCoroutine(RestNodeCoroutine());
+            StartCoroutine(DelayOpenMap());
+        }
+        else
+        {
+            StartCoroutine(DelayOpenMap());
+        }
     }
+
+    public IEnumerator RestNodeCoroutine()
+    {
+        RestingNode restingNode = FindAnyObjectByType<RestingNode>(FindObjectsInactive.Include);
+        restingNode.gameObject.SetActive(true);
+        yield return new WaitForSeconds(2f);
+        restingNode.gameObject.SetActive(false);
+    }
+
+    public IEnumerator DelayOpenMap()
+    {
+        yield return new WaitForSeconds(3f);
+        MapSelectionUI.Instance.OpenMapWithTimer();
+    }
+
 }
