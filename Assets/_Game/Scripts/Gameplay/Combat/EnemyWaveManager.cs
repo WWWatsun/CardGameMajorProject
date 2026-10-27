@@ -8,6 +8,7 @@ using Game.Networking.Server.Session;
 using Game.Networking.Shared.DTOs;
 using Game.Presentation.UI;
 using Game.Presentation.Visuals;
+using Game.Core.Entites;
 
 namespace Game.Gameplay.Combat
 {
@@ -33,9 +34,12 @@ namespace Game.Gameplay.Combat
         [SerializeField] private EnemyDataSO creepData;
         [SerializeField] private EnemyDataSO eliteCreepData;
         [SerializeField] private EnemyDataSO bossData;
+        //[SerializeField] private BossesSO bossData;
 
         [Header("Template")]
         [SerializeField] private GameObject enemyTemplate;
+        [SerializeField] private GameObject eliteTemplate;
+        [SerializeField] private GameObject bossTemplate;
 
         private readonly List<EnemyCombatEntity> _activeEnemies = new List<EnemyCombatEntity>();
         private int _enemyIndexCounter = 0;
@@ -251,6 +255,10 @@ namespace Game.Gameplay.Combat
         public EnemyCombatEntity CreateEnemyInstance(EnemyDataSO data, string entityId, Vector3 position)
         {
             GameObject template = enemyTemplate;
+            if (data.EnemyTier == EnemyTier.EliteCreep)
+            {
+                template = eliteTemplate;
+            }
             if (template == null)
             {
 #if UNITY_EDITOR

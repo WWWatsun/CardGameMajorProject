@@ -15,9 +15,9 @@ MonoBehaviour:
   enemyId: elite_orc
   enemyName: Orc Chieftain
   enemyTier: 1
-  description: "Qu\xE1i tinh anh v\u1EDBi l\u01B0\u1EE3ng m\xE1u v\xE0 s\xE1t th\u01B0\u01A1ng\
-    \ l\u1EDBn."
-  enemyArtwork: {fileID: 0}
+  description: "Qu\xE1i tinh anh v\u1EDBi l\u01B0\u1EE3ng m\xE1u v\xE0 s\xE1t th\u01B0\u01A1ng
+    l\u1EDBn."
+  enemyArtwork: {fileID: -3532598410204875978, guid: 447259a47bb1b544e93d3c2e3b0717de, type: 3}
   maxHp: 120
   attackDamage: 12
   attackInterval: 2.5

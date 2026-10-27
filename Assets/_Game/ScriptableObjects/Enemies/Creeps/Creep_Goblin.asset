@@ -15,9 +15,9 @@ MonoBehaviour:
   enemyId: creep_goblin
   enemyName: Goblin
   enemyTier: 0
-  description: "Qu\xE1i th\u01B0\u1EDDng di chuy\u1EC3n nhanh, m\xE1u y\u1EBFu nh\u01B0ng\
-    \ \u0111\xE1nh kh\xF3 ch\u1ECBu."
-  enemyArtwork: {fileID: 0}
+  description: "Qu\xE1i th\u01B0\u1EDDng di chuy\u1EC3n nhanh, m\xE1u y\u1EBFu nh\u01B0ng
+    \u0111\xE1nh kh\xF3 ch\u1ECBu."
+  enemyArtwork: {fileID: -417068898079317797, guid: fc5be8577bd2ea34c96ff49d32083252, type: 3}
   maxHp: 40
   attackDamage: 5
   attackInterval: 3
