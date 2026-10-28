@@ -408,6 +408,10 @@ namespace Game.Networking.Connection
                         enemy.SetHealthDirectly(0, forceNotify: true);
                     }
                     enemy.SetBreakGaugeDirectly(dto.CurrentBreakGauge, dto.IsBroken);
+                    if (!isHost)
+                    {
+                        enemy.UpdateAttackTimerFromSnapshot(dto.AttackTimerRemaining, dto.AttackInterval);
+                    }
                 }
             }
 

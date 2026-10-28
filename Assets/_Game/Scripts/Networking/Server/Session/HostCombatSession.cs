@@ -536,7 +536,8 @@ namespace Game.Networking.Server.Session
                 int finalDmg = damageAmount;
                 if (targetEnemy.IsBroken)
                 {
-                    finalDmg = Mathf.RoundToInt(finalDmg * 1.5f);
+                    float mult = targetEnemy.BreakMultiplier > 0f ? targetEnemy.BreakMultiplier : 1.5f;
+                    finalDmg = Mathf.RoundToInt(finalDmg * mult);
                 }
 
                 targetEnemy.CurrentHp = Mathf.Max(0, targetEnemy.CurrentHp - finalDmg);
@@ -547,7 +548,7 @@ namespace Game.Networking.Server.Session
                     if (targetEnemy.CurrentBreakGauge >= targetEnemy.MaxBreakGauge)
                     {
                         targetEnemy.IsBroken = true;
-                        targetEnemy.BreakStunRemaining = 3.5f;
+                        targetEnemy.BreakStunRemaining = targetEnemy.BreakDuration > 0f ? targetEnemy.BreakDuration : 3.5f;
                         EmitEvent(new CombatEventDto(
                             CombatEventType.BossBreakTriggered,
                             player.EntityId,

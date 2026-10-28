@@ -26,6 +26,7 @@ namespace Game.Core.Map
         public RoomType roomType;
 
         public List<string> outNodeIds = new List<string>();
+        public List<string> encounterIds = new List<string>();
 
         /// <summary>
         /// Horizontal position used for visual layout (normalized 0–1 range within the layer).
@@ -119,4 +120,3 @@ namespace Game.Core.Map
         }
     }
 }
-

@@ -1513,7 +1513,7 @@ MonoBehaviour:
   bossData: {fileID: 11400000, guid: be576532b709cd140b831b5765eb4370, type: 2}
   enemyTemplate: {fileID: 717783875365571768, guid: 72b8bb9cdd7a70d41906201fb4fa70a2, type: 3}
   eliteTemplate: {fileID: 717783875365571768, guid: e706d85aa2616494f9b2033d050b1521, type: 3}
-  bossTemplate: {fileID: 0}
+  bossTemplate: {fileID: 1366761737444603417, guid: f233fb1b8296bd146b1202d40ba8d18c, type: 3}
 --- !u!4 &1201438523
 Transform:
   m_ObjectHideFlags: 0

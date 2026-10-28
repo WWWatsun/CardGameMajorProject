@@ -27,7 +27,7 @@ namespace Game.Core.Map
             PlayerCombatEntity[] players = FindObjectsByType<PlayerCombatEntity>(FindObjectsSortMode.InstanceID);
             foreach(PlayerCombatEntity player in players)
             {
-                int playerHp = player.CurrentHp;
+                int playerHp = player.MaxHp;
                 int healAmount = (int)(playerHp * restRate);
                 player.RestoreHealth(healAmount);
                 Debug.Log($"[RestingNode] Heal player {player.name} {healAmount} HP");

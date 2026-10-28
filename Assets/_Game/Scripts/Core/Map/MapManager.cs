@@ -83,17 +83,9 @@ public class MapManager : MonoBehaviour
     // ─────────────────────────────────────────────
     public void HandleNodeSelection(RoomNode node)
     {
-        if (node.roomType == RoomType.Normal)
+        if (node.roomType == RoomType.Normal || node.roomType == RoomType.Elite || node.roomType == RoomType.Boss)
         {
-            EnemyWaveManager.Instance.SummonEnemy(EnemyTier.Creep);
-        }
-        else if (node.roomType == RoomType.Elite)
-        {
-            EnemyWaveManager.Instance.SummonEnemy(EnemyTier.EliteCreep);
-        }
-        else if (node.roomType == RoomType.Boss)
-        {
-            EnemyWaveManager.Instance.SummonEnemy(EnemyTier.Boss);
+            EnemyWaveManager.Instance.SummonEncounter(node);
         }
         else if (node.roomType == RoomType.Rest)
         {

@@ -1,20 +1,21 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Game.Core.Entites;
 using Game.Core.Entities;
+using Game.Core.Map;
 using Game.Gameplay.Combat.Entities;
 using Game.Networking.Connection;
 using Game.Networking.Server.Session;
 using Game.Networking.Shared.DTOs;
 using Game.Presentation.UI;
 using Game.Presentation.Visuals;
-using Game.Core.Entites;
 
 namespace Game.Gameplay.Combat
 {
     /// <summary>
     /// Quản lý việc triệu hồi (Summon) và vòng đời của quái (Creep, Elite Creep, Boss) trong trận đấu.
-    /// Việc sinh quái được quản lý Authoritative bởi Host.
+    /// Hỗ trợ Pool cả EnemyDataSO (Creep/Elite) lẫn BossesSO (Boss có Skills & Break) để scale theo Map/Node/Tầng.
     /// </summary>
     public class EnemyWaveManager : MonoBehaviour
     {
@@ -30,11 +31,15 @@ namespace Game.Gameplay.Combat
             new Vector3(2.5f, 1.8f, 0f),   // Slot 5 (gần trên)
         };
 
-        [Header("Enemy Presets")]
+        [Header("Default Presets")]
         [SerializeField] private EnemyDataSO creepData;
         [SerializeField] private EnemyDataSO eliteCreepData;
-        [SerializeField] private EnemyDataSO bossData;
-        //[SerializeField] private BossesSO bossData;
+        [SerializeField] private BossesSO bossData;
+
+        [Header("Scalable Pools (Auto-populated from ScriptableObjects/Enemies)")]
+        [SerializeField] private List<EnemyDataSO> creepPool = new List<EnemyDataSO>();
+        [SerializeField] private List<EnemyDataSO> elitePool = new List<EnemyDataSO>();
+        [SerializeField] private List<BossesSO> bossPool = new List<BossesSO>();
 
         [Header("Template")]
         [SerializeField] private GameObject enemyTemplate;
@@ -47,6 +52,13 @@ namespace Game.Gameplay.Combat
         public IReadOnlyList<EnemyCombatEntity> ActiveEnemies => _activeEnemies;
         public int ActiveEnemyCount => _activeEnemies.Count;
         public int TotalSummonedCount => _enemyIndexCounter;
+
+        public EnemyDataSO CreepData => creepData;
+        public EnemyDataSO EliteCreepData => eliteCreepData;
+        public BossesSO BossData => bossData;
+        public IReadOnlyList<EnemyDataSO> CreepPool => creepPool;
+        public IReadOnlyList<EnemyDataSO> ElitePool => elitePool;
+        public IReadOnlyList<BossesSO> BossPool => bossPool;
 
         public event Action OnAllEnemiesDefeated;
 
@@ -76,10 +88,6 @@ namespace Game.Gameplay.Combat
             return false;
         }
 
-        public EnemyDataSO CreepData => creepData;
-        public EnemyDataSO EliteCreepData => eliteCreepData;
-        public EnemyDataSO BossData => bossData;
-
         private void Awake()
         {
             if (Instance == null)
@@ -95,41 +103,119 @@ namespace Game.Gameplay.Combat
             LoadPresetsIfMissing();
         }
 
-        private void LoadPresetsIfMissing()
+        public void LoadPresetsIfMissing()
         {
 #if UNITY_EDITOR
             if (creepData == null)
-                creepData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/Creep_Goblin.asset");
+                creepData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/Creeps/Creep_Goblin.asset");
             if (eliteCreepData == null)
-                eliteCreepData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/EliteCreep_Orc.asset");
+                eliteCreepData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/Elites/EliteCreep_Orc.asset");
             if (bossData == null)
-                bossData = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>("Assets/_Game/ScriptableObjects/Enemies/Boss_Dragon.asset");
+                bossData = UnityEditor.AssetDatabase.LoadAssetAtPath<BossesSO>("Assets/_Game/ScriptableObjects/Enemies/Bosses/Overlord.asset");
+
+            string[] enemyGuids = UnityEditor.AssetDatabase.FindAssets("t:EnemyDataSO", new[] { "Assets/_Game/ScriptableObjects" });
+            foreach (string guid in enemyGuids)
+            {
+                var so = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDataSO>(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
+                if (so == null) continue;
+                if (so.EnemyTier == EnemyTier.Creep && !creepPool.Contains(so))
+                    creepPool.Add(so);
+                else if (so.EnemyTier == EnemyTier.EliteCreep && !elitePool.Contains(so))
+                    elitePool.Add(so);
+            }
+
+            string[] bossGuids = UnityEditor.AssetDatabase.FindAssets("t:BossesSO", new[] { "Assets/_Game/ScriptableObjects" });
+            foreach (string guid in bossGuids)
+            {
+                var so = UnityEditor.AssetDatabase.LoadAssetAtPath<BossesSO>(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
+                if (so != null && !bossPool.Contains(so))
+                    bossPool.Add(so);
+            }
+
             if (enemyTemplate == null)
                 enemyTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/CombatEntity/Enemy_Template.prefab");
+            if (bossTemplate == null)
+                bossTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/CombatEntity/BossPrefab.prefab");
 #endif
+            if (creepData != null && !creepPool.Contains(creepData)) creepPool.Add(creepData);
+            if (eliteCreepData != null && !elitePool.Contains(eliteCreepData)) elitePool.Add(eliteCreepData);
+            if (bossData != null && !bossPool.Contains(bossData)) bossPool.Add(bossData);
+
+            if (creepData == null && creepPool.Count > 0) creepData = creepPool[0];
+            if (eliteCreepData == null && elitePool.Count > 0) eliteCreepData = elitePool[0];
+            if (bossData == null && bossPool.Count > 0) bossData = bossPool[0];
+
             if (enemyTemplate == null)
             {
                 enemyTemplate = Resources.Load<GameObject>("CombatEntity/Enemy_Template");
             }
+            if (bossTemplate == null)
+            {
+                bossTemplate = Resources.Load<GameObject>("CombatEntity/BossPrefab");
+            }
         }
 
-        private void Start()
+        public EnemyDataSO FindEnemyData(string dataId, EnemyTier fallbackTier = EnemyTier.Creep)
         {
-            var manager = NetworkConnectionManager.Instance;
-            bool isHost = manager == null || manager.IsHost;
+            LoadPresetsIfMissing();
+            if (!string.IsNullOrEmpty(dataId))
+            {
+                for (int i = 0; i < creepPool.Count; i++)
+                    if (creepPool[i] != null && (creepPool[i].EnemyId == dataId || creepPool[i].name == dataId))
+                        return creepPool[i];
+                for (int i = 0; i < elitePool.Count; i++)
+                    if (elitePool[i] != null && (elitePool[i].EnemyId == dataId || elitePool[i].name == dataId))
+                        return elitePool[i];
+            }
+            return fallbackTier == EnemyTier.EliteCreep ? (eliteCreepData ?? creepData) : (creepData ?? eliteCreepData);
+        }
 
-            //if (isHost && _activeEnemies.Count == 0 && !HasLivingEnemyInScene())
-            //{
-            //    //SummonEnemy(EnemyTier.Creep);
-            //}
+        public BossesSO FindBossData(string dataId = null)
+        {
+            LoadPresetsIfMissing();
+            if (!string.IsNullOrEmpty(dataId))
+            {
+                for (int i = 0; i < bossPool.Count; i++)
+                    if (bossPool[i] != null && (bossPool[i].BossId == dataId || bossPool[i].name == dataId))
+                        return bossPool[i];
+            }
+            return bossData ?? (bossPool.Count > 0 ? bossPool[0] : null);
         }
 
         /// <summary>
-        /// Triệu hồi kẻ địch theo Tier. Chỉ Host mới có quyền gọi hàm này.
+        /// Triệu hồi toàn bộ quái/boss được cấu hình cho một RoomNode trên Map.
         /// </summary>
-        /// <summary>
-        /// Yêu cầu triệu hồi quái. Nếu là Host hoặc Offline -> triệu hồi trực tiếp. Nếu là Client -> gửi ServerRpc lên Host.
-        /// </summary>
+        public void SummonEncounter(RoomNode node)
+        {
+            if (node == null) return;
+            LoadPresetsIfMissing();
+
+            if (node.encounterIds != null && node.encounterIds.Count > 0)
+            {
+                EnemyTier fallbackTier = node.roomType == RoomType.Boss ? EnemyTier.Boss
+                    : (node.roomType == RoomType.Elite ? EnemyTier.EliteCreep : EnemyTier.Creep);
+
+                for (int i = 0; i < node.encounterIds.Count; i++)
+                {
+                    string id = node.encounterIds[i];
+                    if (FindBossData(id) != null && (node.roomType == RoomType.Boss || FindEnemyData(id, fallbackTier)?.EnemyId != id))
+                    {
+                        SummonEnemy(EnemyTier.Boss, id);
+                    }
+                    else
+                    {
+                        var enemySo = FindEnemyData(id, fallbackTier);
+                        SummonEnemy(enemySo != null ? enemySo.EnemyTier : fallbackTier, id);
+                    }
+                }
+                return;
+            }
+
+            if (node.roomType == RoomType.Normal) SummonEnemy(EnemyTier.Creep);
+            else if (node.roomType == RoomType.Elite) SummonEnemy(EnemyTier.EliteCreep);
+            else if (node.roomType == RoomType.Boss) SummonEnemy(EnemyTier.Boss);
+        }
+
         public void RequestSummon(EnemyTier tier)
         {
             var manager = NetworkConnectionManager.Instance;
@@ -153,10 +239,7 @@ namespace Game.Gameplay.Combat
             }
         }
 
-        /// <summary>
-        /// Triệu hồi kẻ địch theo Tier. Chỉ Host mới có quyền gọi hàm này.
-        /// </summary>
-        public EnemyCombatEntity SummonEnemy(EnemyTier tier)
+        public EnemyCombatEntity SummonEnemy(EnemyTier tier, string specificDataId = null)
         {
             var manager = NetworkConnectionManager.Instance;
             bool isHost = manager == null || manager.IsHost;
@@ -167,33 +250,56 @@ namespace Game.Gameplay.Combat
                 return null;
             }
 
-            EnemyDataSO data = GetEnemyDataForTier(tier);
-            if (data == null)
-            {
-                Debug.LogError($"[EnemyWaveManager] Không tìm thấy dữ liệu cấu hình cho quái loại {tier}!");
-                return null;
-            }
-
             int slotIdx = _activeEnemies.Count % SpawnPositions.Length;
-            Vector3 spawnPos = SpawnPositions[slotIdx];
-            // Thêm chút độ lệch nếu vị trí đang trùng
-            spawnPos += new Vector3(UnityEngine.Random.Range(-0.2f, 0.2f), UnityEngine.Random.Range(-0.2f, 0.2f), 0f);
-
+            Vector3 spawnPos = tier == EnemyTier.Boss
+                ? new Vector3(4.5f, 0.5f, 0f)
+                : (SpawnPositions[slotIdx] + new Vector3(UnityEngine.Random.Range(-0.2f, 0.2f), UnityEngine.Random.Range(-0.2f, 0.2f), 0f));
             string entityId = $"enemy_{_enemyIndexCounter++}";
 
-            EnemyCombatEntity enemyEntity = CreateEnemyInstance(data, entityId, spawnPos);
-            if (enemyEntity == null)
+            EnemyCombatEntity enemyEntity;
+            EnemySessionState enemyState;
+
+            if (tier == EnemyTier.Boss)
             {
-                Debug.LogError("[EnemyWaveManager] Không thể tạo GameObject cho quái!");
-                return null;
+                BossesSO bossSo = FindBossData(specificDataId);
+                if (bossSo == null)
+                {
+                    Debug.LogError("[EnemyWaveManager] Không tìm thấy BossesSO trong bossPool!");
+                    return null;
+                }
+
+                enemyEntity = CreateBossInstance(bossSo, entityId, spawnPos);
+                if (enemyEntity == null) return null;
+
+                enemyState = new EnemySessionState(
+                    entityId,
+                    !string.IsNullOrEmpty(bossSo.BossName) ? bossSo.BossName : "Boss",
+                    EnemyTier.Boss,
+                    bossSo.BossHp,
+                    bossSo.BossAtk,
+                    bossSo.BossAttackIntervals,
+                    bossSo.BossBreakGauge,
+                    spawnPos,
+                    bossSo.TintColor,
+                    bossSo.VisualScale,
+                    bossSo.BossId,
+                    bossSo.BossBreakDuration,
+                    bossSo.BossBreakMultiplier
+                );
             }
-
-            _activeEnemies.Add(enemyEntity);
-
-            // Đăng ký vào Host Session State để quản lý authoritative
-            if (manager != null && manager.HostSession != null)
+            else
             {
-                var enemyState = new EnemySessionState(
+                EnemyDataSO data = FindEnemyData(specificDataId, tier);
+                if (data == null)
+                {
+                    Debug.LogError($"[EnemyWaveManager] Không tìm thấy EnemyDataSO cho loại {tier}!");
+                    return null;
+                }
+
+                enemyEntity = CreateEnemyInstance(data, entityId, spawnPos);
+                if (enemyEntity == null) return null;
+
+                enemyState = new EnemySessionState(
                     entityId,
                     data.EnemyName,
                     data.EnemyTier,
@@ -203,27 +309,32 @@ namespace Game.Gameplay.Combat
                     data.BreakGauge,
                     spawnPos,
                     data.TintColor,
-                    data.VisualScale
+                    data.VisualScale,
+                    data.EnemyId,
+                    data.BreakDuration,
+                    data.BreakMultiplier
                 );
-                manager.HostSession.AddEnemy(enemyState);
+            }
 
-                // Phát sinh sự kiện triệu hồi
+            _activeEnemies.Add(enemyEntity);
+
+            if (manager != null && manager.HostSession != null)
+            {
+                manager.HostSession.AddEnemy(enemyState);
                 manager.HostSession.EmitEvent(new CombatEventDto(
                     CombatEventType.DamageDealt,
                     entityId,
                     entityId,
                     0,
-                    $"Summoned {data.EnemyName} ({tier})!"
+                    $"Summoned {enemyState.EnemyName} ({tier})!"
                 ));
             }
 
-            // Đăng ký vào NetworkCombatBridge cục bộ
             if (NetworkCombatBridge.Instance != null)
             {
                 NetworkCombatBridge.Instance.RegisterEnemyEntity(enemyEntity);
             }
 
-            // Phát sóng snapshot tức thời tới tất cả client để client sinh quái ngay lập tức
             if (manager != null && manager.HostSession != null)
             {
                 var snapshot = manager.HostSession.GenerateSnapshot();
@@ -232,54 +343,40 @@ namespace Game.Gameplay.Combat
                 dispatcher?.HandleServerSnapshotGenerated(snapshot);
             }
 
-            Debug.Log($"<color=#ffaa00><b>[EnemyWaveManager] Host summoned {data.EnemyName} [{tier}] (ID: {entityId}) at {spawnPos}. Active enemies: {_activeEnemies.Count}</b></color>");
-
+            Debug.Log($"<color=#ffaa00><b>[EnemyWaveManager] Host summoned {enemyEntity.EntityName} [{tier}] (ID: {entityId}, DataId: {enemyEntity.DataId}) at {spawnPos}. Active: {_activeEnemies.Count}</b></color>");
             return enemyEntity;
         }
 
         public EnemyDataSO GetEnemyDataForTier(EnemyTier tier)
         {
-            LoadPresetsIfMissing();
-            switch (tier)
-            {
-                case EnemyTier.Creep: return creepData;
-                case EnemyTier.EliteCreep: return eliteCreepData;
-                case EnemyTier.Boss: return bossData;
-                default: return creepData;
-            }
+            return FindEnemyData(null, tier);
         }
 
-        /// <summary>
-        /// Tạo GameObject quái vật từ Template hoặc Local Player entity mẫu trong Scene.
-        /// </summary>
-        public EnemyCombatEntity CreateEnemyInstance(EnemyDataSO data, string entityId, Vector3 position)
+        private GameObject ResolveTemplate(EnemyTier tier)
         {
             GameObject template = enemyTemplate;
-            if (data.EnemyTier == EnemyTier.EliteCreep)
-            {
-                template = eliteTemplate;
-            }
+            if (tier == EnemyTier.EliteCreep && eliteTemplate != null) template = eliteTemplate;
+            else if (tier == EnemyTier.Boss && bossTemplate != null) template = bossTemplate;
+
             if (template == null)
             {
 #if UNITY_EDITOR
                 template = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/CombatEntity/Enemy_Template.prefab");
 #endif
-                if (template == null)
-                {
-                    template = Resources.Load<GameObject>("CombatEntity/Enemy_Template");
-                }
+                if (template == null) template = Resources.Load<GameObject>("CombatEntity/Enemy_Template");
             }
-
             if (template == null && NetworkCombatBridge.Instance != null && NetworkCombatBridge.Instance.LocalPlayerEntity != null)
-            {
                 template = NetworkCombatBridge.Instance.LocalPlayerEntity.gameObject;
-            }
             if (template == null)
             {
                 var p = FindFirstObjectByType<PlayerCombatEntity>();
                 if (p != null) template = p.gameObject;
             }
+            return template;
+        }
 
+        private EnemyCombatEntity SpawnAndBindEntity(GameObject template, string entityId, string displayName, Vector3 position)
+        {
             if (template == null)
             {
                 Debug.LogError("[EnemyWaveManager] Không tìm thấy template để nhân bản quái!");
@@ -287,50 +384,64 @@ namespace Game.Gameplay.Combat
             }
 
             GameObject clone = Instantiate(template, position, Quaternion.identity, transform);
-            clone.name = $"Enemy_{entityId}_{data?.EnemyName ?? "Unit"}";
+            clone.name = $"Enemy_{entityId}_{displayName ?? "Unit"}";
 
-            // Gỡ bỏ Player-specific components
             var deckCtrl = clone.GetComponent<PlayerDeckController>();
-            if (deckCtrl != null)
-            {
-                DestroyImmediate(deckCtrl);
-            }
+            if (deckCtrl != null) DestroyImmediate(deckCtrl);
 
             var playerComp = clone.GetComponent<PlayerCombatEntity>();
-            if (playerComp != null)
-            {
-                DestroyImmediate(playerComp);
-            }
+            if (playerComp != null) DestroyImmediate(playerComp);
+
+            var oldBoss = clone.GetComponent<BossCombatEntity>();
+            if (oldBoss != null) DestroyImmediate(oldBoss);
+
+            var btAgent = clone.GetComponent<Unity.Behavior.BehaviorGraphAgent>();
+            if (btAgent != null) DestroyImmediate(btAgent);
 
             var enemyComp = clone.GetComponent<EnemyCombatEntity>();
             if (enemyComp == null) enemyComp = clone.AddComponent<EnemyCombatEntity>();
 
-            // Cấu hình CombatTargetReceiver để nhận bài kéo thả từ người chơi
             var targetReceiver = clone.GetComponent<CombatTargetReceiver>();
-            if (targetReceiver != null)
-            {
-                targetReceiver.BindCombatEntity(enemyComp);
-            }
+            if (targetReceiver != null) targetReceiver.BindCombatEntity(enemyComp);
 
             var visualAnim = clone.GetComponent<EntityVisualAnimator>();
-            if (visualAnim != null)
+            if (visualAnim != null) visualAnim.BindCombatEntity(enemyComp);
+
+            var bossUI = clone.GetComponentInChildren<BossWorldUIController>(true);
+            if (bossUI != null)
             {
-                visualAnim.BindCombatEntity(enemyComp);
+                bossUI.BindEntity(enemyComp);
+                var smallBar = clone.GetComponentInChildren<EntityWorldHealthBarUI>(true);
+                if (smallBar != null) smallBar.gameObject.SetActive(false);
             }
 
-            enemyComp.Initialize(data, entityId, position);
             return enemyComp;
         }
 
-        /// <summary>
-        /// Tạo GameObject quái vật từ thông tin DTO nhận từ Host Snapshot (dành cho Client).
-        /// </summary>
+        public EnemyCombatEntity CreateEnemyInstance(EnemyDataSO data, string entityId, Vector3 position)
+        {
+            EnemyTier tier = data != null ? data.EnemyTier : EnemyTier.Creep;
+            var enemyComp = SpawnAndBindEntity(ResolveTemplate(tier), entityId, data?.EnemyName, position);
+            if (enemyComp != null) enemyComp.Initialize(data, entityId, position);
+            return enemyComp;
+        }
+
+        public EnemyCombatEntity CreateBossInstance(BossesSO data, string entityId, Vector3 position)
+        {
+            var enemyComp = SpawnAndBindEntity(ResolveTemplate(EnemyTier.Boss), entityId, data?.BossName, position);
+            if (enemyComp != null) enemyComp.Initialize(data, entityId, position);
+            return enemyComp;
+        }
+
         public EnemyCombatEntity CreateEnemyFromDto(EnemyNetworkDto dto)
         {
-            EnemyDataSO data = GetEnemyDataForTier((EnemyTier)dto.Tier);
+            EnemyTier tier = (EnemyTier)dto.Tier;
             Vector3 pos = new Vector3(dto.PosX, dto.PosY, 0f);
 
-            EnemyCombatEntity enemyComp = CreateEnemyInstance(data, dto.EntityId, pos);
+            EnemyCombatEntity enemyComp = tier == EnemyTier.Boss
+                ? CreateBossInstance(FindBossData(dto.DataId), dto.EntityId, pos)
+                : CreateEnemyInstance(FindEnemyData(dto.DataId, tier), dto.EntityId, pos);
+
             if (enemyComp != null)
             {
                 enemyComp.SetEntityInfo(dto.EntityId, dto.EnemyName);
@@ -361,7 +472,6 @@ namespace Game.Gameplay.Combat
 
             _activeEnemies.Remove(enemy);
 
-            // Cập nhật trạng thái chết trên Server session để Snapshot phát sóng IsAlive = false cho các Client
             var manager = NetworkConnectionManager.Instance;
             if (manager != null && manager.IsHost && manager.HostSession != null)
             {

@@ -387,6 +387,56 @@ namespace Game.Core.Map
                     {
                         node.roomType = GetRandomRoomType(rng);
                     }
+
+                    PopulateNodeEncounter(node, layer, rng);
+                }
+            }
+        }
+
+        private void PopulateNodeEncounter(RoomNode node, int layer, System.Random rng)
+        {
+            node.encounterIds.Clear();
+            var waveMgr = Game.Gameplay.Combat.EnemyWaveManager.Instance;
+            if (waveMgr != null) waveMgr.LoadPresetsIfMissing();
+
+            if (node.roomType == RoomType.Normal)
+            {
+                int count = layer >= 4 ? 2 : 1; // Tầng 5 trở đi có thể gặp 2 Creep
+                for (int i = 0; i < count; i++)
+                {
+                    if (waveMgr != null && waveMgr.CreepPool != null && waveMgr.CreepPool.Count > 0)
+                    {
+                        var pick = waveMgr.CreepPool[rng.Next(waveMgr.CreepPool.Count)];
+                        if (pick != null) node.encounterIds.Add(pick.EnemyId);
+                    }
+                    else
+                    {
+                        node.encounterIds.Add("creep_goblin");
+                    }
+                }
+            }
+            else if (node.roomType == RoomType.Elite)
+            {
+                if (waveMgr != null && waveMgr.ElitePool != null && waveMgr.ElitePool.Count > 0)
+                {
+                    var pick = waveMgr.ElitePool[rng.Next(waveMgr.ElitePool.Count)];
+                    if (pick != null) node.encounterIds.Add(pick.EnemyId);
+                }
+                else
+                {
+                    node.encounterIds.Add("elite_orc");
+                }
+            }
+            else if (node.roomType == RoomType.Boss)
+            {
+                if (waveMgr != null && waveMgr.BossPool != null && waveMgr.BossPool.Count > 0)
+                {
+                    var pick = waveMgr.BossPool[rng.Next(waveMgr.BossPool.Count)];
+                    if (pick != null) node.encounterIds.Add(pick.BossId);
+                }
+                else
+                {
+                    node.encounterIds.Add("overlord");
                 }
             }
         }
@@ -450,4 +500,3 @@ namespace Game.Core.Map
         }
     }
 }
-
