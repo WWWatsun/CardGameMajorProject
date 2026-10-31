@@ -28,8 +28,8 @@ Transform:
   m_GameObject: {fileID: 717783875365571768}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -4.5, y: 0.8, z: 0}
-  m_LocalScale: {x: 1.4, y: 1.4, z: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1490286777335230734}
@@ -116,6 +116,7 @@ MonoBehaviour:
   maxHp: 100
   currentHp: 100
   enemyData: {fileID: 0}
+  bossData: {fileID: 0}
   enemyTier: 0
   attackDamage: 5
   attackInterval: 3.5
@@ -123,6 +124,7 @@ MonoBehaviour:
   currentBreakGauge: 0
   isBroken: 0
   breakDuration: 3.5
+  breakMultiplier: 1.5
   spriteRenderer: {fileID: 0}
   visualAnimator: {fileID: 0}
   healthBarUI: {fileID: 0}
@@ -306,7 +308,7 @@ Transform:
   m_GameObject: {fileID: 6923616350802782321}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.2, y: -0.4, z: 0}
+  m_LocalPosition: {x: 0.2, y: 0.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -712,7 +714,7 @@ RectTransform:
   m_GameObject: {fileID: 8643093432831728252}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.012, y: 0.012, z: 0.012}
+  m_LocalScale: {x: 0.015, y: 0.015, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2164825488429677123}

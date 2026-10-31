@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Entites.BossesSO
   bossId: boss_dragon
   bossName: Flame Dragon
-  description: "Tr\xF9m t\u1ED1i th\u01B0\u1EE3ng v\u1EDBi s\u1EE9c m\u1EA1nh h\u1EE7y di\u1EC7t v\xE0 kh\u1EA3 n\u0103ng t\u1EA5n c\xF4ng to\xE0n di\u1EC7n."
-  bossArtwork: {fileID: -8460734759587872963, guid: e3968ae32e1c07f4a9b7ff55eae6408a, type: 3}
+  description: "Tr\xF9m t\u1ED1i th\u01B0\u1EE3ng v\u1EDBi s\u1EE9c m\u1EA1nh h\u1EE7y
+    di\u1EC7t v\xE0 kh\u1EA3 n\u0103ng t\u1EA5n c\xF4ng to\xE0n di\u1EC7n."
+  bossArtwork: {fileID: -2084672089, guid: 160732c15bef79e44982e73f1195df66, type: 3}
   bossHp: 300
   bossAtk: 20
   bossAttackIntervals: 5
@@ -28,7 +29,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 974d820d07287f3448a1254fa2836eb8, type: 2}
   - {fileID: 11400000, guid: f156b62668ad82140bd0ae3924a28d80, type: 2}
   tintColor: {r: 0.85, g: 0.15, b: 0.25, a: 1}
-  visualScale: 1.6
+  visualScale: 1
   castVfxPrefab: {fileID: 0}
   impactVfxPrefab: {fileID: 0}
   castSound: {fileID: 0}

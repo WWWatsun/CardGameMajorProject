@@ -104,8 +104,8 @@ Transform:
   m_GameObject: {fileID: 1366761737444603417}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 4.5, y: 1, z: 0}
-  m_LocalScale: {x: 2.2, y: 2.2, z: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7172942218286492351}
@@ -333,7 +333,7 @@ RectTransform:
   m_GameObject: {fileID: 3256500321690208195}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.012, y: 0.012, z: 0.012}
+  m_LocalScale: {x: 0.027, y: 0.027, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6912663668437747357}
@@ -383,6 +383,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Game.Presentation.UI.BossWorldUIController
   bossEntity: {fileID: 277102215104549674}
+  enemyEntity: {fileID: 0}
   hpFillImage: {fileID: 5537036498985088288}
   hpText: {fileID: 1983312052279063701}
   nameText: {fileID: 2308901999549479760}
@@ -552,12 +553,12 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: -8460734759587872963, guid: e3968ae32e1c07f4a9b7ff55eae6408a, type: 3}
+  m_Sprite: {fileID: -2084672089, guid: 160732c15bef79e44982e73f1195df66, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 0.15, y: 0.15}
+  m_Size: {x: 3.2, y: 3.2}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1

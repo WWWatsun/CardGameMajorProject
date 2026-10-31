@@ -17,7 +17,7 @@ MonoBehaviour:
   enemyTier: 1
   description: "Qu\xE1i tinh anh v\u1EDBi l\u01B0\u1EE3ng m\xE1u v\xE0 s\xE1t th\u01B0\u01A1ng
     l\u1EDBn."
-  enemyArtwork: {fileID: -3532598410204875978, guid: 447259a47bb1b544e93d3c2e3b0717de, type: 3}
+  enemyArtwork: {fileID: -2143791696, guid: 5a204604330eae74f87732000301e920, type: 3}
   maxHp: 120
   attackDamage: 12
   attackInterval: 2.5
@@ -26,4 +26,4 @@ MonoBehaviour:
   breakMultiplier: 1.5
   element: 1
   tintColor: {r: 0.95, g: 0.45, b: 0.15, a: 1}
-  visualScale: 1.2
+  visualScale: 1
