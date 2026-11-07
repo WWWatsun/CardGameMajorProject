@@ -44,6 +44,8 @@ namespace Game.Gameplay.Combat.Entities
         public float BreakTimer => _breakTimer;
         public float AttackInterval => attackInterval;
         public float CurrentAttackTimer => _attackTimer;
+        public string DataId => bossData != null ? bossData.BossId : entityId;
+        public BossesSO BossData => bossData;
 
         // Events for UI and Animation
         public event Action<float, float> OnBreakGaugeChanged; // current, max
@@ -104,39 +106,87 @@ namespace Game.Gameplay.Combat.Entities
             Unity.Behavior.BehaviorGraphAgent behaviorGraphAgent = GetComponent<Unity.Behavior.BehaviorGraphAgent>();
             if (behaviorGraphAgent != null)
             {
-                behaviorGraphAgent.SetVariableValue<GameObject>("player_entity", targetPlayer.gameObject);
+                behaviorGraphAgent.SetVariableValue<GameObject>("player_entity", targetPlayer != null ? targetPlayer.gameObject : null);
                 behaviorGraphAgent.SetVariableValue<float>("attack_interval", attackInterval);
                 behaviorGraphAgent.SetVariableValue<int>("attack_damage", attackDamage);
             }
         }
 
-        private void Update()
+        public void Initialize(BossesSO data, string id = null, Vector3? spawnPos = null)
         {
-            /*
-            if (!IsAlive) return;
-
-            if (_isBroken)
+            if (data != null)
             {
-                // Break countdown
-                _breakTimer -= Time.deltaTime;
-                if (_breakTimer <= 0f)
+                bossData = data;
+                entityId = !string.IsNullOrEmpty(id) ? id : (string.IsNullOrEmpty(data.BossId) ? "boss_overlord" : data.BossId);
+                entityName = !string.IsNullOrEmpty(data.BossName) ? data.BossName : "Boss";
+                maxHp = data.BossHp > 0 ? data.BossHp : 500;
+                attackDamage = data.BossAtk > 0 ? data.BossAtk : 20;
+                attackInterval = data.BossAttackIntervals > 0f ? data.BossAttackIntervals : 4f;
+
+                maxBreakGauge = data.BossBreakGauge > 0f ? data.BossBreakGauge : 40f;
+                breakDuration = data.BossBreakDuration > 0f ? data.BossBreakDuration : 4f;
+                breakVulnerabilityMultiplier = data.BossBreakMultiplier > 0f ? data.BossBreakMultiplier : 1.5f;
+
+                if (data.VisualScale > 0.05f)
                 {
-                    //RecoverFromBreak();
+                    transform.localScale = new Vector3(data.VisualScale, data.VisualScale, 1f);
+                }
+
+                if (data.TintColor != default && data.TintColor.a > 0.01f)
+                {
+                    var anim = GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+                    if (anim != null) anim.SetBaseColor(data.TintColor);
+                    else
+                    {
+                        var sr = GetComponentInChildren<SpriteRenderer>();
+                        if (sr != null) sr.color = data.TintColor;
+                    }
                 }
             }
-            else
-            {
-                // Attack countdown
-                _attackTimer -= Time.deltaTime;
-                OnAttackTimerUpdated?.Invoke(_attackTimer, attackInterval);
 
-                if (_attackTimer <= 0f)
-                {
-                    //PerformPeriodicAttack();
-                    _attackTimer = attackInterval;
-                }
+            if (spawnPos.HasValue)
+            {
+                transform.position = spawnPos.Value;
             }
-            */
+
+            currentHp = maxHp;
+            currentBreakGauge = maxBreakGauge;
+            _attackTimer = attackInterval;
+            _isBroken = false;
+
+            if (targetPlayer == null)
+            {
+                targetPlayer = FindFirstObjectByType<PlayerCombatEntity>();
+            }
+
+            var behaviorGraphAgent = GetComponent<Unity.Behavior.BehaviorGraphAgent>();
+            if (behaviorGraphAgent != null)
+            {
+                if (targetPlayer != null)
+                {
+                    behaviorGraphAgent.SetVariableValue<GameObject>("player_entity", targetPlayer.gameObject);
+                }
+                behaviorGraphAgent.SetVariableValue<float>("attack_interval", attackInterval);
+                behaviorGraphAgent.SetVariableValue<int>("attack_damage", attackDamage);
+            }
+
+            SetHealthDirectly(maxHp, forceNotify: true);
+            OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
+            OnAttackTimerUpdated?.Invoke(_attackTimer, attackInterval);
+        }
+
+        protected override void Die()
+        {
+            base.Die();
+            var anim = GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+            if (anim != null)
+            {
+                anim.PlayDeathAnimation();
+            }
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.HandleBossDied(this);
+            }
         }
 
         public override void TakeDamage(DamageInfo damageInfo)
@@ -353,8 +403,8 @@ namespace Game.Gameplay.Combat.Entities
 
         public void UseSpecialFromBT(int index, PlayerCombatEntity target)
         {
-            IReadOnlyList<BossSkillSO> skillList = bossData.Skills;
-            if (skillList.Count == 0 || index >= skillList.Count) return;
+            IReadOnlyList<BossSkillSO> skillList = bossData != null ? bossData.Skills : null;
+            if (skillList == null || skillList.Count == 0 || index >= skillList.Count) return;
             BossSkillSO skill = skillList[index];
             skill.Execute(this, target);
             //Sync Damage if boss attacks players

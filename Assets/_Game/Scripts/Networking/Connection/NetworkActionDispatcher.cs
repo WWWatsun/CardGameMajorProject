@@ -227,7 +227,7 @@ namespace Game.Networking.Connection
             EnsureBroadcastsRegistered();
             if (IsHost)
             {
-                Game.Gameplay.Combat.EnemyWaveManager.Instance?.SummonEnemy((Game.Core.Entities.EnemyTier)tier);
+                Game.Gameplay.Combat.EnemyWaveManager.Instance?.RequestSummon((Game.Core.Entities.EnemyTier)tier);
             }
             else if (IsReady)
             {
@@ -251,7 +251,7 @@ namespace Game.Networking.Connection
             }
             else if (msg.RequestType == 2)
             {
-                Game.Gameplay.Combat.EnemyWaveManager.Instance?.SummonEnemy((Game.Core.Entities.EnemyTier)msg.IntParam);
+                Game.Gameplay.Combat.EnemyWaveManager.Instance?.RequestSummon((Game.Core.Entities.EnemyTier)msg.IntParam);
             }
             else if (msg.RequestType == 3)
             {

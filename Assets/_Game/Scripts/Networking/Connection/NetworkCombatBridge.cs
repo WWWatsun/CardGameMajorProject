@@ -448,10 +448,19 @@ namespace Game.Networking.Connection
             if (bossEntity == null)
             {
                 bossEntity = FindFirstObjectByType<BossCombatEntity>();
+                if (bossEntity == null && !isHost && EnemyWaveManager.Instance != null && bossDto.MaxHp > 0 && bossDto.CurrentHp > 0)
+                {
+                    bossEntity = EnemyWaveManager.Instance.CreateBossFromDto(bossDto);
+                }
             }
 
             if (bossEntity != null)
             {
+                if (!isHost && bossDto.CurrentHp <= 0 && bossEntity.IsAlive)
+                {
+                    bossEntity.SetHealthDirectly(0, forceNotify: true);
+                }
+
                 // Đảm bảo GameObject của Boss luôn Active
                 if (!bossEntity.gameObject.activeSelf)
                 {
