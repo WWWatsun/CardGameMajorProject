@@ -228,7 +228,7 @@ namespace Game.Editor
                 new CardEffectSO[] { effSpikeShield, effSpikeReflect }, AIIntentTag.DefensiveBuff, 70));
 
             // 4. Shield Bash | ICD: 2.0s — Deal damage equal to your current Shield value (capped at 50) and interrupt the target's action.
-            var effBashDmg = CreateDamageEffect("Effect_ShieldBash_Damage", 35f, ElementType.Neutral, 15f);
+            var effBashDmg = CreateShieldBashEffect("Effect_ShieldBash_Damage", 35f, ElementType.Neutral, 15f, 50);
             var effBashInterrupt = CreateApplyStatusEffect("Effect_ShieldBash_Interrupt", statuses["Stun"], 0.5f, 0f);
             cards.Add(CreateCard("atk_shield_bash", "Card_ShieldBash", "Shield Bash",
                 "Deal damage equal to your current Shield value (capped at 50) and interrupt the target's action.",
@@ -545,6 +545,17 @@ namespace Game.Editor
             SetPrivateField(effect, "baseValue", damage);
             SetPrivateField(effect, "element", element);
             SetPrivateField(effect, "breakGaugeDamage", breakGauge);
+            EditorUtility.SetDirty(effect);
+            return effect;
+        }
+
+        private static ShieldBashEffectSO CreateShieldBashEffect(string assetName, float damage, ElementType element, float breakGauge, int maxShieldCap = 50)
+        {
+            var effect = CreateOrLoadAsset<ShieldBashEffectSO>(FolderEffects, assetName);
+            SetPrivateField(effect, "baseValue", damage);
+            SetPrivateField(effect, "element", element);
+            SetPrivateField(effect, "breakGaugeDamage", breakGauge);
+            SetPrivateField(effect, "maxShieldCap", maxShieldCap);
             EditorUtility.SetDirty(effect);
             return effect;
         }

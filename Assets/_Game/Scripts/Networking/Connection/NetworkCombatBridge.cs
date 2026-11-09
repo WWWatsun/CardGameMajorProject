@@ -578,6 +578,12 @@ namespace Game.Networking.Connection
                         localPlayerEntity.SetHealthDirectly(playerDto.CurrentHp, forceNotify: true);
                     }
 
+                    // Đồng bộ Shield của Local Player theo Authoritative Server Snapshot
+                    if (playerDto.CurrentShield != localPlayerEntity.Shield)
+                    {
+                        localPlayerEntity.SetShieldDirectly(playerDto.CurrentShield);
+                    }
+
                     // Xác thực và điều hòa Cooldowns & Cards trong tay
                     ValidateAndReconcileHand(playerDto);
                 }

@@ -14,12 +14,19 @@ namespace Game.Core.Cards.Effects
         public ElementType Element => element;
         public float BreakGaugeDamage => breakGaugeDamage;
 
+        /// <summary>
+        /// Calculates the final damage output. Defaults to flat baseValue, overridable by subclasses (e.g. ShieldBash).
+        /// </summary>
+        public virtual int GetDamage(int casterShield = 0)
+        {
+            return Mathf.RoundToInt(baseValue);
+        }
+
         public override void Execute(ICombatEntity caster, ICombatEntity target, EffectContext context)
         {
             if (target == null || !target.IsAlive) return;
 
-            // Flat damage calculation with no stat scaling
-            int finalDamage = Mathf.RoundToInt(baseValue);
+            int finalDamage = GetDamage(caster != null ? caster.CurrentShield : 0);
             DamageInfo damageInfo = new DamageInfo(caster, finalDamage, element, false, breakGaugeDamage);
             target.TakeDamage(damageInfo);
         }

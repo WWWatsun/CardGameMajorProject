@@ -28,12 +28,17 @@ namespace Game.Gameplay.Combat.Entities
         public bool IsAlive => currentHp > 0;
         public int CurrentHp => currentHp;
         public int MaxHp => maxHp;
+        public virtual int CurrentShield => _activeStatuses.TryGetValue(StatusEffectType.Shield, out float val) ? Mathf.Max(0, Mathf.RoundToInt(val)) : 0;
         public int FactionId => factionId;
         public Vector3 Position => (this != null && gameObject != null) ? transform.position : Vector3.zero;
         public Transform Transform => (this != null && gameObject != null) ? transform : null;
+        public IReadOnlyDictionary<StatusEffectType, float> ActiveStatuses => _activeStatuses;
+        public IReadOnlyDictionary<StatusEffectType, float> StatusValues => _activeStatuses;
 
         // Events
         public event Action<int, int> OnHealthChanged; // currentHp, maxHp
+        public event Action<int> OnShieldChanged; // currentShield
+        public event Action<StatusEffectType, float> OnStatusChanged; // statusType, value
         public event Action<DamageInfo> OnDamageTaken;
         public event Action<int> OnHealed;
         public event Action OnDeath;
@@ -62,6 +67,26 @@ namespace Game.Gameplay.Combat.Entities
             if (!IsAlive) return;
 
             int damage = Mathf.Max(0, damageInfo.Amount);
+
+            // Khấu trừ vào Shield nếu có trước khi trừ vào HP
+            if (damage > 0 && CurrentShield > 0)
+            {
+                int absorbed = Mathf.Min(CurrentShield, damage);
+                int remainingShield = CurrentShield - absorbed;
+                damage -= absorbed;
+
+                if (remainingShield > 0)
+                {
+                    _activeStatuses[StatusEffectType.Shield] = remainingShield;
+                }
+                else
+                {
+                    _activeStatuses.Remove(StatusEffectType.Shield);
+                }
+                OnShieldChanged?.Invoke(remainingShield);
+                OnStatusChanged?.Invoke(StatusEffectType.Shield, remainingShield);
+            }
+
             currentHp = Mathf.Max(0, currentHp - damage);
 
             OnDamageTaken?.Invoke(damageInfo);
@@ -117,6 +142,24 @@ namespace Game.Gameplay.Combat.Entities
             }
         }
 
+        /// <summary>
+        /// Đồng bộ trực tiếp giá trị Shield (khiên chắn) và cập nhật status dictionary.
+        /// </summary>
+        public virtual void SetShieldDirectly(int newShield)
+        {
+            newShield = Mathf.Max(0, newShield);
+            if (newShield > 0)
+            {
+                _activeStatuses[StatusEffectType.Shield] = newShield;
+            }
+            else
+            {
+                _activeStatuses.Remove(StatusEffectType.Shield);
+            }
+            OnShieldChanged?.Invoke(newShield);
+            OnStatusChanged?.Invoke(StatusEffectType.Shield, newShield);
+        }
+
         public virtual void Revive(int health = -1)
         {
             currentHp = health > 0 ? Mathf.Min(health, maxHp) : maxHp;
@@ -130,6 +173,7 @@ namespace Game.Gameplay.Combat.Entities
             }
 
             OnHealthChanged?.Invoke(currentHp, maxHp);
+            OnShieldChanged?.Invoke(0);
         }
 
         public virtual void ApplyBreakDamage(float breakDamage)
@@ -141,7 +185,21 @@ namespace Game.Gameplay.Combat.Entities
         {
             if (statusEffect == null || !IsAlive) return;
 
-            _activeStatuses[statusEffect.StatusType] = duration;
+            float val = flatValue > 0f ? flatValue : duration;
+            if (statusEffect.StatusType == StatusEffectType.Shield && _activeStatuses.TryGetValue(StatusEffectType.Shield, out float curShield))
+            {
+                _activeStatuses[StatusEffectType.Shield] = curShield + (flatValue > 0f ? flatValue : 0f);
+            }
+            else
+            {
+                _activeStatuses[statusEffect.StatusType] = val;
+            }
+
+            OnStatusChanged?.Invoke(statusEffect.StatusType, _activeStatuses[statusEffect.StatusType]);
+            if (statusEffect.StatusType == StatusEffectType.Shield)
+            {
+                OnShieldChanged?.Invoke(CurrentShield);
+            }
         }
 
         public virtual void RemoveStatus(StatusEffectType statusType)
@@ -149,6 +207,11 @@ namespace Game.Gameplay.Combat.Entities
             if (_activeStatuses.ContainsKey(statusType))
             {
                 _activeStatuses.Remove(statusType);
+                OnStatusChanged?.Invoke(statusType, 0f);
+                if (statusType == StatusEffectType.Shield)
+                {
+                    OnShieldChanged?.Invoke(0);
+                }
             }
         }
 

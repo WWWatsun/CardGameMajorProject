@@ -1,4 +1,6 @@
 using UnityEngine;
+using Game.Core.Cards;
+using Game.Core.Interfaces;
 
 namespace Game.Gameplay.Combat.Entities
 {
@@ -10,7 +12,12 @@ namespace Game.Gameplay.Combat.Entities
         [Header("Player References")]
         [SerializeField] private PlayerDeckController deckController;
 
+        [Header("Shield & Defensive Stats")]
+        [SerializeField] private int shield = 0;
+
         public PlayerDeckController DeckController => deckController;
+        public int Shield => shield;
+        public override int CurrentShield => FetchShieldFromCombatEntity();
 
         protected override void Awake()
         {
@@ -19,6 +26,9 @@ namespace Game.Gameplay.Combat.Entities
             factionId = 0; // Ally/Player Team
 
             base.Awake();
+
+            FetchShieldFromCombatEntity();
+            OnShieldChanged += HandleShieldChanged;
 
             if (deckController == null)
             {
@@ -29,6 +39,56 @@ namespace Game.Gameplay.Combat.Entities
             {
                 deckController.SetCombatEntity(this);
             }
+        }
+
+        protected virtual void OnDestroy()
+        {
+            OnShieldChanged -= HandleShieldChanged;
+        }
+
+        private void HandleShieldChanged(int newShield)
+        {
+            shield = newShield;
+        }
+
+        private void Update()
+        {
+            FetchShieldFromCombatEntity();
+        }
+
+        /// <summary>
+        /// Fetches and updates the shield field directly from CombatEntityBase's ActiveStatuses readonly dictionary.
+        /// </summary>
+        public int FetchShieldFromCombatEntity()
+        {
+            if (ActiveStatuses != null && ActiveStatuses.TryGetValue(StatusEffectType.Shield, out float val))
+            {
+                shield = Mathf.Max(0, Mathf.RoundToInt(val));
+            }
+            else
+            {
+                shield = 0;
+            }
+
+            return shield;
+        }
+
+        public override void ApplyStatus(StatusEffectSO statusEffect, float duration, float flatValue)
+        {
+            base.ApplyStatus(statusEffect, duration, flatValue);
+            FetchShieldFromCombatEntity();
+        }
+
+        public override void RemoveStatus(StatusEffectType statusType)
+        {
+            base.RemoveStatus(statusType);
+            FetchShieldFromCombatEntity();
+        }
+
+        public override void SetShieldDirectly(int newShield)
+        {
+            base.SetShieldDirectly(newShield);
+            FetchShieldFromCombatEntity();
         }
 
         protected override void Die()
