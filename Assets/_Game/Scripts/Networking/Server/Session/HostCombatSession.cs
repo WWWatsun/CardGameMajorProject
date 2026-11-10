@@ -473,7 +473,7 @@ namespace Game.Networking.Server.Session
                 {
                     if (effect is DamageEffectSO dmgEff)
                     {
-                        damageAmount += Mathf.RoundToInt(dmgEff.BaseValue);
+                        damageAmount += dmgEff.GetDamage(player.CurrentShield);
                         breakGaugeAmount += dmgEff.BreakGaugeDamage;
                     }
                     else if (effect is ShieldEffectSO shieldEff)
