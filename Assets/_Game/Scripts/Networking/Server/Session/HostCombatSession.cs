@@ -145,6 +145,14 @@ namespace Game.Networking.Server.Session
                     {
                         cardsToUse = manager.CachedStarterCards;
                     }
+                    if (cardsToUse == null)
+                    {
+                        var defaultPrebuilt = SelectedDeckHolder.GetPrebuiltDeck(0);
+                        if (defaultPrebuilt != null && defaultPrebuilt.Cards != null && defaultPrebuilt.Cards.Count > 0)
+                        {
+                            cardsToUse = defaultPrebuilt.Cards;
+                        }
+                    }
 #if UNITY_EDITOR
                     if (cardsToUse == null)
                     {
@@ -188,8 +196,7 @@ namespace Game.Networking.Server.Session
                     var rc = new RuntimeCard(cardData);
                     if (!string.IsNullOrEmpty(instId))
                     {
-                        var field = typeof(RuntimeCard).GetField("runtimeInstanceId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        field?.SetValue(rc, instId);
+                        rc.SetRuntimeInstanceId(instId);
                     }
                     if (cooldowns != null && i < cooldowns.Length)
                     {
@@ -536,7 +543,8 @@ namespace Game.Networking.Server.Session
                 int finalDmg = damageAmount;
                 if (targetEnemy.IsBroken)
                 {
-                    finalDmg = Mathf.RoundToInt(finalDmg * 1.5f);
+                    float mult = targetEnemy.BreakMultiplier > 0f ? targetEnemy.BreakMultiplier : 1.5f;
+                    finalDmg = Mathf.RoundToInt(finalDmg * mult);
                 }
 
                 targetEnemy.CurrentHp = Mathf.Max(0, targetEnemy.CurrentHp - finalDmg);
@@ -547,7 +555,7 @@ namespace Game.Networking.Server.Session
                     if (targetEnemy.CurrentBreakGauge >= targetEnemy.MaxBreakGauge)
                     {
                         targetEnemy.IsBroken = true;
-                        targetEnemy.BreakStunRemaining = 3.5f;
+                        targetEnemy.BreakStunRemaining = targetEnemy.BreakDuration > 0f ? targetEnemy.BreakDuration : 3.5f;
                         EmitEvent(new CombatEventDto(
                             CombatEventType.BossBreakTriggered,
                             player.EntityId,
@@ -699,6 +707,9 @@ namespace Game.Networking.Server.Session
                     }
                 }
 
+                // Đảm bảo lá bài đã qua bước ActionValidator (có dung sai LatencyToleranceSeconds) luôn đủ điều kiện thi triển và rút lá mới trên Server
+                targetCard.CompleteInitialCooldown();
+
                 if (player.DeckSystem.IsInHand(targetCard))
                 {
                     player.DeckSystem.PlayCard(targetCard, casterEntity, targetEntity);
@@ -706,11 +717,13 @@ namespace Game.Networking.Server.Session
                 else if (action.HandIndex >= 0 && action.HandIndex < player.DeckSystem.HandCount)
                 {
                     var handCard = player.DeckSystem.Hand[action.HandIndex];
+                    handCard?.CompleteInitialCooldown();
                     player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
                 }
                 else if (player.DeckSystem.HandCount > 0)
                 {
                     var handCard = player.DeckSystem.Hand[0];
+                    handCard?.CompleteInitialCooldown();
                     player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
                 }
             }

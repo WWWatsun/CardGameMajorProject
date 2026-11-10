@@ -9,6 +9,7 @@ namespace Game.Networking.Shared.DTOs
     public struct EnemyNetworkDto
     {
         public string EntityId;
+        public string DataId;
         public string EnemyName;
         public int Tier; // 0 = Creep, 1 = EliteCreep, 2 = Boss
         public int CurrentHp;
@@ -45,9 +46,11 @@ namespace Game.Networking.Shared.DTOs
             float colorR,
             float colorG,
             float colorB,
-            float scale)
+            float scale,
+            string dataId = "")
         {
             EntityId = entityId ?? string.Empty;
+            DataId = dataId ?? string.Empty;
             EnemyName = enemyName ?? string.Empty;
             Tier = tier;
             CurrentHp = currentHp;

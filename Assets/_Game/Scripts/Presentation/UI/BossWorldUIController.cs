@@ -9,11 +9,13 @@ namespace Game.Presentation.UI
     /// <summary>
     /// Overhead floating World-Space UI controller for the Boss.
     /// Displays Boss HP bar, Break Gauge (stagger status), and Attack Timer countdown.
+    /// Supports both BossCombatEntity and dynamic EnemyCombatEntity (WaveCombat).
     /// </summary>
     public class BossWorldUIController : MonoBehaviour
     {
         [Header("Boss Entity")]
         [SerializeField] private BossCombatEntity bossEntity;
+        [SerializeField] private EnemyCombatEntity enemyEntity;
 
         [Header("HP Bar")]
         [SerializeField] private Image hpFillImage;
@@ -34,16 +36,37 @@ namespace Game.Presentation.UI
         private Tween _breakTween;
         private Tween _brokenPulseTween;
 
+        public BossCombatEntity BossEntity => bossEntity;
+        public EnemyCombatEntity EnemyEntity => enemyEntity;
+
         private void Awake()
         {
             if (bossEntity == null)
             {
                 bossEntity = GetComponentInParent<BossCombatEntity>();
             }
+            if (enemyEntity == null)
+            {
+                enemyEntity = GetComponentInParent<EnemyCombatEntity>();
+            }
         }
 
         private void Start()
         {
+            if (bossEntity != null)
+            {
+                BindEntity(bossEntity);
+            }
+            else if (enemyEntity != null)
+            {
+                BindEntity(enemyEntity);
+            }
+        }
+
+        public void BindEntity(BossCombatEntity entity)
+        {
+            UnbindAll();
+            bossEntity = entity;
             if (bossEntity != null)
             {
                 bossEntity.OnHealthChanged += HandleHpChanged;
@@ -59,12 +82,58 @@ namespace Game.Presentation.UI
 
                 UpdateHp(bossEntity.CurrentHp, bossEntity.MaxHp, immediate: true);
                 UpdateBreak(bossEntity.CurrentBreakGauge, bossEntity.MaxBreakGauge, immediate: true);
+                HandleAttackTimerUpdated(bossEntity.CurrentAttackTimer, bossEntity.AttackInterval);
+            }
+        }
+
+        public void BindEntity(EnemyCombatEntity entity)
+        {
+            UnbindAll();
+            enemyEntity = entity;
+            if (enemyEntity != null)
+            {
+                enemyEntity.OnHealthChanged += HandleHpChanged;
+                enemyEntity.OnBreakGaugeChanged += HandleBreakGaugeChanged;
+                enemyEntity.OnBreakStarted += HandleBreakStarted;
+                enemyEntity.OnBreakRecovered += HandleBreakRecovered;
+                enemyEntity.OnAttackTimerUpdated += HandleAttackTimerUpdated;
+
+                if (nameText != null)
+                {
+                    nameText.text = enemyEntity.EntityName;
+                }
+
+                UpdateHp(enemyEntity.CurrentHp, enemyEntity.MaxHp, immediate: true);
+                UpdateBreak(enemyEntity.CurrentBreakGauge, enemyEntity.MaxBreakGauge, immediate: true);
+                HandleAttackTimerUpdated(enemyEntity.AttackTimerRemaining, enemyEntity.AttackInterval);
+            }
+        }
+
+        private void UnbindAll()
+        {
+            if (bossEntity != null)
+            {
+                bossEntity.OnHealthChanged -= HandleHpChanged;
+                bossEntity.OnBreakGaugeChanged -= HandleBreakGaugeChanged;
+                bossEntity.OnBreakStarted -= HandleBreakStarted;
+                bossEntity.OnBreakRecovered -= HandleBreakRecovered;
+                bossEntity.OnAttackTimerUpdated -= HandleAttackTimerUpdated;
+                bossEntity = null;
+            }
+
+            if (enemyEntity != null)
+            {
+                enemyEntity.OnHealthChanged -= HandleHpChanged;
+                enemyEntity.OnBreakGaugeChanged -= HandleBreakGaugeChanged;
+                enemyEntity.OnBreakStarted -= HandleBreakStarted;
+                enemyEntity.OnBreakRecovered -= HandleBreakRecovered;
+                enemyEntity.OnAttackTimerUpdated -= HandleAttackTimerUpdated;
+                enemyEntity = null;
             }
         }
 
         /// <summary>
         /// Ép buộc làm mới toàn bộ giao diện Boss (HP bar, Break bar, Text) từ Server Snapshot.
-        /// Đảm bảo UI luôn hiển thị chính xác ngay cả khi reconnect hoặc khi giá trị không đổi.
         /// </summary>
         public void ForceRefreshUI(int hp, int maxHp, float breakGauge, float maxBreak, float atkTimer = -1f, float atkInterval = -1f)
         {
@@ -74,9 +143,10 @@ namespace Game.Presentation.UI
                 transform.parent.gameObject.SetActive(true);
             }
 
-            if (nameText != null && bossEntity != null)
+            string displayName = bossEntity != null ? bossEntity.EntityName : (enemyEntity != null ? enemyEntity.EntityName : string.Empty);
+            if (nameText != null && !string.IsNullOrEmpty(displayName))
             {
-                nameText.text = bossEntity.EntityName;
+                nameText.text = displayName;
             }
 
             UpdateHp(hp, maxHp, immediate: true);
@@ -90,15 +160,7 @@ namespace Game.Presentation.UI
 
         private void OnDestroy()
         {
-            if (bossEntity != null)
-            {
-                bossEntity.OnHealthChanged -= HandleHpChanged;
-                bossEntity.OnBreakGaugeChanged -= HandleBreakGaugeChanged;
-                bossEntity.OnBreakStarted -= HandleBreakStarted;
-                bossEntity.OnBreakRecovered -= HandleBreakRecovered;
-                bossEntity.OnAttackTimerUpdated -= HandleAttackTimerUpdated;
-            }
-
+            UnbindAll();
             _hpTween?.Kill();
             _breakTween?.Kill();
             _brokenPulseTween?.Kill();
@@ -119,6 +181,7 @@ namespace Game.Presentation.UI
             if (breakFillImage != null)
             {
                 breakFillImage.color = brokenColor;
+                _brokenPulseTween?.Kill();
                 _brokenPulseTween = breakFillImage.DOFade(0.4f, 0.3f)
                     .SetLoops(-1, LoopType.Yoyo)
                     .SetEase(Ease.InOutSine);
@@ -144,20 +207,30 @@ namespace Game.Presentation.UI
                 breakFillImage.color = normalBreakColor;
             }
 
+            float t = bossEntity != null ? bossEntity.CurrentAttackTimer : (enemyEntity != null ? enemyEntity.AttackTimerRemaining : 0f);
             if (attackTimerText != null)
             {
-                float t = bossEntity != null ? bossEntity.CurrentAttackTimer : 0f;
                 attackTimerText.text = $"Attack in: {Mathf.Max(0f, t):F1}s";
             }
         }
 
         private void HandleAttackTimerUpdated(float currentTimer, float interval)
         {
-            if (bossEntity != null && bossEntity.IsBroken)
+            bool isBroken = (bossEntity != null && bossEntity.IsBroken) || (enemyEntity != null && enemyEntity.IsBroken);
+            if (isBroken)
             {
+                float remBreak = bossEntity != null ? bossEntity.BreakTimer : (enemyEntity != null ? enemyEntity.BreakTimer : 0f);
                 if (breakText != null)
                 {
-                    breakText.text = $"<color=#66CCFF>BROKEN! ({bossEntity.BreakTimer:F1}s)</color>";
+                    breakText.text = $"<color=#66CCFF>BROKEN! ({Mathf.Max(0f, remBreak):F1}s)</color>";
+                }
+                if (attackTimerText != null)
+                {
+                    attackTimerText.text = "<color=#66CCFF>STAGGERED!</color>";
+                }
+                if (attackFillImage != null)
+                {
+                    attackFillImage.fillAmount = 0f;
                 }
                 return;
             }
@@ -200,9 +273,12 @@ namespace Game.Presentation.UI
 
         private void UpdateBreak(float current, float max, bool immediate)
         {
-            if (bossEntity != null && bossEntity.IsBroken) return;
+            bool isBroken = (bossEntity != null && bossEntity.IsBroken) || (enemyEntity != null && enemyEntity.IsBroken);
+            if (isBroken) return;
 
-            float ratio = max > 0 ? Mathf.Clamp01(current / max) : 0f;
+            // Nếu là EnemyCombatEntity: Server tích lũy từ 0 lên Max. Hiển thị Break Shield còn lại = Max - Current
+            float displayBreak = (enemyEntity != null) ? Mathf.Max(0f, max - current) : current;
+            float ratio = max > 0 ? Mathf.Clamp01(displayBreak / max) : 0f;
 
             if (breakFillImage != null)
             {
@@ -219,7 +295,7 @@ namespace Game.Presentation.UI
 
             if (breakText != null)
             {
-                breakText.text = $"BREAK: {Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}";
+                breakText.text = $"BREAK: {Mathf.CeilToInt(displayBreak)} / {Mathf.CeilToInt(max)}";
             }
         }
     }

@@ -63,6 +63,26 @@ namespace Game.Core.Cards
             currentInitialCooldown = data != null ? data.InitialCooldown : 0f;
         }
 
+        public RuntimeCard(CardDataSO data, string instanceId, float initialCooldown)
+        {
+            runtimeInstanceId = !string.IsNullOrEmpty(instanceId) ? instanceId : Guid.NewGuid().ToString("N");
+            cardData = data;
+            dynamicCooldownModifier = 0f;
+            upgradeLevel = 0;
+            currentInitialCooldown = Mathf.Max(0f, initialCooldown);
+        }
+
+        /// <summary>
+        /// Gán trực tiếp RuntimeInstanceId phục vụ đồng bộ Authoritative giữa Server và Client.
+        /// </summary>
+        public void SetRuntimeInstanceId(string instanceId)
+        {
+            if (!string.IsNullOrEmpty(instanceId))
+            {
+                runtimeInstanceId = instanceId;
+            }
+        }
+
         /// <summary>
         /// Cập nhật thời gian hồi ban đầu theo deltaTime.
         /// </summary>
