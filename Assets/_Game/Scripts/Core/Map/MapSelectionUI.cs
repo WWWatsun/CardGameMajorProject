@@ -1,0 +1,849 @@
+using UnityEngine;
+using UnityEngine.UI;
+using System.Collections.Generic;
+using TMPro;
+using Game.Gameplay.Combat;
+using Game.Networking.Connection;
+using System.Collections;
+
+namespace Game.Core.Map
+{
+    /// <summary>
+    /// Builds and displays the Slay-the-Spire style node map on a UI Canvas.
+    /// Synchronizes map seed, open/close state, selected node, and 30s countdown timer across Host and Clients.
+    /// </summary>
+    public class MapSelectionUI : MonoBehaviour
+    {
+        // ─────────────────────────────────────────────
+        //  Inspector
+        // ─────────────────────────────────────────────
+
+        [Header("References")]
+        [Tooltip("MapGenerator to get map data from. Auto-found on this GO or parent if null.")]
+        [SerializeField] private MapGenerator mapGenerator;
+
+        [Header("Sprites (Optional - Procedural fallback used if null)")]
+        [Tooltip("Default sprite for map nodes. If null, a clean procedural circle sprite is generated.")]
+        [SerializeField] private Sprite defaultNodeSprite;
+
+        [Tooltip("Sprite used for connection lines between nodes. If null, a solid white sprite is generated.")]
+        [SerializeField] private Sprite lineSprite;
+
+        [Tooltip("Sprite used for the map background panel.")]
+        [SerializeField] private Sprite backgroundSprite;
+
+        [Header("Layout")]
+        [Tooltip("Vertical spacing between floors (pixels).")]
+        [SerializeField] private float layerSpacing = 160f;
+
+        [Tooltip("Horizontal spread of nodes within one floor (pixels).")]
+        [SerializeField] private float columnSpread = 500f;
+
+        [Tooltip("Diameter of each node button (pixels).")]
+        [SerializeField] private float nodeSize = 80f;
+
+        [Tooltip("Extra padding at top and bottom of the scroll content.")]
+        [SerializeField] private float verticalPadding = 120f;
+
+        [Header("Visuals")]
+        [Tooltip("Width of the connection lines between nodes.")]
+        [SerializeField] private float lineWidth = 5f;
+
+        [Header("Timer Settings")]
+        [Tooltip("Time limit (seconds) for the Host to choose the next room before auto-selecting.")]
+        [SerializeField] private float selectionTimeLimit = 30f;
+
+        // ─────────────────────────────────────────────
+        //  Runtime state
+        // ─────────────────────────────────────────────
+
+        private GameplayMap map;
+        private Canvas rootCanvas;
+        private GameObject scrollViewGO;
+        private RectTransform contentRect;
+        private TextMeshProUGUI _timerBannerText;
+
+        private bool _isMapOpen = true;
+        private float _selectionTimer = 30f;
+        private float _syncBroadcastTimer = 0f;
+        private int _lastDisplayedSecond = -1;
+
+        // Cached runtime procedural sprites
+        private static Sprite _proceduralCircleSprite;
+        private static Sprite _proceduralSolidSprite;
+
+        // Map from node id → its UI RectTransform & Image
+        private readonly Dictionary<string, RectTransform> nodeRects = new Dictionary<string, RectTransform>();
+        private readonly Dictionary<string, Image> nodeImages = new Dictionary<string, Image>();
+
+        // Colours per room type
+        private static readonly Dictionary<RoomType, Color> roomColors = new Dictionary<RoomType, Color>
+        {
+            { RoomType.Normal,  new Color(0.45f, 0.75f, 0.45f) },  // green
+            { RoomType.Elite,   new Color(0.92f, 0.55f, 0.20f) },  // orange-red
+            { RoomType.Rest,    new Color(0.35f, 0.65f, 0.90f) },  // light blue
+            { RoomType.Shop,    new Color(0.95f, 0.82f, 0.25f) },  // gold
+            { RoomType.Secret,  new Color(0.70f, 0.45f, 0.85f) },  // purple
+            { RoomType.Boss,    new Color(0.90f, 0.20f, 0.25f) },  // red
+        };
+
+        // Icons per room type
+        private static readonly Dictionary<RoomType, string> roomIcons = new Dictionary<RoomType, string>
+        {
+            { RoomType.Normal,  "⚔" },
+            { RoomType.Elite,   "☠" },
+            { RoomType.Rest,    "△" },
+            { RoomType.Shop,    "$" },
+            { RoomType.Secret,  "?" },
+            { RoomType.Boss,    "👹" },
+        };
+
+        // ─────────────────────────────────────────────
+        //  Lifecycle
+        // ─────────────────────────────────────────────
+        public static MapSelectionUI Instance { get; private set; }
+        private void Awake()
+        {
+            if (Instance == null)
+            {
+                Instance = this;
+                DontDestroyOnLoad(gameObject);
+            }
+            else if (Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+        }
+
+        private void OnEnable()
+        {
+            NetworkActionDispatcher.OnMapStateUpdated += HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateRequested += HandleServerMapStateRequested;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            NetworkActionDispatcher.OnMapStateUpdated -= HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateRequested -= HandleServerMapStateRequested;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
+        private void Start()
+        {
+            InitializeMapForCombatScene();
+        }
+
+        private void OnDestroy()
+        {
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+            }
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (scene.name == "WaveCombat_Viet" || scene.name.Contains("Wave"))
+            {
+                InitializeMapForCombatScene();
+            }
+        }
+
+        private void InitializeMapForCombatScene()
+        {
+            if (mapGenerator == null)
+                mapGenerator = GetComponentInParent<MapGenerator>();
+
+            if (mapGenerator == null)
+                mapGenerator = FindFirstObjectByType<MapGenerator>();
+
+            if (mapGenerator == null)
+            {
+                Debug.LogError("[MapSelectionUI] No MapGenerator found in scene!");
+                return;
+            }
+
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated += HandleAllEnemiesDefeated;
+            }
+
+            if (map == null || rootCanvas == null)
+            {
+                if (MapManager.Instance != null)
+                {
+                    MapManager.Instance.ResetProgress();
+                }
+                map = mapGenerator.GenerateMap();
+                BuildUI();
+            }
+
+            if (IsHostPlayer())
+            {
+                OpenMapWithTimer(selectionTimeLimit);
+            }
+            else
+            {
+                // Hiển thị ngay trên Client và yêu cầu trạng thái chuẩn (Seed + Timer) từ Host
+                SetMapVisible(true, selectionTimeLimit);
+                NetworkActionDispatcher.Instance?.RequestMapState();
+            }
+        }
+
+        private void Update()
+        {
+            // Đảm bảo đăng ký sự kiện với EnemyWaveManager nếu Instance khởi tạo muộn
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleAllEnemiesDefeated;
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated += HandleAllEnemiesDefeated;
+            }
+
+            if (!_isMapOpen) return;
+
+            if (_selectionTimer > 0f)
+            {
+                _selectionTimer = Mathf.Max(0f, _selectionTimer - Time.deltaTime);
+            }
+
+            int sec = Mathf.CeilToInt(_selectionTimer);
+            if (sec != _lastDisplayedSecond)
+            {
+                _lastDisplayedSecond = sec;
+                UpdateTimerBannerText(sec);
+            }
+
+            if (IsHostPlayer())
+            {
+                _syncBroadcastTimer += Time.deltaTime;
+                if (_syncBroadcastTimer >= 1.0f)
+                {
+                    _syncBroadcastTimer = 0f;
+                    BroadcastCurrentMapState();
+                }
+
+                if (_selectionTimer <= 0f)
+                {
+                    AutoSelectNextNodeOnTimeout();
+                }
+            }
+        }
+
+        // ─────────────────────────────────────────────
+        //  Public API
+        // ─────────────────────────────────────────────
+
+        /// <summary>
+        /// Regenerate the map and rebuild the UI from scratch.
+        /// </summary>
+        public void Rebuild()
+        {
+            if (scrollViewGO != null) Destroy(scrollViewGO);
+            if (rootCanvas != null) Destroy(rootCanvas.gameObject);
+            _dialogGO = null;
+            _timerBannerText = null;
+            nodeRects.Clear();
+            nodeImages.Clear();
+
+            map = mapGenerator.GenerateMap();
+            BuildUI();
+            RefreshNodeVisuals();
+        }
+
+        // ─────────────────────────────────────────────
+        //  UI Construction
+        // ─────────────────────────────────────────────
+
+        private void BuildUI()
+        {
+            // 1. Create a dedicated Canvas
+            CreateCanvas();
+
+            // 2. Create a ScrollView so the map is scrollable vertically
+            CreateScrollView();
+
+            // 3. Size the content area
+            float contentHeight = (map.totalLayers - 1) * layerSpacing + verticalPadding * 2;
+            contentRect.sizeDelta = new Vector2(0, contentHeight);
+
+            // 4. Draw connection lines FIRST (behind nodes)
+            DrawAllConnections();
+
+            // 5. Create node buttons on top of lines
+            CreateAllNodes();
+
+            // 6. Create top header banner with 30s countdown timer
+            CreateTimerHeaderBanner();
+
+            // 7. Scroll to the bottom so floor 0 is visible first
+            Canvas.ForceUpdateCanvases();
+            var scrollRect = scrollViewGO.GetComponent<ScrollRect>();
+            scrollRect.verticalNormalizedPosition = 0f;
+            RefreshNodeVisuals();
+        }
+
+        // ────────── Canvas ──────────
+
+        private void CreateCanvas()
+        {
+            var canvasGO = new GameObject("MapCanvas");
+            canvasGO.transform.SetParent(transform);
+
+            rootCanvas = canvasGO.AddComponent<Canvas>();
+            rootCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            rootCanvas.sortingOrder = 100;
+
+            var scaler = canvasGO.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasGO.AddComponent<GraphicRaycaster>();
+        }
+
+        private void CreateTimerHeaderBanner()
+        {
+            if (rootCanvas == null) return;
+
+            var headerGO = CreateUIObject("MapTimerHeader", rootCanvas.transform);
+            var rt = headerGO.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -18f);
+            rt.sizeDelta = new Vector2(860f, 64f);
+
+            var bg = headerGO.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.09f, 0.14f, 0.92f);
+
+            var textGO = CreateUIObject("TimerText", headerGO.transform);
+            var textRt = textGO.GetComponent<RectTransform>();
+            StretchFull(textRt);
+            textRt.offsetMin = new Vector2(16f, 6f);
+            textRt.offsetMax = new Vector2(-16f, -6f);
+
+            _timerBannerText = textGO.AddComponent<TextMeshProUGUI>();
+            _timerBannerText.fontSize = 24;
+            _timerBannerText.color = new Color(1f, 0.92f, 0.45f, 1f);
+            _timerBannerText.alignment = TextAlignmentOptions.Center;
+            _timerBannerText.textWrappingMode = TextWrappingModes.NoWrap;
+
+            _lastDisplayedSecond = -1;
+            UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
+        }
+
+        private void UpdateTimerBannerText(int remainingSeconds)
+        {
+            if (_timerBannerText == null) return;
+
+            int nextFloor = (MapManager.Instance != null ? MapManager.Instance.CurrentFloor : 0) + 1;
+            if (IsHostPlayer())
+            {
+                _timerBannerText.text = $"CHỦ PHÒNG CHỌN PHÒNG TIẾP THEO (Tầng {nextFloor}) — Tự chọn sau: {remainingSeconds}s";
+            }
+            else
+            {
+                _timerBannerText.text = $"ĐANG CHỜ CHỦ PHÒNG CHỌN ĐƯỜNG (Tầng {nextFloor}) — Tự chọn sau: {remainingSeconds}s";
+            }
+        }
+
+        // ────────── ScrollView ──────────
+
+        private void CreateScrollView()
+        {
+            // --- ScrollView root ---
+            scrollViewGO = CreateUIObject("MapScrollView", rootCanvas.transform);
+            var scrollViewRect = scrollViewGO.GetComponent<RectTransform>();
+            StretchFull(scrollViewRect);
+
+            // Background behind the map
+            var scrollBg = scrollViewGO.AddComponent<Image>();
+            scrollBg.sprite = backgroundSprite;
+            scrollBg.color = new Color(0.10f, 0.10f, 0.15f, 0.95f);
+            scrollBg.type = Image.Type.Simple;
+
+            var scrollRect = scrollViewGO.AddComponent<ScrollRect>();
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 40f;
+
+            // --- Viewport (masks content using RectMask2D for reliable clipping) ---
+            var viewportGO = CreateUIObject("Viewport", scrollViewGO.transform);
+            var viewportRect = viewportGO.GetComponent<RectTransform>();
+            StretchFull(viewportRect);
+            viewportGO.AddComponent<RectMask2D>();
+
+            // --- Content (holds all nodes & lines) ---
+            var contentGO = CreateUIObject("Content", viewportGO.transform);
+            contentRect = contentGO.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0, 0);
+            contentRect.anchorMax = new Vector2(1, 0);
+            contentRect.pivot = new Vector2(0.5f, 0);
+            contentRect.anchoredPosition = Vector2.zero;
+
+            scrollRect.viewport = viewportRect;
+            scrollRect.content = contentRect;
+        }
+
+        // ────────── Nodes ──────────
+
+        private void CreateAllNodes()
+        {
+            for (int layer = 0; layer < map.totalLayers; layer++)
+            {
+                var nodes = map.GetLayer(layer);
+                foreach (var node in nodes)
+                {
+                    CreateNodeUI(node);
+                }
+            }
+        }
+
+        private void CreateNodeUI(RoomNode node)
+        {
+            // Container
+            var nodeGO = CreateUIObject($"Node_{node.id}", contentRect);
+            var rt = nodeGO.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(nodeSize, nodeSize);
+
+            // Position: floor 0 at the bottom, boss at the top
+            Vector2 pos = GetNodePosition(node);
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+
+            // Background / Sprite Graphic
+            var bg = nodeGO.AddComponent<Image>();
+            Sprite nodeSpr = defaultNodeSprite;
+            bg.sprite = nodeSpr;
+            bg.type = Image.Type.Simple;
+            bg.color = roomColors.ContainsKey(node.roomType) ? roomColors[node.roomType] : Color.gray;
+
+            // Make it an interactive Button
+            var btn = nodeGO.AddComponent<Button>();
+            btn.targetGraphic = bg;
+
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            btn.colors = colors;
+
+            // Click handler
+            string nodeId = node.id;
+            btn.onClick.AddListener(() => OnNodeClicked(nodeId));
+
+            // Icon text (TMP)
+            var iconGO = CreateUIObject("Icon", rt);
+            var iconRect = iconGO.GetComponent<RectTransform>();
+            StretchFull(iconRect);
+
+            var iconTMP = iconGO.AddComponent<TextMeshProUGUI>();
+            iconTMP.text = (roomIcons.ContainsKey(node.roomType) ? roomIcons[node.roomType] : "?");
+            iconTMP.fontSize = nodeSize * 0.4f;
+            iconTMP.alignment = TextAlignmentOptions.Center;
+            iconTMP.color = Color.white;
+            iconTMP.textWrappingMode = TextWrappingModes.NoWrap;
+            iconTMP.overflowMode = TextOverflowModes.Overflow;
+
+            // Room type label below the node
+            var labelGO = CreateUIObject("Label", rt);
+            var labelRect = labelGO.GetComponent<RectTransform>();
+            labelRect.anchorMin = new Vector2(0.5f, 0f);
+            labelRect.anchorMax = new Vector2(0.5f, 0f);
+            labelRect.pivot = new Vector2(0.5f, 1f);
+            labelRect.anchoredPosition = new Vector2(0, -4f);
+            labelRect.sizeDelta = new Vector2(140f, 26f);
+
+            var labelTMP = labelGO.AddComponent<TextMeshProUGUI>();
+            labelTMP.text = node.roomType.ToString();
+            labelTMP.fontSize = 15;
+            labelTMP.color = new Color(0.85f, 0.85f, 0.85f, 0.9f);
+            labelTMP.alignment = TextAlignmentOptions.Top;
+            labelTMP.textWrappingMode = TextWrappingModes.NoWrap;
+            labelTMP.overflowMode = TextOverflowModes.Overflow;
+
+            // Floor indicator (small text above node)
+            if (node.column == 0)
+            {
+                var floorGO = CreateUIObject("FloorLabel", rt);
+                var floorRect = floorGO.GetComponent<RectTransform>();
+                floorRect.anchorMin = new Vector2(0.5f, 1f);
+                floorRect.anchorMax = new Vector2(0.5f, 1f);
+                floorRect.pivot = new Vector2(0.5f, 0f);
+                floorRect.anchoredPosition = new Vector2(0, 4f);
+                floorRect.sizeDelta = new Vector2(120f, 22f);
+
+                var floorTMP = floorGO.AddComponent<TextMeshProUGUI>();
+                floorTMP.text = $"F{node.layer + 1}";
+                floorTMP.fontSize = 12;
+                floorTMP.color = new Color(0.6f, 0.6f, 0.65f, 0.7f);
+                floorTMP.alignment = TextAlignmentOptions.Bottom;
+                floorTMP.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+
+            nodeRects[node.id] = rt;
+            nodeImages[node.id] = bg;
+        }
+
+        private void RefreshNodeVisuals()
+        {
+            if (map == null || MapManager.Instance == null) return;
+
+            foreach (var kvp in nodeRects)
+            {
+                string id = kvp.Key;
+                var rt = kvp.Value;
+                if (rt == null) continue;
+
+                var node = map.GetNode(id);
+                if (node == null) continue;
+
+                bool isLegal = MapManager.Instance.LegalNode(node);
+                bool isCurrent = MapManager.Instance.CurrentRoom != null && MapManager.Instance.CurrentRoom.id == id;
+
+                Color baseCol = roomColors.ContainsKey(node.roomType) ? roomColors[node.roomType] : Color.gray;
+                if (nodeImages.TryGetValue(id, out var img) && img != null)
+                {
+                    if (isLegal)
+                    {
+                        img.color = baseCol;
+                        rt.localScale = Vector3.one * 1.15f;
+                    }
+                    else if (isCurrent)
+                    {
+                        img.color = Color.Lerp(baseCol, Color.white, 0.35f);
+                        rt.localScale = Vector3.one * 1.05f;
+                    }
+                    else
+                    {
+                        img.color = new Color(baseCol.r * 0.55f, baseCol.g * 0.55f, baseCol.b * 0.55f, 0.65f);
+                        rt.localScale = Vector3.one * 0.92f;
+                    }
+                }
+            }
+        }
+
+        // ────────── Connection Lines ──────────
+
+        private void DrawAllConnections()
+        {
+            for (int layer = 0; layer < map.totalLayers - 1; layer++)
+            {
+                var nodes = map.GetLayer(layer);
+                foreach (var fromNode in nodes)
+                {
+                    Vector2 fromPos = GetNodePosition(fromNode);
+
+                    foreach (string toId in fromNode.outNodeIds)
+                    {
+                        var toNode = map.GetNode(toId);
+                        if (toNode == null) continue;
+
+                        Vector2 toPos = GetNodePosition(toNode);
+                        DrawLine(fromPos, toPos, $"Line_{fromNode.id}_to_{toId}");
+                    }
+                }
+            }
+        }
+
+        private void DrawLine(Vector2 from, Vector2 to, string lineName)
+        {
+            var lineGO = CreateUIObject(lineName, contentRect);
+            var rt = lineGO.GetComponent<RectTransform>();
+
+            Vector2 diff = to - from;
+            float distance = diff.magnitude;
+            float angle = Mathf.Atan2(diff.y, diff.x) * Mathf.Rad2Deg;
+
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = (from + to) * 0.5f;
+            rt.sizeDelta = new Vector2(distance, lineWidth);
+            rt.localRotation = Quaternion.Euler(0, 0, angle);
+
+            var img = lineGO.AddComponent<Image>();
+            img.sprite = lineSprite;
+            img.color = new Color(0.55f, 0.55f, 0.60f, 0.50f);
+            img.raycastTarget = false;
+        }
+
+        // ────────── Positioning ──────────
+
+        private Vector2 GetNodePosition(RoomNode node)
+        {
+            float y = verticalPadding + node.layer * layerSpacing;
+            float x = (node.xPosition - 0.5f) * columnSpread;
+            return new Vector2(x, y);
+        }
+
+        // ─────────────────────────────────────────────
+        //  Host Verification, Timer & Network Sync
+        // ─────────────────────────────────────────────
+
+        private GameObject _dialogGO;
+        private Coroutine _dialogCoroutine;
+
+        private bool IsHostPlayer()
+        {
+            var netManager = NetworkConnectionManager.Instance;
+            return netManager == null || !netManager.IsNetworkActive || netManager.IsHost;
+        }
+
+        private void ShowHostOnlyDialog()
+        {
+            if (rootCanvas == null) return;
+
+            if (_dialogGO == null)
+            {
+                _dialogGO = CreateUIObject("HostOnlyDialogPanel", rootCanvas.transform);
+                var rt = _dialogGO.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(560f, 130f);
+
+                var img = _dialogGO.AddComponent<Image>();
+                img.color = new Color(0.12f, 0.12f, 0.14f, 0.95f);
+
+                var textGO = CreateUIObject("DialogText", _dialogGO.transform);
+                var textRt = textGO.GetComponent<RectTransform>();
+                StretchFull(textRt);
+                textRt.offsetMin = new Vector2(20f, 15f);
+                textRt.offsetMax = new Vector2(-20f, -15f);
+
+                var tmp = textGO.AddComponent<TextMeshProUGUI>();
+                tmp.text = "Chỉ có chủ phòng được phép chọn phòng tiếp theo";
+                tmp.fontSize = 24;
+                tmp.color = new Color(1f, 0.85f, 0.4f, 1f);
+                tmp.alignment = TextAlignmentOptions.Center;
+                tmp.enableWordWrapping = true;
+            }
+
+            _dialogGO.transform.SetAsLastSibling();
+            _dialogGO.SetActive(true);
+
+            if (_dialogCoroutine != null)
+            {
+                StopCoroutine(_dialogCoroutine);
+            }
+            _dialogCoroutine = StartCoroutine(HideDialogRoutine(2.5f));
+        }
+
+        private IEnumerator HideDialogRoutine(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (_dialogGO != null)
+            {
+                _dialogGO.SetActive(false);
+            }
+            _dialogCoroutine = null;
+        }
+
+        private void OnNodeClicked(string nodeId)
+        {
+            if (!IsHostPlayer())
+            {
+                ShowHostOnlyDialog();
+                return;
+            }
+
+            if (map == null) return;
+            var node = map.GetNode(nodeId);
+            if (node == null) return;
+
+            Debug.Log($"[MapSelectionUI] Clicked node {nodeId} — {node.roomType} (Floor {node.layer + 1})");
+            if (MapManager.Instance != null && !MapManager.Instance.LegalNode(node))
+            {
+                Debug.Log("[MapSelectionUI] The selected node is not legal for the current path.");
+                return;
+            }
+
+            SelectNodeAsHost(node);
+        }
+
+        private void SelectNodeAsHost(RoomNode node)
+        {
+            if (node == null) return;
+
+            Debug.Log($"[MapSelectionUI] Host selected node {node.id} ({node.roomType}) -> advancing to Floor {node.layer + 1}");
+            if (MapManager.Instance != null)
+            {
+                MapManager.Instance.FloorIncrement();
+                MapManager.Instance.SetNode(node);
+            }
+
+            SetMapVisible(false, 0f);
+            BroadcastCurrentMapState();
+            MapManager.Instance.HandleNodeSelection(node);
+        }
+
+        private void AutoSelectNextNodeOnTimeout()
+        {
+            if (map == null || MapManager.Instance == null) return;
+
+            var legalNodes = new List<RoomNode>();
+            for (int layer = 0; layer < map.totalLayers; layer++)
+            {
+                var layerNodes = map.GetLayer(layer);
+                for (int i = 0; i < layerNodes.Count; i++)
+                {
+                    if (MapManager.Instance.LegalNode(layerNodes[i]))
+                    {
+                        legalNodes.Add(layerNodes[i]);
+                    }
+                }
+            }
+
+            if (legalNodes.Count > 0)
+            {
+                var chosen = legalNodes[UnityEngine.Random.Range(0, legalNodes.Count)];
+                Debug.Log($"<color=#ffaa00><b>[MapSelectionUI] Hết 30s lựa chọn! Tự động chọn phòng tiếp theo: {chosen.id} ({chosen.roomType})</b></color>");
+                SelectNodeAsHost(chosen);
+            }
+            else
+            {
+                SetMapVisible(false, 0f);
+                BroadcastCurrentMapState();
+            }
+        }
+
+        private void HandleAllEnemiesDefeated()
+        {
+            if (!IsHostPlayer()) return;
+
+            // Mở lại Map cho cả phòng với 30 giây đếm ngược sau khi diệt xong quái của phòng hiện tại
+            OpenMapWithTimer(selectionTimeLimit);
+        }
+
+        public void OpenMapWithTimer(float duration = 30f)
+        {
+            SetMapVisible(true, duration > 0f ? duration : selectionTimeLimit);
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        public void SetMapVisible(bool visible, float timer = 30f)
+        {
+            if (!gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
+            _isMapOpen = visible;
+            if (visible)
+            {
+                _selectionTimer = timer > 0f ? timer : selectionTimeLimit;
+                _lastDisplayedSecond = -1;
+            }
+
+            if (rootCanvas != null)
+            {
+                rootCanvas.gameObject.SetActive(visible);
+            }
+
+            if (visible)
+            {
+                RefreshNodeVisuals();
+                UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
+            }
+        }
+
+        public void MapToggle()
+        {
+            SetMapVisible(!_isMapOpen, selectionTimeLimit);
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        private void BroadcastCurrentMapState()
+        {
+            if (!IsHostPlayer() || mapGenerator == null) return;
+
+            string curNodeId = (MapManager.Instance != null && MapManager.Instance.CurrentRoom != null)
+                ? MapManager.Instance.CurrentRoom.id
+                : string.Empty;
+            int curFloor = MapManager.Instance != null ? MapManager.Instance.CurrentFloor : 0;
+
+            NetworkActionDispatcher.Instance?.BroadcastMapState(
+                mapGenerator.Seed,
+                _isMapOpen,
+                curNodeId,
+                curFloor,
+                _selectionTimer
+            );
+        }
+
+        private void HandleServerMapStateRequested()
+        {
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        private void HandleClientMapStateUpdated(MapStateBroadcast msg)
+        {
+            if (IsHostPlayer()) return;
+
+            if (mapGenerator == null)
+            {
+                mapGenerator = GetComponentInParent<MapGenerator>() ?? FindFirstObjectByType<MapGenerator>();
+            }
+
+            if (mapGenerator != null && msg.MapSeed != 0 && (map == null || mapGenerator.Seed != msg.MapSeed))
+            {
+                mapGenerator.Seed = msg.MapSeed;
+                Rebuild();
+            }
+
+            if (MapManager.Instance != null && map != null)
+            {
+                MapManager.Instance.SetFloor(msg.CurrentFloor);
+                if (!string.IsNullOrEmpty(msg.CurrentNodeId))
+                {
+                    var node = map.GetNode(msg.CurrentNodeId);
+                    if (node != null)
+                    {
+                        MapManager.Instance.SetNode(node);
+                    }
+                }
+                else
+                {
+                    MapManager.Instance.SetNode(null);
+                }
+            }
+
+            SetMapVisible(msg.IsMapOpen, msg.RemainingTimer);
+        }
+
+        // ─────────────────────────────────────────────
+        //  UI utility
+        // ─────────────────────────────────────────────
+
+        private static GameObject CreateUIObject(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return go;
+        }
+
+        private static void StretchFull(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+    }
+}

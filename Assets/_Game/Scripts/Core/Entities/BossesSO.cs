@@ -17,7 +17,6 @@ namespace Game.Core.Entites
         [SerializeField] string description;
         [BoxGroup("1. Identification")]
         [SerializeField] Sprite bossArtwork;
-        
 
         [BoxGroup("2. Boss Stats")]
         [SerializeField] int bossHp;
@@ -38,6 +37,10 @@ namespace Game.Core.Entites
         [Tooltip("Assign BossSkillSO assets here. Each skill will be available for the boss to use in combat.")]
         [SerializeField] private List<BossSkillSO> skills = new List<BossSkillSO>();
 
+        [BoxGroup("4. Visuals and Sounds Effects")]
+        [SerializeField] Color tintColor = Color.white;
+        [BoxGroup("4. Visuals and Sounds Effects")]
+        [SerializeField] float visualScale = 1.6f;
         [BoxGroup("4. Visuals and Sounds Effects")]
         [SerializeField] GameObject castVfxPrefab;
         [BoxGroup("4. Visuals and Sounds Effects")]
@@ -60,6 +63,8 @@ namespace Game.Core.Entites
         public float BossBreakDuration => bossBreakDuration;
         public float BossBreakMultiplier => bossBreakMultiplier;
         public ElementType Element => element;
+        public Color TintColor => tintColor.a > 0f ? tintColor : Color.white;
+        public float VisualScale => visualScale > 0f ? visualScale : 1.6f;
 
         /// <summary>Read-only list of skills assigned to this boss in the Inspector.</summary>
         public IReadOnlyList<BossSkillSO> Skills => skills;

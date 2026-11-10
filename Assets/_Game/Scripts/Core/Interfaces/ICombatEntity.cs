@@ -11,6 +11,7 @@ namespace Game.Core.Interfaces
         bool IsAlive { get; }
         int CurrentHp { get; }
         int MaxHp { get; }
+        int CurrentShield { get; }
         int FactionId { get; } // 0 = Player Team, 1 = Enemy Team, etc.
         Vector3 Position { get; }
         Transform Transform { get; }

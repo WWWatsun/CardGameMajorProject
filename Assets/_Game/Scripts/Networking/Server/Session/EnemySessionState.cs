@@ -11,6 +11,7 @@ namespace Game.Networking.Server.Session
     public class EnemySessionState
     {
         public string EntityId { get; set; }
+        public string DataId { get; set; }
         public string EnemyName { get; set; }
         public EnemyTier Tier { get; set; }
         public int FactionId { get; set; } = 1;
@@ -19,6 +20,8 @@ namespace Game.Networking.Server.Session
         public int CurrentShield { get; set; }
         public float CurrentBreakGauge { get; set; }
         public float MaxBreakGauge { get; set; }
+        public float BreakDuration { get; set; } = 3.5f;
+        public float BreakMultiplier { get; set; } = 1.5f;
         public bool IsBroken { get; set; }
         public float BreakStunRemaining { get; set; }
         public float AttackTimerRemaining { get; set; }
@@ -40,9 +43,13 @@ namespace Game.Networking.Server.Session
             float maxBreakGauge,
             Vector3 position,
             Color tintColor,
-            float scale)
+            float scale,
+            string dataId = "",
+            float breakDuration = 3.5f,
+            float breakMultiplier = 1.5f)
         {
             EntityId = entityId ?? "enemy_0";
+            DataId = dataId ?? string.Empty;
             EnemyName = enemyName ?? "Enemy";
             Tier = tier;
             MaxHp = maxHp > 0 ? maxHp : 50;
@@ -52,6 +59,8 @@ namespace Game.Networking.Server.Session
             AttackInterval = attackInterval > 0 ? attackInterval : 3f;
             AttackTimerRemaining = AttackInterval;
             MaxBreakGauge = maxBreakGauge > 0 ? maxBreakGauge : 10f;
+            BreakDuration = breakDuration > 0f ? breakDuration : 3.5f;
+            BreakMultiplier = breakMultiplier > 0f ? breakMultiplier : 1.5f;
             CurrentBreakGauge = 0f;
             IsBroken = false;
             BreakStunRemaining = 0f;
@@ -80,7 +89,8 @@ namespace Game.Networking.Server.Session
                 TintColor.r,
                 TintColor.g,
                 TintColor.b,
-                Scale
+                Scale,
+                DataId
             );
         }
     }

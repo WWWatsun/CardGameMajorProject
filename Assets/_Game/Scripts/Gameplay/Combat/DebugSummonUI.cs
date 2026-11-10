@@ -64,8 +64,8 @@ namespace Game.Gameplay.Combat
         private void OnGUI()
         {
             var manager = NetworkConnectionManager.Instance;
-            bool isNetworkActive = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
-            bool isHost = !isNetworkActive || (manager != null && manager.IsHost);
+            bool isNetworkActive = manager != null && manager.IsNetworkActive;
+            bool isHost = !isNetworkActive || manager.IsHost;
 
             if (onlyShowOnHost && isNetworkActive && !isHost) return;
 
