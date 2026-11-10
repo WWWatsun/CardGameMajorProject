@@ -15,10 +15,35 @@ namespace Game.Core.Cards.Effects
 
         public override void Execute(ICombatEntity caster, ICombatEntity target, EffectContext context)
         {
-            if (target == null || !target.IsAlive || statusEffect == null) return;
+            if (statusEffect == null) return;
 
-            // baseValue here acts as flat intensity (e.g. 30% slow magnitude, or 50% reflect ratio)
-            target.ApplyStatus(statusEffect, duration, baseValue);
+            // 1. Non-harmful / Beneficial effects block (deferred for future implementation)
+            if (!statusEffect.IsHarmful)
+            {
+                // [EMPTY BLOCK]
+                return;
+            }
+
+            // 2. Deliver negative effect to target(s)
+            if (context?.Targets != null && context.Targets.Count > 0)
+            {
+                for (int i = 0; i < context.Targets.Count; i++)
+                {
+                    ApplyTo(context.Targets[i]);
+                }
+            }
+            else
+            {
+                ApplyTo(target);
+            }
+        }
+
+        private void ApplyTo(ICombatEntity entity)
+        {
+            if (entity != null && entity.IsAlive)
+            {
+                entity.ApplyStatus(statusEffect, duration, baseValue);
+            }
         }
     }
 }

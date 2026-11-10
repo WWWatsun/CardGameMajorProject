@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Game.Core.Cards;
@@ -22,6 +23,7 @@ namespace Game.Gameplay.Combat.Entities
         [SerializeField] protected int currentHp = 100;
 
         protected readonly Dictionary<StatusEffectType, float> _activeStatuses = new Dictionary<StatusEffectType, float>();
+        protected readonly Dictionary<StatusEffectType, Coroutine> _activeDotCoroutines = new Dictionary<StatusEffectType, Coroutine>();
 
         public string EntityId => entityId;
         public string EntityName => entityName;
@@ -163,6 +165,7 @@ namespace Game.Gameplay.Combat.Entities
         public virtual void Revive(int health = -1)
         {
             currentHp = health > 0 ? Mathf.Min(health, maxHp) : maxHp;
+            StopAllDots();
             _activeStatuses.Clear();
             gameObject.SetActive(true);
 
@@ -200,10 +203,22 @@ namespace Game.Gameplay.Combat.Entities
             {
                 OnShieldChanged?.Invoke(CurrentShield);
             }
+
+            // Handle the 3 DoT effects: Burn, Poison, Bleed
+            if (IsDotStatus(statusEffect.StatusType))
+            {
+                StartDot(statusEffect, duration, flatValue);
+            }
         }
 
         public virtual void RemoveStatus(StatusEffectType statusType)
         {
+            if (_activeDotCoroutines.TryGetValue(statusType, out var routine) && routine != null)
+            {
+                StopCoroutine(routine);
+                _activeDotCoroutines.Remove(statusType);
+            }
+
             if (_activeStatuses.ContainsKey(statusType))
             {
                 _activeStatuses.Remove(statusType);
@@ -220,8 +235,77 @@ namespace Game.Gameplay.Combat.Entities
             return _activeStatuses.ContainsKey(statusType);
         }
 
+        #region Damage Over Time (DoT) System
+
+        private void StartDot(StatusEffectSO statusEffect, float duration, float flatValue)
+        {
+            if (!gameObject.activeInHierarchy) return;
+
+            StatusEffectType type = statusEffect.StatusType;
+
+            // If already ticking, stop the previous routine so the duration refreshes
+            if (_activeDotCoroutines.TryGetValue(type, out var existing) && existing != null)
+            {
+                StopCoroutine(existing);
+            }
+
+            _activeDotCoroutines[type] = StartCoroutine(DotRoutine(statusEffect, duration, flatValue));
+        }
+
+        private IEnumerator DotRoutine(StatusEffectSO statusEffect, float duration, float flatValue)
+        {
+            float elapsed = 0f;
+            float interval = statusEffect.TickInterval > 0f ? statusEffect.TickInterval : 1f;
+            int tickDamage = Mathf.Max(1, Mathf.RoundToInt(flatValue > 0f ? flatValue : 5f));
+            ElementType element = GetDotElement(statusEffect.StatusType);
+
+            while (elapsed < duration && IsAlive)
+            {
+                yield return new WaitForSeconds(interval);
+                elapsed += interval;
+
+                if (!IsAlive) break;
+
+                // Deal periodic DoT damage directly to this entity
+                TakeDamage(new DamageInfo(null, tickDamage, element, false, 0f));
+                Debug.Log($"<color=#ff4444>[DoT Tick] {EntityName} took {tickDamage} {element} dmg from {statusEffect.StatusType} ({elapsed:F1}/{duration:F1}s)</color>");
+            }
+
+            _activeDotCoroutines.Remove(statusEffect.StatusType);
+            RemoveStatus(statusEffect.StatusType);
+        }
+
+        protected virtual void StopAllDots()
+        {
+            foreach (var routine in _activeDotCoroutines.Values)
+            {
+                if (routine != null) StopCoroutine(routine);
+            }
+            _activeDotCoroutines.Clear();
+        }
+
+        private static bool IsDotStatus(StatusEffectType type)
+        {
+            return type == StatusEffectType.Burn ||
+                   type == StatusEffectType.Poison ||
+                   type == StatusEffectType.Bleed;
+        }
+
+        private static ElementType GetDotElement(StatusEffectType type)
+        {
+            switch (type)
+            {
+                case StatusEffectType.Burn: return ElementType.Fire;
+                case StatusEffectType.Poison: return ElementType.Earth;
+                default: return ElementType.Neutral; // Bleed / Physical
+            }
+        }
+
+        #endregion
+
         protected virtual void Die()
         {
+            StopAllDots();
             OnDeath?.Invoke();
             Debug.Log($"[{EntityName}] has been defeated.");
         }
