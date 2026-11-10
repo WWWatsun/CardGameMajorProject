@@ -95,6 +95,7 @@ namespace Game.Gameplay.Combat.Entities
         public virtual void SetHealthDirectly(int newHp, bool forceNotify = false)
         {
             newHp = Mathf.Clamp(newHp, 0, maxHp);
+            int damageTaken = currentHp - newHp;
             bool hpChanged = (currentHp != newHp);
             bool wasDead = !IsAlive;
 
@@ -104,6 +105,11 @@ namespace Game.Gameplay.Combat.Entities
             {
                 Revive(newHp);
                 return;
+            }
+
+            if (damageTaken > 0 && !wasDead)
+            {
+                OnDamageTaken?.Invoke(new DamageInfo(null, damageTaken, ElementType.Neutral));
             }
 
             if (hpChanged || forceNotify)
@@ -123,7 +129,7 @@ namespace Game.Gameplay.Combat.Entities
             _activeStatuses.Clear();
             gameObject.SetActive(true);
 
-            var visualAnim = GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+            var visualAnim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
             if (visualAnim != null)
             {
                 visualAnim.ResetVisualState(forceRevive: true);

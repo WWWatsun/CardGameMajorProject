@@ -111,6 +111,39 @@ namespace Game.Core.Deck
         }
 
         /// <summary>
+        /// Loại bỏ một lá bài bị lệch khỏi tay khi Reconcile với Server Snapshot.
+        /// </summary>
+        public bool RemoveReconciledHandCard(RuntimeCard card)
+        {
+            if (card == null) return false;
+            return _hand.Remove(card);
+        }
+
+        /// <summary>
+        /// Thêm một lá bài từ Server Snapshot vào tay Client (kích hoạt OnCardDrawn nếu là bài mới rút từ Server).
+        /// </summary>
+        public void AddReconciledHandCard(RuntimeCard card, bool triggerDrawEvent = true)
+        {
+            if (card == null || _hand.Contains(card)) return;
+            _hand.Add(card);
+            if (triggerDrawEvent)
+            {
+                OnCardDrawn?.Invoke(card);
+            }
+        }
+
+        /// <summary>
+        /// Phát sự kiện cập nhật Hand và số lượng bài Draw/Discard sau khi hoàn tất Reconcile với Server.
+        /// </summary>
+        public void NotifyHandReconciled(int serverDrawPileCount = -1, int serverDiscardPileCount = -1)
+        {
+            int drawCount = serverDrawPileCount >= 0 ? serverDrawPileCount : _drawPile.Count;
+            int discardCount = serverDiscardPileCount >= 0 ? serverDiscardPileCount : _discardPile.Count;
+            OnPileCountsChanged?.Invoke(drawCount, discardCount);
+            OnHandUpdated?.Invoke();
+        }
+
+        /// <summary>
         /// Updates cooldowns of cards currently in the player's hand and global cooldown.
         /// </summary>
         public void Update(float deltaTime)
@@ -227,14 +260,15 @@ namespace Game.Core.Deck
         /// 1. Validates card readiness (cooldown <= 0).
         /// 2. Executes card effects.
         /// 3. Moves card to Discard Pile.
-        /// 4. Immediately draws a replacement card into hand.
+        /// 4. Immediately draws a replacement card into hand (when drawReplacement is true; on Remote Clients drawReplacement is false so the Server's authoritative drawn card is used).
         /// </summary>
         public bool PlayCard(
             RuntimeCard card,
             ICombatEntity caster = null,
             ICombatEntity target = null,
             Vector3? aimPosition = null,
-            Vector3? aimDirection = null)
+            Vector3? aimDirection = null,
+            bool drawReplacement = true)
         {
             if (!CanPlayCard(card))
             {
@@ -301,8 +335,11 @@ namespace Game.Core.Deck
 
             OnPileCountsChanged?.Invoke(_drawPile.Count, _discardPile.Count);
 
-            // Automatically replenish hand with a new card
-            DrawCard();
+            // Automatically replenish hand with a new card when authoritative (Host / Offline)
+            if (drawReplacement)
+            {
+                DrawCard();
+            }
 
             OnHandUpdated?.Invoke();
             return true;

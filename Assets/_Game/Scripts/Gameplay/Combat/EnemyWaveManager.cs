@@ -455,7 +455,7 @@ namespace Game.Gameplay.Combat
             var targetReceiver = clone.GetComponent<CombatTargetReceiver>();
             if (targetReceiver != null) targetReceiver.BindCombatEntity(enemyComp);
 
-            var visualAnim = clone.GetComponent<EntityVisualAnimator>();
+            var visualAnim = clone.GetComponentInChildren<EntityVisualAnimator>();
             if (visualAnim != null) visualAnim.BindCombatEntity(enemyComp);
 
             return enemyComp;
@@ -496,7 +496,7 @@ namespace Game.Gameplay.Combat
             var targetReceiver = clone.GetComponent<CombatTargetReceiver>();
             if (targetReceiver != null) targetReceiver.BindCombatEntity(bossComp);
 
-            var visualAnim = clone.GetComponent<EntityVisualAnimator>();
+            var visualAnim = clone.GetComponentInChildren<EntityVisualAnimator>();
             if (visualAnim != null) visualAnim.BindCombatEntity(bossComp);
 
             var bossUI = clone.GetComponentInChildren<BossWorldUIController>(true);

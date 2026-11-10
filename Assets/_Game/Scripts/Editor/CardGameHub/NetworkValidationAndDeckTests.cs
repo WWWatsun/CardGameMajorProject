@@ -56,6 +56,7 @@ namespace Game.Editor.CardGameHub
             RunTest("22. Boss Attack Pattern: Single vs AOE Cycle Alternation", Test_BossAttackCycleAlternation, ref passed, ref failed);
             RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 20-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
             RunTest("24. FishNet Binary Serializer: Snapshot & Action Broadcast Roundtrip", Test_FishNetBroadcastBinaryRoundtrip, ref passed, ref failed);
+            RunTest("25. Server-Authoritative Hand Reconciliation & Client Prediction", Test_ServerAuthoritativeHandReconciliation_AndClientPrediction, ref passed, ref failed);
 
             if (failed == 0)
             {
@@ -677,6 +678,60 @@ namespace Game.Editor.CardGameHub
             Assert(unpacked.Snapshot.Players[1].PlayerName == "ClientPlayer", "Unpacked player name must match.");
             Assert(unpacked.Snapshot.Boss.MaxHp == 500, "Unpacked boss MaxHp must be 500.");
             session.StopSession();
+        }
+
+        private static void Test_ServerAuthoritativeHandReconciliation_AndClientPrediction()
+        {
+            var session = new HostCombatSession();
+            session.StartSession("boss_1", "Dragon", 2000, 0, 100f);
+
+            var mockCards = CreateMockDeck(10, baseCooldown: 0.5f);
+            var serverPlayer = session.AddPlayer(1, "RemoteClient", mockCards, 100, "player_1");
+
+            // Client local deck starts with random local cards that differ in GUID from Server
+            var clientDeck = new CardDeckSystem(seed: 1234);
+            clientDeck.Initialize(mockCards, startingHand: 5, maxHand: 5);
+
+            // 1. Reconcile Client initial hand to Server Snapshot
+            var snap1 = session.GenerateSnapshot();
+            var serverHand1 = snap1.Players[0].HandCards;
+
+            var staleList = clientDeck.Hand.ToList();
+            foreach (var stale in staleList)
+            {
+                clientDeck.RemoveReconciledHandCard(stale);
+            }
+            foreach (var netCard in serverHand1)
+            {
+                var synced = new RuntimeCard(mockCards[0], netCard.InstanceId, netCard.CurrentInitialCooldown);
+                clientDeck.AddReconciledHandCard(synced, triggerDrawEvent: true);
+            }
+            clientDeck.NotifyHandReconciled(snap1.Players[0].DrawPileCount, snap1.Players[0].DiscardPileCount);
+
+            Assert(clientDeck.HandCount == 5, "Client hand must have 5 reconciled cards.");
+            for (int i = 0; i < 5; i++)
+            {
+                Assert(clientDeck.Hand[i].RuntimeInstanceId == serverHand1[i].InstanceId, "Client card GUID must match Server GUID.");
+            }
+
+            // 2. Tick 0.3s on Server (remaining cooldown = 0.2s, within 0.35s LatencyToleranceSeconds!)
+            session.Tick(0.3f);
+            clientDeck.Update(0.5f); // Client sees card ready
+
+            var cardToPlay = clientDeck.Hand[0];
+            string playedGuid = cardToPlay.RuntimeInstanceId;
+
+            // Client plays card with drawReplacement: false (prediction without random local draw)
+            bool localPlayed = clientDeck.PlayCard(cardToPlay, drawReplacement: false);
+            Assert(localPlayed, "Client prediction PlayCard(drawReplacement: false) must succeed.");
+            Assert(clientDeck.HandCount == 4, "Client hand must have 4 cards while waiting for Server replacement card.");
+
+            // Server processes action within latency tolerance (0.2s <= 0.35s) and draws replacement card on Server
+            var action = new PlayCardAction(playedGuid, targetEntityId: "boss_1");
+            bool serverAccepted = session.ProcessAction(action, connectionId: 1, out var valRes);
+            Assert(serverAccepted, $"Server must accept card within latency tolerance: {valRes.Reason}");
+            Assert(serverPlayer.DeckSystem.HandCount == 5, "Server must have consumed card and drawn replacement to 5 cards.");
+            Assert(!serverPlayer.DeckSystem.Hand.Any(c => c.RuntimeInstanceId == playedGuid), "Server must have removed played card from hand even when cooldown was 0.2s.");
         }
 
         private static void Assert(bool condition, string message)

@@ -35,13 +35,14 @@ namespace Game.Presentation.Visuals
 
         private CombatEntityBase _combatEntity;
         private Tween _colorTween;
+        private bool HasValidAnimator => animator != null && animator.runtimeAnimatorController != null;
 
         private void Awake()
         {
             _initialLocalPosition = transform.localPosition;
             _initialScale = transform.localScale;
 
-            _combatEntity = GetComponent<CombatEntityBase>();
+            _combatEntity = GetComponent<CombatEntityBase>() ?? GetComponentInParent<CombatEntityBase>();
             if (_initialScale == Vector3.zero || _initialScale.x > 10f)
             {
                 _initialScale = (_combatEntity is BossCombatEntity) ? new Vector3(2.2f, 2.2f, 1f) : new Vector3(1.6f, 1.6f, 1f);
@@ -93,10 +94,10 @@ namespace Game.Presentation.Visuals
                 _combatEntity.OnDeath += HandleDeath;
             }
 
-            // Only hook Card Played if this entity is a valid, living PlayerCombatEntity
-            if (_combatEntity != null && _combatEntity is PlayerCombatEntity)
+            // Only hook Card Played if this entity is the local PlayerCombatEntity (not a RemotePlayerCombatVisual clone)
+            if (_combatEntity != null && _combatEntity is PlayerCombatEntity && _combatEntity.GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() == null)
             {
-                var deckController = FindFirstObjectByType<PlayerDeckController>();
+                var deckController = _combatEntity.GetComponent<PlayerDeckController>() ?? FindFirstObjectByType<PlayerDeckController>();
                 if (deckController != null)
                 {
                     deckController.OnCardPlayed += HandleCardPlayed;
@@ -155,6 +156,8 @@ namespace Game.Presentation.Visuals
 
         private void HandleCardPlayed(RuntimeCard card, EffectContext context)
         {
+            if (_combatEntity == null || _combatEntity.GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() != null) return;
+            if (context?.Caster != null && !ReferenceEquals(context.Caster, _combatEntity)) return;
             PlayCardCastAnimation(card, context?.PrimaryTarget);
         }
 
@@ -214,7 +217,7 @@ namespace Game.Presentation.Visuals
         public void PlayCardCastAnimation(RuntimeCard card, ICombatEntity target)
         {
             // If Animator is present, trigger Cast animation
-            if (animator != null)
+            if (HasValidAnimator)
             {
                 string triggerName = card?.Data != null && !string.IsNullOrEmpty(card.Data.AnimationTriggerName)
                     ? card.Data.AnimationTriggerName
@@ -269,7 +272,7 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void PlayBossAttackAnimation(ICombatEntity target)
         {
-            if (animator != null)
+            if (HasValidAnimator)
             {
                 animator.SetTrigger("Attack");
                 if (!useProceduralTweenWithAnimator) return;
@@ -309,7 +312,7 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void PlayBossAoeAnimation()
         {
-            if (animator != null)
+            if (HasValidAnimator)
             {
                 animator.SetTrigger("Attack");
                 if (!useProceduralTweenWithAnimator) return;
@@ -348,7 +351,7 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void PlayHitReaction()
         {
-            if (animator != null)
+            if (HasValidAnimator)
             {
                 animator.SetTrigger("Hit");
                 if (!useProceduralTweenWithAnimator) return;
@@ -363,7 +366,9 @@ namespace Game.Presentation.Visuals
             }
 
             // Wobble / shake
-            transform.DOShakePosition(0.2f, new Vector3(0.18f, 0.18f, 0f), 16, 90f);
+            KillTransformTweens();
+            transform.DOShakePosition(0.2f, new Vector3(0.18f, 0.18f, 0f), 16, 90f)
+                .OnComplete(() => transform.localPosition = _initialLocalPosition);
         }
 
         /// <summary>
@@ -371,7 +376,7 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void PlayDeathAnimation()
         {
-            if (animator != null)
+            if (HasValidAnimator)
             {
                 animator.SetTrigger("Die");
                 if (!useProceduralTweenWithAnimator) return;
@@ -421,6 +426,7 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void SetBaseColor(Color newBaseColor)
         {
+            if (_initialColor == newBaseColor && spriteRenderer != null) return;
             _initialColor = newBaseColor;
             if (spriteRenderer != null)
             {

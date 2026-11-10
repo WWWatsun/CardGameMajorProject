@@ -369,21 +369,57 @@ namespace Game.Presentation.UI
 
         private void HandleHandUpdated()
         {
-            bool hasMissingCards = false;
+            bool handChanged = false;
             if (deckController != null && deckController.Hand != null)
             {
+                // 1. Dọn dẹp các CardVisualUI không còn nằm trong Hand (ví dụ sau khi Reconcile với Server)
+                for (int i = _spawnedCards.Count - 1; i >= 0; i--)
+                {
+                    var view = _spawnedCards[i];
+                    if (view == null)
+                    {
+                        _spawnedCards.RemoveAt(i);
+                        handChanged = true;
+                        continue;
+                    }
+
+                    bool stillInHand = false;
+                    for (int h = 0; h < deckController.Hand.Count; h++)
+                    {
+                        if (deckController.Hand[h] == view.RuntimeCard)
+                        {
+                            stillInHand = true;
+                            break;
+                        }
+                    }
+
+                    if (!stillInHand)
+                    {
+                        if (_hoveredCard == view) _hoveredCard = null;
+                        if (_draggedCard == view) _draggedCard = null;
+                        _newlySpawnedCards.Remove(view);
+                        _spawnedCards.RemoveAt(i);
+                        if (view.gameObject != null)
+                        {
+                            Destroy(view.gameObject);
+                        }
+                        handChanged = true;
+                    }
+                }
+
+                // 2. Spawn các lá bài mới chưa có CardVisualUI trên màn hình
                 for (int i = 0; i < deckController.Hand.Count; i++)
                 {
                     var handCard = deckController.Hand[i];
                     if (handCard != null && FindCardView(handCard) == null)
                     {
                         SpawnCardVisual(handCard, immediate: false);
-                        hasMissingCards = true;
+                        handChanged = true;
                     }
                 }
             }
 
-            if (hasMissingCards)
+            if (handChanged)
             {
                 UpdateCardLayout(immediate: false);
             }

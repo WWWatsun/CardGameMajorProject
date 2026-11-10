@@ -134,7 +134,7 @@ namespace Game.Gameplay.Combat.Entities
 
                 if (data.TintColor != default && data.TintColor.a > 0.01f)
                 {
-                    var anim = GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+                    var anim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
                     if (anim != null) anim.SetBaseColor(data.TintColor);
                     else
                     {
@@ -178,7 +178,7 @@ namespace Game.Gameplay.Combat.Entities
         protected override void Die()
         {
             base.Die();
-            var anim = GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+            var anim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
             if (anim != null)
             {
                 anim.PlayDeathAnimation();

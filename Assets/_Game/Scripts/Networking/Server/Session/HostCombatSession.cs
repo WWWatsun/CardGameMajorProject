@@ -145,6 +145,14 @@ namespace Game.Networking.Server.Session
                     {
                         cardsToUse = manager.CachedStarterCards;
                     }
+                    if (cardsToUse == null)
+                    {
+                        var defaultPrebuilt = SelectedDeckHolder.GetPrebuiltDeck(0);
+                        if (defaultPrebuilt != null && defaultPrebuilt.Cards != null && defaultPrebuilt.Cards.Count > 0)
+                        {
+                            cardsToUse = defaultPrebuilt.Cards;
+                        }
+                    }
 #if UNITY_EDITOR
                     if (cardsToUse == null)
                     {
@@ -188,8 +196,7 @@ namespace Game.Networking.Server.Session
                     var rc = new RuntimeCard(cardData);
                     if (!string.IsNullOrEmpty(instId))
                     {
-                        var field = typeof(RuntimeCard).GetField("runtimeInstanceId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        field?.SetValue(rc, instId);
+                        rc.SetRuntimeInstanceId(instId);
                     }
                     if (cooldowns != null && i < cooldowns.Length)
                     {
@@ -700,6 +707,9 @@ namespace Game.Networking.Server.Session
                     }
                 }
 
+                // Đảm bảo lá bài đã qua bước ActionValidator (có dung sai LatencyToleranceSeconds) luôn đủ điều kiện thi triển và rút lá mới trên Server
+                targetCard.CompleteInitialCooldown();
+
                 if (player.DeckSystem.IsInHand(targetCard))
                 {
                     player.DeckSystem.PlayCard(targetCard, casterEntity, targetEntity);
@@ -707,11 +717,13 @@ namespace Game.Networking.Server.Session
                 else if (action.HandIndex >= 0 && action.HandIndex < player.DeckSystem.HandCount)
                 {
                     var handCard = player.DeckSystem.Hand[action.HandIndex];
+                    handCard?.CompleteInitialCooldown();
                     player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
                 }
                 else if (player.DeckSystem.HandCount > 0)
                 {
                     var handCard = player.DeckSystem.Hand[0];
+                    handCard?.CompleteInitialCooldown();
                     player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
                 }
             }

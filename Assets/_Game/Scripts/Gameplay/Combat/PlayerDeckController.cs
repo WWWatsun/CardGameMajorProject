@@ -151,7 +151,6 @@ namespace Game.Gameplay.Combat
             _deckSystem.OnHandUpdated += () =>
             {
                 OnHandUpdated?.Invoke();
-                SyncHandWithServer();
             };
             _deckSystem.OnPileCountsChanged += (draw, discard) => OnPileCountsChanged?.Invoke(draw, discard);
         }
@@ -195,8 +194,6 @@ namespace Game.Gameplay.Combat
             _deckSystem.Initialize(deckCards, startingHand: handSize, maxHand: handSize);
 
             Debug.Log($"[PlayerDeckController] Initialized deck with {deckCards.Count} cards. Drawn initial {HandCount} cards into hand. Draw Pile: {DrawPileCount}.");
-
-            SyncHandWithServer();
         }
 
         /// <summary>
@@ -262,8 +259,10 @@ namespace Game.Gameplay.Combat
                     {
                         if (!manager.IsHost)
                         {
-                            // Trên Remote Client: Discard cục bộ dự đoán (Prediction)
-                            _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection);
+                            // Trên Remote Client: Tiêu thụ thẻ bài dự đoán (Client Prediction) để phản hồi hiệu ứng tức thì,
+                            // nhưng KHÔNG tự rút lá bài ngẫu nhiên ở local (drawReplacement: false) để tránh lệch GUID với Server.
+                            // Lá bài rút mới sẽ được đồng bộ Authoritative từ Server qua SnapshotBroadcast.
+                            _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection, drawReplacement: false);
                         }
                         return true;
                     }
@@ -271,8 +270,8 @@ namespace Game.Gameplay.Combat
                 }
             }
 
-            // Fallback nếu không kết nối mạng
-            return _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection);
+            // Fallback nếu không kết nối mạng (Singleplayer / Offline)
+            return _deckSystem.PlayCard(card, caster, target, aimPosition, aimDirection, drawReplacement: true);
         }
 
         /// <summary>

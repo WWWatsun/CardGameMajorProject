@@ -45,7 +45,7 @@ namespace Game.Gameplay.Combat.Visuals
 
             // Lấy hoặc tự động gán các components
             if (combatEntity == null) combatEntity = GetComponent<PlayerCombatEntity>();
-            if (visualAnimator == null) visualAnimator = GetComponent<EntityVisualAnimator>();
+            if (visualAnimator == null) visualAnimator = GetComponentInChildren<EntityVisualAnimator>();
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             if (healthBarUI == null) healthBarUI = GetComponentInChildren<EntityWorldHealthBarUI>();
 

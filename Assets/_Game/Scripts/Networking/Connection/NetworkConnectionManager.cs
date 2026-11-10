@@ -188,7 +188,7 @@ namespace Game.Networking.Connection
             DiscoveryService.StartAdvertising(BuildRoomAdvertisement());
         }
 
-        private void RefreshRoomAdvertisement()
+        public void RefreshRoomAdvertisement()
         {
             if (!IsHost || DiscoveryService == null || string.IsNullOrEmpty(RoomId))
             {
@@ -341,7 +341,7 @@ namespace Game.Networking.Connection
                 tugboat.SetMaximumClients(4);
             }
 
-            if (netManager != null && netManager.Initialized && !_fishNetEventsHooked)
+            if (netManager != null && netManager.ServerManager != null && netManager.ClientManager != null && !_fishNetEventsHooked)
             {
                 _fishNetEventsHooked = true;
                 netManager.ServerManager.OnAuthenticationResult += HandleServerAuthenticationResult;
@@ -473,13 +473,70 @@ namespace Game.Networking.Connection
             catch { }
         }
 
+        public static string GetLocalIpAddress()
+        {
+            try
+            {
+                foreach (var ip in System.Net.Dns.GetHostEntry(System.Net.Dns.GetHostName()).AddressList)
+                {
+                    if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(ip))
+                        return ip.ToString();
+                }
+            }
+            catch { }
+            return "127.0.0.1";
+        }
+
+        public static bool TryResolveEndpoint(string rawHost, ushort defaultPort, out string resolvedIp, out ushort resolvedPort)
+        {
+            resolvedPort = defaultPort;
+            string host = string.IsNullOrWhiteSpace(rawHost) ? "127.0.0.1" : rawHost.Trim();
+
+            int colonIdx = host.LastIndexOf(':');
+            if (colonIdx > 0 && colonIdx < host.Length - 1 && ushort.TryParse(host.Substring(colonIdx + 1), out ushort parsedPort))
+            {
+                host = host.Substring(0, colonIdx).Trim();
+                resolvedPort = parsedPort;
+            }
+
+            if (System.Net.IPAddress.TryParse(host, out _))
+            {
+                resolvedIp = host;
+                return true;
+            }
+
+            try
+            {
+                var addrs = System.Net.Dns.GetHostAddresses(host);
+                foreach (var a in addrs)
+                {
+                    if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    {
+                        resolvedIp = a.ToString();
+                        return true;
+                    }
+                }
+                if (addrs.Length > 0)
+                {
+                    resolvedIp = addrs[0].ToString();
+                    return true;
+                }
+            }
+            catch { }
+
+            resolvedIp = host;
+            return false;
+        }
+
         /// <summary>
         /// Khởi chạy Host (vừa là Server vừa là Local Player 1).
         /// Tự động trích xuất thông số thực tế từ BossCombatEntity (500 HP) và PlayerCombatEntity trong Scene.
         /// </summary>
-        public void StartHost(string bossName = null, int bossHp = -1, int bossShield = 0)
+        public void StartHost(string bossName = null, int bossHp = -1, int bossShield = 0, ushort port = 0)
         {
             EnsureNetworkComponentsInitialized();
+
+            if (port > 0) serverPort = port;
 
             var netManager = InstanceFinder.NetworkManager;
             if (netManager == null)
@@ -598,8 +655,9 @@ namespace Game.Networking.Connection
         {
             EnsureNetworkComponentsInitialized();
 
-            string targetIp = string.IsNullOrEmpty(ipAddress) ? defaultServerIp : ipAddress;
-            ushort targetPort = port > 0 ? port : ((targetIp == "127.0.0.1" || targetIp == "localhost") ? GetLastActiveHostPort(serverPort) : serverPort);
+            string rawHost = string.IsNullOrEmpty(ipAddress) ? defaultServerIp : ipAddress;
+            ushort initialPort = port > 0 ? port : ((rawHost == "127.0.0.1" || rawHost == "localhost") ? GetLastActiveHostPort(serverPort) : serverPort);
+            TryResolveEndpoint(rawHost, initialPort, out string targetIp, out ushort targetPort);
             serverPort = targetPort;
 
             var netManager = InstanceFinder.NetworkManager;
@@ -681,6 +739,7 @@ namespace Game.Networking.Connection
             IsInCombatScene = false;
             _syncedRoomMembers.Clear();
             _playerSelections.Clear();
+            _disconnectedClientIds.Clear();
 
             var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
             bridge?.ResetCombatSceneState();
@@ -712,8 +771,8 @@ namespace Game.Networking.Connection
             Debug.Log($"<color=#55ff55><b>[NetworkConnectionManager] Local Client ({myId}) successfully connected to Host session!</b></color>");
 
             NetworkCombatBridge.Instance?.SetLocalClientId(myId);
-            NetworkActionDispatcher.Instance?.RegisterClientHandToServer();
             NetworkActionDispatcher.Instance?.RequestRoomMembers();
+            NetworkActionDispatcher.Instance?.RequestSnapshot();
             OnClientConnected?.Invoke(myId);
         }
 
@@ -726,13 +785,28 @@ namespace Game.Networking.Connection
             }
         }
 
+        private readonly HashSet<ulong> _disconnectedClientIds = new HashSet<ulong>();
+
         private void HandleClientConnected(ulong clientId)
         {
             Debug.Log($"[NetworkConnectionManager] Client connected: {clientId}");
+            _disconnectedClientIds.Remove(clientId);
 
             if (IsHost && HostSession != null && clientId != 0)
             {
-                HostSession.AddPlayer(clientId, $"Player {clientId}", CachedStarterCards, 100);
+                var selection = GetPlayerSelection(clientId);
+                var deckData = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(selection.LeaderIndex);
+                var cardsToUse = (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
+                    ? deckData.Cards
+                    : CachedStarterCards;
+                HostSession.AddPlayer(clientId, $"Player {clientId}", cardsToUse, 100);
+
+                if (IsInCombatScene)
+                {
+                    var snapshot = HostSession.GenerateSnapshot();
+                    NetworkCombatBridge.Instance?.ApplySnapshot(snapshot);
+                    NetworkActionDispatcher.Instance?.HandleServerSnapshotGenerated(snapshot);
+                }
             }
 
             if (IsHost)
@@ -748,9 +822,14 @@ namespace Game.Networking.Connection
         private void HandleClientDisconnected(ulong clientId)
         {
             Debug.Log($"[NetworkConnectionManager] Client disconnected: {clientId}");
-            if (IsHost && HostSession != null)
+            if (IsHost)
             {
-                HostSession.RemovePlayer(clientId);
+                if (clientId != 0)
+                {
+                    _disconnectedClientIds.Add(clientId);
+                    _playerSelections.Remove(clientId);
+                }
+                HostSession?.RemovePlayer(clientId);
                 var connectedList = GetConnectedClientIds();
                 NetworkActionDispatcher.Instance?.BroadcastRoomMembers(connectedList.ToArray());
                 RefreshRoomAdvertisement();
@@ -778,7 +857,11 @@ namespace Game.Networking.Connection
                         Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Initial connection failed. Returning to Lobby...</color>");
                         Disconnect();
                         LobbyLaunchConfig.LastErrorMessage = $"Could not connect to Host on port {serverPort}. Make sure Host is running!";
-                        UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                        OnDisconnectedFromServer?.Invoke();
+                        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby_Viet")
+                        {
+                            UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                        }
                     }
                 }
             }
@@ -814,7 +897,9 @@ namespace Game.Networking.Connection
                     {
                         foreach (var kvp in netManager.ServerManager.Clients)
                         {
+                            if (kvp.Value == null || !kvp.Value.IsActive || kvp.Value.Disconnecting) continue;
                             ulong cid = (ulong)Mathf.Max(0, kvp.Key);
+                            if (cid != 0 && _disconnectedClientIds.Contains(cid)) continue;
                             if (!list.Contains(cid))
                             {
                                 list.Add(cid);
@@ -923,10 +1008,13 @@ namespace Game.Networking.Connection
                     string pName = (cId == 0) ? $"Host ({leaderName})" : $"Player {cId} ({leaderName})";
 
                     var existingPlayer = HostSession.GetPlayer(cId);
+                    var cardsForPlayer = (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
+                        ? deckData.Cards
+                        : CachedStarterCards;
                     if (existingPlayer == null)
                     {
                         CardDeckSystem customDeck = (cId == 0 && deckController != null) ? deckController.DeckSystem : null;
-                        HostSession.AddPlayer(cId, pName, deckData?.Cards, finalMaxHp, $"player_{cId}", customDeck);
+                        HostSession.AddPlayer(cId, pName, cardsForPlayer, finalMaxHp, $"player_{cId}", customDeck);
                     }
                     else
                     {
@@ -937,10 +1025,10 @@ namespace Game.Networking.Connection
                         {
                             existingPlayer.DeckSystem = deckController.DeckSystem;
                         }
-                        else if (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
+                        else if (cardsForPlayer != null && cardsForPlayer.Count > 0)
                         {
                             existingPlayer.DeckSystem = new CardDeckSystem();
-                            existingPlayer.DeckSystem.Initialize(deckData.Cards, startingHand: 5, maxHand: 5);
+                            existingPlayer.DeckSystem.Initialize(cardsForPlayer, startingHand: 5, maxHand: 5);
                         }
                     }
 
@@ -992,7 +1080,7 @@ namespace Game.Networking.Connection
                 }
 
                 var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
-                dispatcher?.RegisterClientHandToServer();
+                dispatcher?.RequestSnapshot();
             }
         }
 

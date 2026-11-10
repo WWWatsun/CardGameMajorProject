@@ -52,6 +52,8 @@ namespace Game.Networking.Connection
 
         private readonly Dictionary<ulong, RemotePlayerCombatVisual> _remotePlayers = new Dictionary<ulong, RemotePlayerCombatVisual>();
         private readonly Dictionary<string, EnemyCombatEntity> _enemies = new Dictionary<string, EnemyCombatEntity>();
+        private readonly Dictionary<string, float> _pendingPlayedCardIds = new Dictionary<string, float>();
+        private const float PendingPlayCardWindowSeconds = 0.6f;
 
         public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
         public IReadOnlyDictionary<string, EnemyCombatEntity> Enemies => _enemies;
@@ -82,6 +84,25 @@ namespace Game.Networking.Connection
             {
                 if (kvp.Value != null && kvp.Value.EntityId.Equals(entityId, StringComparison.OrdinalIgnoreCase))
                     return kvp.Value;
+            }
+            return null;
+        }
+
+        public ICombatEntity GetCombatEntity(string entityId)
+        {
+            if (string.IsNullOrEmpty(entityId)) return bossEntity;
+            if (bossEntity != null && (string.Equals(bossEntity.EntityId, entityId, StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(entityId, "boss", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(entityId, "boss_1", StringComparison.OrdinalIgnoreCase)))
+                return bossEntity;
+            var enemy = GetEnemyEntity(entityId);
+            if (enemy != null) return enemy;
+            if (localPlayerEntity != null && string.Equals(localPlayerEntity.EntityId, entityId, StringComparison.OrdinalIgnoreCase))
+                return localPlayerEntity;
+            foreach (var kvp in _remotePlayers)
+            {
+                if (kvp.Value != null && kvp.Value.CombatEntity != null && string.Equals(kvp.Value.CombatEntity.EntityId, entityId, StringComparison.OrdinalIgnoreCase))
+                    return kvp.Value.CombatEntity;
             }
             return null;
         }
@@ -238,7 +259,7 @@ namespace Game.Networking.Connection
             slotIndex = Mathf.Clamp(slotIndex, 0, PartySlots.Length - 1);
             localPlayerEntity.transform.position = PartySlots[slotIndex];
 
-            var anim = localPlayerEntity.GetComponent<EntityVisualAnimator>();
+            var anim = localPlayerEntity.GetComponentInChildren<EntityVisualAnimator>();
             if (anim != null)
             {
                 anim.SetBaseColor(PlayerColors[slotIndex]);
@@ -286,7 +307,11 @@ namespace Game.Networking.Connection
             }
             else if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsReady)
             {
-                // Remote Client gửi ServerRpc lên Host
+                // Remote Client gửi Broadcast lên Host và đánh dấu thẻ đang chờ Server xác nhận
+                if (!string.IsNullOrEmpty(cardInstanceId))
+                {
+                    _pendingPlayedCardIds[cardInstanceId] = Time.unscaledTime;
+                }
                 NetworkActionDispatcher.Instance.SendPlayCardAction(action);
                 return true;
             }
@@ -294,11 +319,29 @@ namespace Game.Networking.Connection
         }
 
         /// <summary>
-        /// Hiển thị thông báo khi hành động bị Server từ chối.
+        /// Hiển thị thông báo khi hành động bị Server từ chối và khôi phục lại bài trên tay theo trạng thái Server.
         /// </summary>
         public void NotifyActionRejected(string reason)
         {
             Debug.LogWarning($"[NetworkCombatBridge] Action Rejected by Server: {reason}");
+            _pendingPlayedCardIds.Clear();
+
+            // Rollback trạng thái bài trên tay của Remote Client về đúng Snapshot mới nhất của Server
+            var manager = NetworkConnectionManager.Instance;
+            bool isHost = manager != null && manager.IsHost;
+            if (!isHost && HasSnapshot && LatestSnapshot.Players != null)
+            {
+                ulong myId = LocalClientId;
+                for (int i = 0; i < LatestSnapshot.Players.Length; i++)
+                {
+                    if (LatestSnapshot.Players[i].ClientId == myId)
+                    {
+                        ValidateAndReconcileHand(LatestSnapshot.Players[i], isHost: false);
+                        break;
+                    }
+                }
+            }
+
             if (invalidBanner != null)
             {
                 invalidBanner.Show(reason);
@@ -316,6 +359,7 @@ namespace Game.Networking.Connection
         {
             HasSnapshot = false;
             LatestSnapshot = default;
+            _pendingPlayedCardIds.Clear();
 
             foreach (var kvp in _remotePlayers)
             {
@@ -474,7 +518,7 @@ namespace Game.Networking.Connection
                 }
 
                 // Luôn khôi phục visual scale nếu bị lệch
-                var anim = bossEntity.GetComponent<Game.Presentation.Visuals.EntityVisualAnimator>();
+                var anim = bossEntity.GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
                 if (anim != null && (bossEntity.transform.localScale == Vector3.zero || bossEntity.transform.localScale.x > 5f))
                 {
                     anim.ResetVisualState();
@@ -537,7 +581,7 @@ namespace Game.Networking.Connection
 
                     // Đặt vị trí và màu sắc theo đội hình
                     localPlayerEntity.transform.position = PartySlots[slotIndex];
-                    var anim = localPlayerEntity.GetComponent<EntityVisualAnimator>();
+                    var anim = localPlayerEntity.GetComponentInChildren<EntityVisualAnimator>();
                     if (anim != null)
                     {
                         anim.SetBaseColor(PlayerColors[slotIndex]);
@@ -579,7 +623,7 @@ namespace Game.Networking.Connection
                     }
 
                     // Xác thực và điều hòa Cooldowns & Cards trong tay
-                    ValidateAndReconcileHand(playerDto);
+                    ValidateAndReconcileHand(playerDto, isHost);
                 }
                 else
                 {
@@ -615,7 +659,7 @@ namespace Game.Networking.Connection
 
             // Remote Player không cần PlayerDeckController vì Remote Client tự chạy deck của riêng họ
             var deckCtrl = clone.GetComponent<PlayerDeckController>();
-            if (deckCtrl != null) Destroy(deckCtrl);
+            if (deckCtrl != null) DestroyImmediate(deckCtrl);
 
             var cloneSr = clone.GetComponentInChildren<SpriteRenderer>();
             if (cloneSr != null)
@@ -633,38 +677,152 @@ namespace Game.Networking.Connection
             return remoteVisual;
         }
 
-        private void ValidateAndReconcileHand(PlayerNetworkDto playerDto)
+        private void ValidateAndReconcileHand(PlayerNetworkDto playerDto, bool isHost = false)
         {
             if (deckController == null || deckController.DeckSystem == null || playerDto.HandCards == null) return;
 
-            var localHand = deckController.DeckSystem.Hand;
+            var deckSystem = deckController.DeckSystem;
+            var localHand = deckSystem.Hand;
 
-            // 1. Đồng bộ Cooldown cho các lá bài đang có
-            foreach (var netCard in playerDto.HandCards)
+            // Trên Host: HostSession dùng chung tham chiếu CardDeckSystem với local player nên chỉ cần đồng bộ Cooldown nếu lệch
+            if (isHost)
             {
+                foreach (var netCard in playerDto.HandCards)
+                {
+                    for (int h = 0; h < localHand.Count; h++)
+                    {
+                        if (localHand[h] != null && localHand[h].RuntimeInstanceId == netCard.InstanceId)
+                        {
+                            if (Mathf.Abs(localHand[h].CurrentInitialCooldown - netCard.CurrentInitialCooldown) > 0.15f)
+                            {
+                                localHand[h].SetInitialCooldownDirectly(netCard.CurrentInitialCooldown);
+                            }
+                            break;
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Trên Remote Client: Server là Single Source of Truth cho toàn bộ danh sách bài trên tay (InstanceId, CardId, Cooldown)
+            float now = Time.unscaledTime;
+            var serverCardIds = new HashSet<string>();
+            for (int i = 0; i < playerDto.HandCards.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(playerDto.HandCards[i].InstanceId))
+                {
+                    serverCardIds.Add(playerDto.HandCards[i].InstanceId);
+                }
+            }
+
+            // 1. Dọn dẹp danh sách thẻ đang chờ xác nhận (_pendingPlayedCardIds) nếu Server đã xử lý xong hoặc đã hết hạn chờ
+            if (_pendingPlayedCardIds.Count > 0)
+            {
+                var toClear = new List<string>();
+                foreach (var kvp in _pendingPlayedCardIds)
+                {
+                    if (!serverCardIds.Contains(kvp.Key) || (now - kvp.Value) > PendingPlayCardWindowSeconds)
+                    {
+                        toClear.Add(kvp.Key);
+                    }
+                }
+                for (int i = 0; i < toClear.Count; i++)
+                {
+                    _pendingPlayedCardIds.Remove(toClear[i]);
+                }
+            }
+
+            bool handStructureChanged = false;
+
+            // 2. Xóa các lá bài cục bộ bị lệch (không tồn tại trong Hand của Server)
+            var staleCards = new List<Game.Core.Cards.RuntimeCard>();
+            for (int h = 0; h < localHand.Count; h++)
+            {
+                var localCard = localHand[h];
+                if (localCard == null || !serverCardIds.Contains(localCard.RuntimeInstanceId))
+                {
+                    staleCards.Add(localCard);
+                }
+            }
+            for (int i = 0; i < staleCards.Count; i++)
+            {
+                if (deckSystem.RemoveReconciledHandCard(staleCards[i]))
+                {
+                    handStructureChanged = true;
+                }
+            }
+
+            // 3. Đồng bộ Cooldown cho bài đã có hoặc thêm bài mới rút từ Server
+            for (int i = 0; i < playerDto.HandCards.Length; i++)
+            {
+                var netCard = playerDto.HandCards[i];
+                if (string.IsNullOrEmpty(netCard.InstanceId)) continue;
+
+                // Nếu lá bài này vừa được Client đánh ra và đang chờ Server xử lý gói tin (tránh hiện tượng nháy bài do snapshot cũ trên đường truyền)
+                if (_pendingPlayedCardIds.ContainsKey(netCard.InstanceId))
+                {
+                    continue;
+                }
+
+                Game.Core.Cards.RuntimeCard existingCard = null;
                 for (int h = 0; h < localHand.Count; h++)
                 {
                     if (localHand[h] != null && localHand[h].RuntimeInstanceId == netCard.InstanceId)
                     {
-                        // Nếu lệch quá 0.15s, đồng bộ lại về giờ Server chính xác
-                        if (Mathf.Abs(localHand[h].CurrentInitialCooldown - netCard.CurrentInitialCooldown) > 0.15f)
-                        {
-                            localHand[h].SetInitialCooldownDirectly(netCard.CurrentInitialCooldown);
-                        }
+                        existingCard = localHand[h];
                         break;
+                    }
+                }
+
+                if (existingCard != null)
+                {
+                    // Nếu lệch quá 0.15s, đồng bộ lại về giờ Server chính xác
+                    if (Mathf.Abs(existingCard.CurrentInitialCooldown - netCard.CurrentInitialCooldown) > 0.15f)
+                    {
+                        existingCard.SetInitialCooldownDirectly(netCard.CurrentInitialCooldown);
+                    }
+                }
+                else
+                {
+                    // Bài mới do Server rút (hoặc khôi phục sau khi bị Reject / đồng bộ đầu trận)
+                    var cardData = ResolveClientCardData(netCard.CardId, netCard.CardName);
+                    if (cardData != null)
+                    {
+                        var syncedCard = new Game.Core.Cards.RuntimeCard(cardData, netCard.InstanceId, netCard.CurrentInitialCooldown);
+                        deckSystem.AddReconciledHandCard(syncedCard, triggerDrawEvent: true);
+                        handStructureChanged = true;
                     }
                 }
             }
 
-            // 2. Bù bài mới nếu Server có nhiều bài trên tay hơn Client cục bộ (do vừa đánh bài và Server rút lá mới)
-            if (localHand.Count < playerDto.HandCards.Length)
+            if (handStructureChanged)
             {
-                int missingCount = playerDto.HandCards.Length - localHand.Count;
-                for (int i = 0; i < missingCount; i++)
+                deckSystem.NotifyHandReconciled(playerDto.DrawPileCount, playerDto.DiscardPileCount);
+            }
+        }
+
+        private Game.Core.Cards.CardDataSO ResolveClientCardData(string cardId, string cardName)
+        {
+            var data = HostCombatSession.ResolveCardData(cardId, cardName, null);
+            if (data != null) return data;
+
+            if (deckController != null)
+            {
+                var localCards = deckController.ResolveDeckCards();
+                if (localCards != null)
                 {
-                    deckController.DeckSystem.DrawCard();
+                    for (int i = 0; i < localCards.Count; i++)
+                    {
+                        if (localCards[i] != null &&
+                            (HostCombatSession.IsCardMatch(localCards[i], cardId) || HostCombatSession.IsCardMatch(localCards[i], cardName)))
+                        {
+                            return localCards[i];
+                        }
+                    }
+                    if (localCards.Count > 0) return localCards[0];
                 }
             }
+            return null;
         }
 
         private void ProcessCombatEvent(CombatEventDto evt)
@@ -674,6 +832,12 @@ namespace Game.Networking.Connection
                 case CombatEventType.DamageDealt:
                     Debug.Log($"<color=#ff5555>[CombatEvent] {evt.SourceEntityId} dealt {evt.Value} dmg to {evt.TargetEntityId} ({evt.MetaData})</color>");
 
+                    // Kích hoạt hit shake / reaction cho entity nhận sát thương
+                    if (evt.Value > 0)
+                    {
+                        GetCombatEntity(evt.TargetEntityId)?.Transform?.GetComponentInChildren<EntityVisualAnimator>()?.PlayHitReaction();
+                    }
+
                     // Nếu SourceEntityId là Remote Player -> Kích hoạt animation tung chiêu lướt lên Boss/Enemy
                     if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("player_"))
                     {
@@ -682,12 +846,7 @@ namespace Game.Networking.Connection
                             var remoteVisual = kvp.Value;
                             if (remoteVisual != null && remoteVisual.CombatEntity != null && remoteVisual.CombatEntity.EntityId == evt.SourceEntityId)
                             {
-                                ICombatEntity targetEnt = bossEntity;
-                                if (!string.IsNullOrEmpty(evt.TargetEntityId))
-                                {
-                                    var enemyEnt = GetEnemyEntity(evt.TargetEntityId);
-                                    if (enemyEnt != null) targetEnt = enemyEnt;
-                                }
+                                ICombatEntity targetEnt = GetCombatEntity(evt.TargetEntityId) ?? bossEntity;
                                 remoteVisual.TriggerCardCast(null, targetEnt);
                                 break;
                             }
@@ -699,25 +858,10 @@ namespace Game.Networking.Connection
                         var enemyEnt = GetEnemyEntity(evt.SourceEntityId);
                         if (enemyEnt != null)
                         {
-                            ICombatEntity targetPlayer = null;
-                            if (localPlayerEntity != null && localPlayerEntity.EntityId == evt.TargetEntityId)
-                            {
-                                targetPlayer = localPlayerEntity;
-                            }
-                            else
-                            {
-                                foreach (var kvp in _remotePlayers)
-                                {
-                                    if (kvp.Value != null && kvp.Value.CombatEntity != null && kvp.Value.CombatEntity.EntityId == evt.TargetEntityId)
-                                    {
-                                        targetPlayer = kvp.Value.CombatEntity;
-                                        break;
-                                    }
-                                }
-                            }
+                            ICombatEntity targetPlayer = GetCombatEntity(evt.TargetEntityId);
                             if (targetPlayer != null)
                             {
-                                var anim = enemyEnt.GetComponent<EntityVisualAnimator>();
+                                var anim = enemyEnt.GetComponentInChildren<EntityVisualAnimator>();
                                 anim?.PlayBossAttackAnimation(targetPlayer);
                             }
                         }

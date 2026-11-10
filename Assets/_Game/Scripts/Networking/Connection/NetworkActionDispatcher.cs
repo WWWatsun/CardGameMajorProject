@@ -51,7 +51,7 @@ namespace Game.Networking.Connection
 
     public struct RequestStateBroadcast : IBroadcast
     {
-        public byte RequestType; // 0 = RoomMembers, 1 = DeckSelections, 2 = SummonEnemy, 3 = MapState
+        public byte RequestType; // 0 = RoomMembers, 1 = DeckSelections, 2 = SummonEnemy, 3 = MapState, 4 = Snapshot
         public int IntParam;
     }
 
@@ -157,7 +157,7 @@ namespace Game.Networking.Connection
             }
             if (!IsHost && IsReady)
             {
-                RegisterClientHandToServer();
+                RequestSnapshot();
             }
         }
 
@@ -256,6 +256,24 @@ namespace Game.Networking.Connection
             else if (msg.RequestType == 3)
             {
                 OnMapStateRequested?.Invoke();
+            }
+            else if (msg.RequestType == 4)
+            {
+                var hostSession = NetworkConnectionManager.Instance?.HostSession;
+                if (hostSession != null)
+                {
+                    var snapshot = hostSession.GenerateSnapshot();
+                    HandleServerSnapshotGenerated(snapshot);
+                }
+            }
+        }
+
+        public void RequestSnapshot()
+        {
+            EnsureBroadcastsRegistered();
+            if (!IsHost && IsReady)
+            {
+                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 4 });
             }
         }
 
