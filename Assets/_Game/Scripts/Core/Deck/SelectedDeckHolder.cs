@@ -13,12 +13,14 @@ namespace Game.Core.Deck
     {
         private const string PrefsKey = "PlayerSelectedDeck_CardIds";
         private const string LeaderPrefsKey = "PlayerSelectedDeck_LeaderId";
-        public const int RequiredDeckSize = 20;
+        private const string DeckNamePrefsKey = "PlayerSelectedDeck_DeckName";
+        public const int RequiredDeckSize = 25;
 
         private static readonly List<CardDataSO> _selectedCards = new List<CardDataSO>();
         public static CardDatabaseSO Database { get; set; }
         public static LeaderCardSO SelectedLeader { get; set; }
         public static PlayerDeckDataSO SelectedDeckData { get; set; }
+        public static string SelectedDeckName { get; set; } = "Custom Deck";
         public static string TargetCombatScene { get; set; } = "WaveCombat_Viet";
 
         public static IReadOnlyList<CardDataSO> SelectedCards => _selectedCards;
@@ -139,6 +141,11 @@ namespace Game.Core.Deck
                 PlayerPrefs.SetString(LeaderPrefsKey, SelectedLeader.LeaderId);
             }
 
+            if (!string.IsNullOrEmpty(SelectedDeckName))
+            {
+                PlayerPrefs.SetString(DeckNamePrefsKey, SelectedDeckName);
+            }
+
             if (_selectedCards.Count == 0) return;
 
             var ids = new List<string>();
@@ -160,6 +167,11 @@ namespace Game.Core.Deck
             if (db == null) return false;
 
             db.Initialize();
+
+            if (PlayerPrefs.HasKey(DeckNamePrefsKey))
+            {
+                SelectedDeckName = PlayerPrefs.GetString(DeckNamePrefsKey, "Custom Deck");
+            }
 
             // Load Leader
             if (PlayerPrefs.HasKey(LeaderPrefsKey))

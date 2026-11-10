@@ -68,6 +68,35 @@ namespace Game.Core.Cards
             return _leaderCache.TryGetValue(leaderId, out leader);
         }
 
+        /// <summary>
+        /// Returns all cards whose element is Neutral or matches either of the given elements.
+        /// </summary>
+        public List<CardDataSO> GetCardsByElements(ElementType primary, ElementType secondary)
+        {
+            var result = new List<CardDataSO>();
+            for (int i = 0; i < allCards.Count; i++)
+            {
+                var card = allCards[i];
+                if (card == null) continue;
+                if (card.Element == ElementType.Neutral ||
+                    card.Element == primary ||
+                    card.Element == secondary)
+                {
+                    result.Add(card);
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Returns all cards allowed for the specified leader (their two colors + Neutral).
+        /// </summary>
+        public List<CardDataSO> GetCardsForLeader(LeaderCardSO leader)
+        {
+            if (leader == null) return new List<CardDataSO>();
+            return GetCardsByElements(leader.PrimaryElement, leader.SecondaryElement);
+        }
+
 #if UNITY_EDITOR
         [Button("Auto Register All Cards In Project")]
         private void AutoRegisterAllAssets()

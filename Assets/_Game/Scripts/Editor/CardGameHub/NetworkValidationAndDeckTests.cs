@@ -54,7 +54,7 @@ namespace Game.Editor.CardGameHub
             RunTest("20. Remote Player Visual: Identity, Slot, EntityId & Health Sync", Test_RemotePlayerVisual_InitAndState, ref passed, ref failed);
             RunTest("21. Boss Multi-Targeting: Single Target vs Multi-Player AOE Damage", Test_BossMultiTargetingAndAoe, ref passed, ref failed);
             RunTest("22. Boss Attack Pattern: Single vs AOE Cycle Alternation", Test_BossAttackCycleAlternation, ref passed, ref failed);
-            RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 20-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
+            RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 25-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
             RunTest("24. FishNet Binary Serializer: Snapshot & Action Broadcast Roundtrip", Test_FishNetBroadcastBinaryRoundtrip, ref passed, ref failed);
             RunTest("25. Server-Authoritative Hand Reconciliation & Client Prediction", Test_ServerAuthoritativeHandReconciliation_AndClientPrediction, ref passed, ref failed);
 
@@ -632,20 +632,21 @@ namespace Game.Editor.CardGameHub
 
         private static void Test_SelectedDeckHolder_20CardValidationAndFallback()
         {
-            var mockCards = CreateMockDeck(20, baseCooldown: 0.5f);
+            int req = SelectedDeckHolder.RequiredDeckSize;
+            var mockCards = CreateMockDeck(req, baseCooldown: 0.5f);
             
-            // Set 20 cards
+            // Set RequiredDeckSize cards
             SelectedDeckHolder.SetDeck(mockCards);
-            Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must report valid when exactly 20 cards are set.");
-            Assert(SelectedDeckHolder.SelectedCards.Count == 20, "SelectedDeckHolder must have 20 cards.");
+            Assert(SelectedDeckHolder.HasValidDeck, $"SelectedDeckHolder must report valid when exactly {req} cards are set.");
+            Assert(SelectedDeckHolder.SelectedCards.Count == req, $"SelectedDeckHolder must have {req} cards.");
 
             // Setting fewer cards must fail HasValidDeck
-            SelectedDeckHolder.SetDeck(mockCards.Take(15).ToList());
-            Assert(!SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must not be valid if less than 20 cards.");
+            SelectedDeckHolder.SetDeck(mockCards.Take(req - 5).ToList());
+            Assert(!SelectedDeckHolder.HasValidDeck, $"SelectedDeckHolder must not be valid if less than {req} cards.");
 
-            // Re-set 20 cards
+            // Re-set RequiredDeckSize cards
             SelectedDeckHolder.SetDeck(mockCards);
-            Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must be valid with 20 cards.");
+            Assert(SelectedDeckHolder.HasValidDeck, $"SelectedDeckHolder must be valid with {req} cards.");
         }
 
         private static void Test_FishNetBroadcastBinaryRoundtrip()
