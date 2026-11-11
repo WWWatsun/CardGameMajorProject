@@ -816,6 +816,10 @@ namespace Game.Core.Map
                     if (node != null)
                     {
                         MapManager.Instance.SetNode(node);
+                        if (node.roomType == RoomType.Rest)
+                        {
+                            MapManager.Instance.StartCoroutine(MapManager.Instance.RestNodeCoroutine());
+                        }
                     }
                 }
                 else

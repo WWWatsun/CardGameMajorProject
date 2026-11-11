@@ -35,7 +35,7 @@ namespace Game.Gameplay.Combat.Entities
                 deckController = FindFirstObjectByType<PlayerDeckController>();
             }
 
-            if (deckController != null)
+            if (deckController != null && GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() == null)
             {
                 deckController.SetCombatEntity(this);
             }
