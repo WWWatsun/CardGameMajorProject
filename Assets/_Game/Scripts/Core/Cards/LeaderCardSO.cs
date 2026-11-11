@@ -25,6 +25,8 @@ namespace Game.Core.Cards
         [SerializeField] private float cooldownRecoveryRate = 1.0f;
         [Tooltip("Primary affinity element")]
         [SerializeField] private ElementType primaryElement = ElementType.Neutral;
+        [Tooltip("Secondary affinity element")]
+        [SerializeField] private ElementType secondaryElement = ElementType.Neutral;
 
         [BoxGroup("3. Leader Passive")]
         [Tooltip("Inherent passive ability active during combat")]
@@ -48,6 +50,16 @@ namespace Game.Core.Cards
         public float CooldownRecoveryRate => cooldownRecoveryRate;
         public float BaseEnergyRegenRate => cooldownRecoveryRate; // Backwards compatibility alias
         public ElementType PrimaryElement => primaryElement;
+        public ElementType SecondaryElement => secondaryElement;
+
+        /// <summary>
+        /// Returns true if the given element is Neutral or matches either of this leader's two colors.
+        /// </summary>
+        public bool SupportsElement(ElementType element)
+        {
+            if (element == ElementType.Neutral) return true;
+            return element == primaryElement || element == secondaryElement;
+        }
 
         public PassiveSkillSO PassiveSkill => passiveSkill;
         public CardDataSO UltimateAbilityCard => ultimateAbilityCard;

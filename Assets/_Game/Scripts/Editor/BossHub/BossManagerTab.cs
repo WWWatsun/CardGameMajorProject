@@ -133,7 +133,7 @@ namespace Game.Editor.BossHub
             EditorGUILayout.EndHorizontal();
 
             // Element filter
-            string[] elements = { "All Elements", "Neutral", "Fire", "Water", "Earth", "Wind", "Light", "Dark" };
+            string[] elements = { "All Elements", "Neutral", "Fire", "Water", "Earth", "Air", "Light", "Dark" };
             _elementFilterIndex = EditorGUILayout.Popup(_elementFilterIndex, elements);
 
             EditorGUILayout.Space(4);

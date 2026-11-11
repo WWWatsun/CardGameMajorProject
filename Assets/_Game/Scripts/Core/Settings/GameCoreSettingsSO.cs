@@ -8,8 +8,8 @@ namespace Game.Core.Settings
     public class GameCoreSettingsSO : ScriptableObject
     {
         [BoxGroup("1. Deck & Hand Rules (MVP)")]
-        [Tooltip("Number of standard play cards in a player deck (default: 20 cards)")]
-        [SerializeField] private int deckSize = 20;
+        [Tooltip("Number of standard play cards in a player deck (default: 25 cards)")]
+        [SerializeField] private int deckSize = 25;
 
         [BoxGroup("1. Deck & Hand Rules (MVP)")]
         [Tooltip("Maximum cards in hand (default: 5 cards, auto-draw upon playing)")]
