@@ -97,9 +97,107 @@ namespace Game.Networking.UI
         private bool _activeHostDetected = false;
         private ushort _detectedHostPort = 25303;
 
+        // Cached GUIStyles to eliminate GC spikes on low-end machines
+        private GUIStyle _titleStyle;
+        private GUIStyle _subStyle;
+        private GUIStyle _mainBtnStyle;
+        private GUIStyle _headerStyle;
+        private GUIStyle _settingsTitleStyle;
+        private GUIStyle _joinBtnStyle;
+        private GUIStyle _startStyle;
+        private GUIStyle _waitStyle;
+
+        private void EnsureStyles()
+        {
+            if (_titleStyle == null)
+            {
+                _titleStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 30,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+            }
+            if (_subStyle == null)
+            {
+                _subStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    fontStyle = FontStyle.Italic,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+            }
+            if (_mainBtnStyle == null)
+            {
+                _mainBtnStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = 16,
+                    fontStyle = FontStyle.Bold,
+                    richText = true
+                };
+            }
+            if (_headerStyle == null)
+            {
+                _headerStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 20,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+            }
+            if (_settingsTitleStyle == null)
+            {
+                _settingsTitleStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 22,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+            }
+            if (_joinBtnStyle == null)
+            {
+                _joinBtnStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = 15,
+                    fontStyle = FontStyle.Bold
+                };
+            }
+            if (_startStyle == null)
+            {
+                _startStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = 16,
+                    fontStyle = FontStyle.Bold
+                };
+            }
+            if (_waitStyle == null)
+            {
+                _waitStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 15,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+            }
+        }
+
         private void Awake()
         {
             Application.runInBackground = true;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+
+            // Nếu scene có EventSystem nhưng không có Canvas UI, tạm tắt EventSystem để tránh InputSystemUIInputModule nuốt click của IMGUI OnGUI
+            var eventSystem = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
+            if (eventSystem != null && FindFirstObjectByType<Canvas>() == null)
+            {
+                eventSystem.gameObject.SetActive(false);
+            }
 
             if (cardDatabase != null)
             {
@@ -618,6 +716,8 @@ namespace Game.Networking.UI
 
         private void OnGUI()
         {
+            EnsureStyles();
+
             switch (_currentState)
             {
                 case LobbyState.TitleScreen:
@@ -652,24 +752,9 @@ namespace Game.Networking.UI
             GUI.Box(new Rect(xPos, yPos, boxWidth, boxHeight), GUIContent.none);
             GUILayout.BeginArea(new Rect(xPos + 28f, yPos + 22f, boxWidth - 56f, boxHeight - 44f));
 
-            var titleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 30,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                richText = true
-            };
-            var subStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 13,
-                fontStyle = FontStyle.Italic,
-                alignment = TextAnchor.MiddleCenter,
-                richText = true
-            };
-
             GUILayout.Space(6);
-            GUILayout.Label("<color=#ffcc00>⚔ CARD BATTLE OVERLORD ⚔</color>", titleStyle);
-            GUILayout.Label("<color=#aaccff>REAL-TIME CO-OP DECKBUILDER • LAN / VPN / WAN MULTIPLAYER</color>", subStyle);
+            GUILayout.Label("<color=#ffcc00>⚔ CARD BATTLE OVERLORD ⚔</color>", _titleStyle);
+            GUILayout.Label("<color=#aaccff>REAL-TIME CO-OP DECKBUILDER • LAN / VPN / WAN MULTIPLAYER</color>", _subStyle);
             GUILayout.Space(22);
 
             GUILayout.BeginHorizontal();
@@ -677,15 +762,8 @@ namespace Game.Networking.UI
             // Cột Trái: 4 Nút Điều Hướng Chính
             GUILayout.BeginVertical(GUILayout.Width(boxWidth * 0.52f));
 
-            var mainBtnStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 16,
-                fontStyle = FontStyle.Bold,
-                richText = true
-            };
-
             GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f, 1f);
-            if (GUILayout.Button("▶  PLAY / VÀO SẢNH MULTIPLAYER", mainBtnStyle, GUILayout.Height(58)))
+            if (GUILayout.Button("▶  PLAY / VÀO SẢNH MULTIPLAYER", _mainBtnStyle, GUILayout.Height(58)))
             {
                 _currentState = LobbyState.MainMenu;
             }
@@ -693,7 +771,7 @@ namespace Game.Networking.UI
             GUILayout.Space(10);
             GUI.backgroundColor = new Color(0.25f, 0.6f, 1.0f, 1f);
             string leaderName = SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex);
-            if (GUILayout.Button($"🃏  BỘ BÀI & THỦ LĨNH ({leaderName} • {_editingCards.Count}/20)", mainBtnStyle, GUILayout.Height(52)))
+            if (GUILayout.Button($"🃏  BỘ BÀI & THỦ LĨNH ({leaderName} • {_editingCards.Count}/20)", _mainBtnStyle, GUILayout.Height(52)))
             {
                 _returnStateAfterSubMenu = LobbyState.TitleScreen;
                 _currentState = LobbyState.DeckEditor;
@@ -701,7 +779,7 @@ namespace Game.Networking.UI
 
             GUILayout.Space(10);
             GUI.backgroundColor = new Color(0.75f, 0.78f, 0.85f, 1f);
-            if (GUILayout.Button("⚙  CÀI ĐẶT (SETTINGS)", mainBtnStyle, GUILayout.Height(48)))
+            if (GUILayout.Button("⚙  CÀI ĐẶT (SETTINGS)", _mainBtnStyle, GUILayout.Height(48)))
             {
                 _returnStateAfterSubMenu = LobbyState.TitleScreen;
                 _currentState = LobbyState.Settings;
@@ -709,7 +787,7 @@ namespace Game.Networking.UI
 
             GUILayout.Space(10);
             GUI.backgroundColor = new Color(0.9f, 0.3f, 0.3f, 1f);
-            if (GUILayout.Button("✖  THOÁT GAME (QUIT)", mainBtnStyle, GUILayout.Height(44)))
+            if (GUILayout.Button("✖  THOÁT GAME (QUIT)", _mainBtnStyle, GUILayout.Height(44)))
             {
 #if UNITY_EDITOR
                 UnityEditor.EditorApplication.isPlaying = false;
@@ -720,7 +798,7 @@ namespace Game.Networking.UI
             GUI.backgroundColor = Color.white;
 
             GUILayout.Space(12);
-            GUILayout.Label(_statusMessage, subStyle);
+            GUILayout.Label(_statusMessage, _subStyle);
             GUILayout.EndVertical();
 
             GUILayout.Space(18);
@@ -973,14 +1051,7 @@ namespace Game.Networking.UI
             GUI.Box(new Rect(xPos, yPos, boxWidth, boxHeight), GUIContent.none);
             GUILayout.BeginArea(new Rect(xPos + 28f, yPos + 22f, boxWidth - 56f, boxHeight - 44f));
 
-            var titleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 22,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                richText = true
-            };
-            GUILayout.Label("<color=#ffcc00>⚙ CÀI ĐẶT HỆ THỐNG (SETTINGS)</color>", titleStyle);
+            GUILayout.Label("<color=#ffcc00>⚙ CÀI ĐẶT HỆ THỐNG (SETTINGS)</color>", _settingsTitleStyle);
             GUILayout.Space(18);
 
             // 1. Tên hiển thị
@@ -1072,14 +1143,7 @@ namespace Game.Networking.UI
                 _currentState = LobbyState.TitleScreen;
             }
 
-            var headerStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                richText = true
-            };
-            GUILayout.Label("<color=#ffcc00>🌐 SẢNH PHÒNG CHỜ (LAN / VPN / INTERNET)</color>", headerStyle);
+            GUILayout.Label("<color=#ffcc00>🌐 SẢNH PHÒNG CHỜ (LAN / VPN / INTERNET)</color>", _headerStyle);
 
             GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f, 1f);
             if (GUILayout.Button("+ TẠO PHÒNG MỚI (HOST)", GUILayout.Width(205), GUILayout.Height(36)))
@@ -1190,16 +1254,11 @@ namespace Game.Networking.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Space(16);
-            var joinBtnStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 15,
-                fontStyle = FontStyle.Bold
-            };
             bool isConnecting = (_currentState == LobbyState.Connecting);
             if (isConnecting)
             {
                 GUI.backgroundColor = new Color(0.95f, 0.55f, 0.2f, 1f);
-                if (GUILayout.Button($"⏳ ĐANG KẾT NỐI TỚI {targetIp}:{targetPort}... (HỦY)", joinBtnStyle, GUILayout.Height(48)))
+                if (GUILayout.Button($"⏳ ĐANG KẾT NỐI TỚI {targetIp}:{targetPort}... (HỦY)", _joinBtnStyle, GUILayout.Height(48)))
                 {
                     LeaveRoom();
                 }
@@ -1207,7 +1266,7 @@ namespace Game.Networking.UI
             else
             {
                 GUI.backgroundColor = new Color(0.2f, 0.65f, 1.0f, 1f);
-                if (GUILayout.Button("🚀 KẾT NỐI VÀO PHÒNG NÀY (JOIN)", joinBtnStyle, GUILayout.Height(48)))
+                if (GUILayout.Button("🚀 KẾT NỐI VÀO PHÒNG NÀY (JOIN)", _joinBtnStyle, GUILayout.Height(48)))
                 {
                     ConnectToServer();
                 }
@@ -1395,13 +1454,8 @@ namespace Game.Networking.UI
                     " Vào thẳng trận chiến (Bỏ qua Scene chọn bài cũ)",
                     GUILayout.Width(310));
 
-                var startStyle = new GUIStyle(GUI.skin.button)
-                {
-                    fontSize = 16,
-                    fontStyle = FontStyle.Bold
-                };
                 GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f, 1f);
-                if (GUILayout.Button("⚔️ VÀO TRẬN NGAY (START BATTLE)", startStyle, GUILayout.Height(46)))
+                if (GUILayout.Button("⚔️ VÀO TRẬN NGAY (START BATTLE)", _startStyle, GUILayout.Height(46)))
                 {
                     StartGameFromRoom();
                 }
@@ -1409,17 +1463,10 @@ namespace Game.Networking.UI
             }
             else
             {
-                var waitStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 15,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    richText = true
-                };
                 string statusText = _currentState == LobbyState.Connecting
                     ? $"<color=#33ccff>Đang kết nối tới {targetIp}:{targetPort}...</color>"
                     : "<color=#ffcc00>⏳ Đang chờ Chủ phòng (Host) bấm Bắt đầu trận đấu...</color>";
-                GUILayout.Label(statusText, waitStyle, GUILayout.Height(46));
+                GUILayout.Label(statusText, _waitStyle, GUILayout.Height(46));
             }
             GUILayout.EndHorizontal();
 
