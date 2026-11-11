@@ -50,6 +50,14 @@ namespace Game.Core.Deck
 
         private static PlayerDeckDataSO[] _cachedPrebuiltDecks;
 
+        public static void SetPrebuiltDecks(PlayerDeckDataSO[] decks)
+        {
+            if (decks != null && decks.Length > 0)
+            {
+                _cachedPrebuiltDecks = decks;
+            }
+        }
+
         public static PlayerDeckDataSO[] GetPrebuiltDecks()
         {
             if (_cachedPrebuiltDecks != null && _cachedPrebuiltDecks.Length == 4 && _cachedPrebuiltDecks[0] != null)
@@ -94,17 +102,30 @@ namespace Game.Core.Deck
 
         public static CardDatabaseSO GetDatabase()
         {
-            if (Database != null) return Database;
+            if (Database != null)
+            {
+                Database.Initialize();
+                return Database;
+            }
 
             // 1. Thử load từ Resources nếu có
             Database = Resources.Load<CardDatabaseSO>("CardDatabase");
-            if (Database != null) return Database;
+            if (Database != null)
+            {
+                Database.Initialize();
+                return Database;
+            }
 
 #if UNITY_EDITOR
-            // 2. Thử load asset trực tiếp trong Editor
+            // 2. Thử load asset trực tiếp trong Editor (fallback)
             Database = UnityEditor.AssetDatabase.LoadAssetAtPath<CardDatabaseSO>("Assets/_Game/ScriptableObjects/CardDatabase.asset");
-            if (Database != null) return Database;
+            if (Database != null)
+            {
+                Database.Initialize();
+                return Database;
+            }
 #endif
+            Debug.LogWarning("[SelectedDeckHolder] CardDatabase is null! Make sure CardDatabase is assigned in the Inspector (e.g. LobbyNetworkController).");
             return null;
         }
 
