@@ -200,6 +200,7 @@ namespace Game.Networking.Connection
             if (localPlayerEntity != null)
             {
                 localPlayerEntity.OnHealthChanged += HandlePlayerHealthChanged;
+                localPlayerEntity.OnShieldChanged += HandlePlayerShieldChanged;
             }
         }
 
@@ -208,6 +209,7 @@ namespace Game.Networking.Connection
             if (localPlayerEntity != null)
             {
                 localPlayerEntity.OnHealthChanged -= HandlePlayerHealthChanged;
+                localPlayerEntity.OnShieldChanged -= HandlePlayerShieldChanged;
             }
         }
 
@@ -221,6 +223,19 @@ namespace Game.Networking.Connection
                 {
                     p.CurrentHp = currentHp;
                     p.MaxHp = maxHp;
+                }
+            }
+        }
+
+        private void HandlePlayerShieldChanged(int currentShield)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null)
+            {
+                var p = manager.HostSession.GetPlayer(localClientId);
+                if (p != null)
+                {
+                    p.CurrentShield = currentShield;
                 }
             }
         }
