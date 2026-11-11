@@ -54,7 +54,7 @@ namespace Game.Editor.CardGameHub
             RunTest("20. Remote Player Visual: Identity, Slot, EntityId & Health Sync", Test_RemotePlayerVisual_InitAndState, ref passed, ref failed);
             RunTest("21. Boss Multi-Targeting: Single Target vs Multi-Player AOE Damage", Test_BossMultiTargetingAndAoe, ref passed, ref failed);
             RunTest("22. Boss Attack Pattern: Single vs AOE Cycle Alternation", Test_BossAttackCycleAlternation, ref passed, ref failed);
-            RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 25-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
+            RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 20-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
             RunTest("24. FishNet Binary Serializer: Snapshot & Action Broadcast Roundtrip", Test_FishNetBroadcastBinaryRoundtrip, ref passed, ref failed);
             RunTest("25. Server-Authoritative Hand Reconciliation & Client Prediction", Test_ServerAuthoritativeHandReconciliation_AndClientPrediction, ref passed, ref failed);
 

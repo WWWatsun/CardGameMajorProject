@@ -24,11 +24,11 @@ namespace Game.DeckBuilder
     /// - A leader card must be selected first.
     /// - Only Neutral cards or cards matching either of the leader's two colors are allowed.
     /// - Maximum 3 copies of the same card.
-    /// - Standard deck size is 25 cards.
+    /// - Standard deck size is 20 cards.
     /// </summary>
     public class DeckBuilderModel
     {
-        public const int MaxDeckSize = 25;
+        public const int MaxDeckSize = 20;
         public const int MaxCopiesPerCard = 3;
 
         private readonly List<CardDataSO> _cards = new List<CardDataSO>();

@@ -248,7 +248,7 @@ namespace Game.DeckBuilder
 
             string pName = CardColorUtility.GetElementDisplayName(leader.PrimaryElement);
             string sName = CardColorUtility.GetElementDisplayName(leader.SecondaryElement);
-            ShowTemporaryStatus($"<color=#55FF88>Leader selected: <b>{leader.LeaderName}</b> ({pName} + {sName}). Add 25 cards to finish your deck.</color>");
+            ShowTemporaryStatus($"<color=#55FF88>Leader selected: <b>{leader.LeaderName}</b> ({pName} + {sName}). Add {DeckBuilderModel.MaxDeckSize} cards to finish your deck.</color>");
         }
 
         private void HandleLoadSavedDeckRequested()
@@ -266,7 +266,7 @@ namespace Game.DeckBuilder
             }
             else
             {
-                ShowTemporaryStatus("<color=#FF6666>Could not load a valid 25-card saved deck.</color>");
+                ShowTemporaryStatus($"<color=#FF6666>Could not load a valid {DeckBuilderModel.MaxDeckSize}-card saved deck.</color>");
             }
         }
 
@@ -428,7 +428,7 @@ namespace Game.DeckBuilder
                 () =>
                 {
                     _model.ClearDeck(keepLeader: true);
-                    ShowTemporaryStatus("<color=#FFD166>Deck cleared. Add 25 cards to complete your deck.</color>");
+                    ShowTemporaryStatus($"<color=#FFD166>Deck cleared. Add {DeckBuilderModel.MaxDeckSize} cards to complete your deck.</color>");
                 });
         }
 

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 947ce53dac844f14dbb0fff487b4d171, type: 3}
   m_Name: GameCoreSettings
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Settings.GameCoreSettingsSO
-  deckSize: 25
+  deckSize: 20
   handSize: 5
   defaultInitialCooldown: 1
   minPlayers: 1

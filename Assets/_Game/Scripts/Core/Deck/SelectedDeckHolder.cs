@@ -14,7 +14,7 @@ namespace Game.Core.Deck
         private const string PrefsKey = "PlayerSelectedDeck_CardIds";
         private const string LeaderPrefsKey = "PlayerSelectedDeck_LeaderId";
         private const string DeckNamePrefsKey = "PlayerSelectedDeck_DeckName";
-        public const int RequiredDeckSize = 25;
+        public const int RequiredDeckSize = 20;
 
         private static readonly List<CardDataSO> _selectedCards = new List<CardDataSO>();
         public static CardDatabaseSO Database { get; set; }

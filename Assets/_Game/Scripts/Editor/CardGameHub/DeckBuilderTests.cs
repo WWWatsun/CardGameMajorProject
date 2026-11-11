@@ -16,7 +16,7 @@ namespace Game.Editor.CardGameHub
     /// - Dual-color leader affinity + Neutral allowance
     /// - Exact element color mapping (Fire=Red, Light=Yellow, Earth=Orange, Water=Blue, Air=Green, Dark=Purple)
     /// - Max 3 copies per card
-    /// - 25-card deck completion and SelectedDeckHolder PlayerPrefs roundtrip
+    /// - 20-card deck completion and SelectedDeckHolder PlayerPrefs roundtrip
     /// </summary>
     public static class DeckBuilderTests
     {
@@ -32,12 +32,13 @@ namespace Game.Editor.CardGameHub
             RunTest("2. Dual-Color Leader Element Filtering (+ Neutral)", Test_DualColorFiltering, ref passed, ref failed);
             RunTest("3. CardDatabaseSO.GetCardsByElements Filtering", Test_DatabaseElementQuery, ref passed, ref failed);
             RunTest("4. Max 3 Copies Per Card Enforcement", Test_ThreeCopyLimit, ref passed, ref failed);
-            RunTest("5. 25-Card Deck Size Limit & Completion", Test_TwentyFiveCardDeckCompletion, ref passed, ref failed);
+            RunTest("5. 20-Card Deck Size Limit & Completion", Test_TwentyCardDeckCompletion, ref passed, ref failed);
             RunTest("6. Changing Leader Clears Incompatible Cards", Test_ChangingLeaderClearsDeck, ref passed, ref failed);
             RunTest("7. Element Color Mapping Verification", Test_ElementColors, ref passed, ref failed);
-            RunTest("8. SelectedDeckHolder 25-Card Save/Load Roundtrip", Test_SelectedDeckHolder25CardPrefsRoundtrip, ref passed, ref failed);
+            RunTest("8. SelectedDeckHolder 20-Card Save/Load Roundtrip", Test_SelectedDeckHolder20CardPrefsRoundtrip, ref passed, ref failed);
             RunTest("9. ScrollRect vs Card Drag Angle Disambiguation", Test_ScrollRectDragDisambiguation, ref passed, ref failed);
             RunTest("10. Drag Controller Validation & Drop Routing", Test_DragControllerDropAndValidation, ref passed, ref failed);
+            RunTest("11. Starter & Test Deck Assets Rule Compliance", Test_StarterAndTestDecksCompliance, ref passed, ref failed);
 
             if (failed == 0)
             {
@@ -168,34 +169,34 @@ namespace Game.Editor.CardGameHub
             Assert(model.AddCard(fireCard, out _), "Re-adding 3rd copy must succeed.");
         }
 
-        private static void Test_TwentyFiveCardDeckCompletion()
+        private static void Test_TwentyCardDeckCompletion()
         {
             var model = new DeckBuilderModel();
             model.SetLeader(CreateMockLeader("ldr_zephyr", ElementType.Air, ElementType.Water));
 
-            // Create 9 distinct Air/Water cards -> up to 27 slots available
+            // Create 7 distinct Air/Water cards -> up to 21 slots available
             var pool = new List<CardDataSO>();
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 7; i++)
             {
                 var el = (i % 2 == 0) ? ElementType.Air : ElementType.Water;
                 pool.Add(CreateMockCard($"c_{i}", el));
             }
 
             int idx = 0;
-            while (model.CardCount < 25)
+            while (model.CardCount < 20)
             {
                 var card = pool[idx / 3];
                 Assert(model.AddCard(card, out string err), $"Card #{model.CardCount + 1} failed to add: {err}");
                 idx++;
             }
 
-            Assert(model.CardCount == 25, "Deck must contain exactly 25 cards.");
-            Assert(model.IsDeckFull, "IsDeckFull must be true at 25 cards.");
-            Assert(model.IsDeckComplete, "IsDeckComplete must be true at 25 cards with leader.");
+            Assert(model.CardCount == 20, "Deck must contain exactly 20 cards.");
+            Assert(model.IsDeckFull, "IsDeckFull must be true at 20 cards.");
+            Assert(model.IsDeckComplete, "IsDeckComplete must be true at 20 cards with leader.");
 
-            // Try adding 26th card
-            var extraCard = pool[8];
-            Assert(!model.AddCard(extraCard, out _), "26th card must be rejected when deck is full.");
+            // Try adding 21st card
+            var extraCard = pool[6];
+            Assert(!model.AddCard(extraCard, out _), "21st card must be rejected when deck is full.");
         }
 
         private static void Test_ChangingLeaderClearsDeck()
@@ -230,7 +231,7 @@ namespace Game.Editor.CardGameHub
             Assert(dark.r > 0.4f && dark.b > 0.7f && dark.g < 0.4f, "Dark must be Purple.");
         }
 
-        private static void Test_SelectedDeckHolder25CardPrefsRoundtrip()
+        private static void Test_SelectedDeckHolder20CardPrefsRoundtrip()
         {
             var db = AssetDatabase.LoadAssetAtPath<CardDatabaseSO>("Assets/_Game/ScriptableObjects/CardDatabase.asset");
             Assert(db != null, "CardDatabase.asset must exist.");
@@ -239,31 +240,31 @@ namespace Game.Editor.CardGameHub
 
             var leader = db.AllLeaders[0];
             var compatibleCards = db.GetCardsForLeader(leader);
-            Assert(compatibleCards.Count >= 9, $"Leader {leader.LeaderName} should have at least 9 compatible cards, got {compatibleCards.Count}.");
+            Assert(compatibleCards.Count >= 7, $"Leader {leader.LeaderName} should have at least 7 compatible cards, got {compatibleCards.Count}.");
 
             var model = new DeckBuilderModel();
             model.SetLeader(leader);
-            for (int i = 0; i < compatibleCards.Count && model.CardCount < 25; i++)
+            for (int i = 0; i < compatibleCards.Count && model.CardCount < 20; i++)
             {
-                for (int copy = 0; copy < 3 && model.CardCount < 25; copy++)
+                for (int copy = 0; copy < 3 && model.CardCount < 20; copy++)
                 {
                     model.AddCard(compatibleCards[i], out _);
                 }
             }
 
-            Assert(model.IsDeckComplete, $"Expected 25-card complete deck, got {model.CardCount}.");
+            Assert(model.IsDeckComplete, $"Expected 20-card complete deck, got {model.CardCount}.");
 
-            SelectedDeckHolder.SelectedDeckName = "Test_25_Deck";
+            SelectedDeckHolder.SelectedDeckName = "Test_20_Deck";
             SelectedDeckHolder.SetLeaderAndDeck(model.Leader, model.Cards);
             SelectedDeckHolder.SaveToPrefs();
 
             // Clear in-memory state and reload from PlayerPrefs
             SelectedDeckHolder.SetLeaderAndDeck(null, null);
             bool loaded = SelectedDeckHolder.LoadFromPrefs(db);
-            Assert(loaded, "LoadFromPrefs should succeed for a 25-card deck.");
+            Assert(loaded, "LoadFromPrefs should succeed for a 20-card deck.");
             Assert(SelectedDeckHolder.SelectedLeader == leader, "Loaded leader must match.");
-            Assert(SelectedDeckHolder.SelectedCards.Count == 25, $"Loaded card count must be 25, got {SelectedDeckHolder.SelectedCards.Count}.");
-            Assert(SelectedDeckHolder.SelectedDeckName == "Test_25_Deck", "Loaded deck name must match.");
+            Assert(SelectedDeckHolder.SelectedCards.Count == 20, $"Loaded card count must be 20, got {SelectedDeckHolder.SelectedCards.Count}.");
+            Assert(SelectedDeckHolder.SelectedDeckName == "Test_20_Deck", "Loaded deck name must match.");
         }
 
         private static void Test_ScrollRectDragDisambiguation()
@@ -381,6 +382,45 @@ namespace Game.Editor.CardGameHub
             finally
             {
                 UnityEngine.Object.DestroyImmediate(canvasObj);
+            }
+        }
+
+        private static void Test_StarterAndTestDecksCompliance()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<CardDatabaseSO>("Assets/_Game/ScriptableObjects/CardDatabase.asset");
+            Assert(db != null, "CardDatabase.asset must exist.");
+            db.Initialize();
+
+            var expectedDecks = new (string Path, string ExpectedLeaderId)[]
+            {
+                ("Assets/_Game/ScriptableObjects/Decks/Deck_Valeria.asset", "leader_valeria"),
+                ("Assets/_Game/ScriptableObjects/Decks/Deck_Ignis.asset", "leader_ignis"),
+                ("Assets/_Game/ScriptableObjects/Decks/Deck_Lyra.asset", "leader_lyra"),
+                ("Assets/_Game/ScriptableObjects/Decks/Deck_Zephyr.asset", "leader_zephyr"),
+                ("Assets/_Game/ScriptableObjects/TestPlayerDeck.asset", null)
+            };
+
+            foreach (var entry in expectedDecks)
+            {
+                var deck = AssetDatabase.LoadAssetAtPath<PlayerDeckDataSO>(entry.Path);
+                Assert(deck != null, $"Deck asset missing at {entry.Path}");
+                Assert(deck.LeaderCard != null, $"Deck {deck.name} has no LeaderCard.");
+                if (!string.IsNullOrEmpty(entry.ExpectedLeaderId))
+                {
+                    Assert(deck.LeaderCard.LeaderId == entry.ExpectedLeaderId,
+                        $"Deck {deck.name} should have leader '{entry.ExpectedLeaderId}', got '{deck.LeaderCard.LeaderId}'.");
+                }
+                Assert(deck.IsValid(20, 3, true, out string msg), $"Deck {deck.name} failed validation: {msg}");
+
+                foreach (var card in deck.Cards)
+                {
+                    Assert(db.TryGetCard(card.CardId, out _), $"Card '{card.CardName}' ({card.CardId}) in {deck.name} is not registered in CardDatabase.");
+                }
+
+                var model = new DeckBuilderModel();
+                int skipped = model.LoadDeck(deck.LeaderCard, deck.Cards, deck.DeckName);
+                Assert(skipped == 0, $"Deck {deck.name} had {skipped} invalid/skipped cards when loaded into DeckBuilderModel.");
+                Assert(model.IsDeckComplete, $"Deck {deck.name} is not complete in DeckBuilderModel ({model.CardCount}/20).");
             }
         }
 
