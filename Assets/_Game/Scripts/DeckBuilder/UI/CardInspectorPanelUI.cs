@@ -300,7 +300,7 @@ namespace Game.DeckBuilder.UI
             else
             {
                 deckStatusBanner.color = new Color(0.14f, 0.34f, 0.24f, 1f);
-                deckStatusText.text = $"In Deck: {copies}/{DeckBuilderModel.MaxCopiesPerCard}  (Left-click to add)";
+                deckStatusText.text = $"In Deck: {copies}/{DeckBuilderModel.MaxCopiesPerCard}  (Click or drag to add)";
             }
         }
 

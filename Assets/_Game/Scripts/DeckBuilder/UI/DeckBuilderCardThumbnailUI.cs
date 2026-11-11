@@ -9,10 +9,19 @@ namespace Game.DeckBuilder.UI
 {
     /// <summary>
     /// Individual card thumbnail displayed inside the Card Database browser grid.
-    /// Left-click adds 1 copy; right-click removes 1 copy; hovering shows full detail in the inspector.
+    /// Left-click or drag onto Current Deck adds 1 copy; right-click removes 1 copy;
+    /// hovering shows full detail in the inspector.
     /// </summary>
     [RequireComponent(typeof(CanvasGroup))]
-    public class DeckBuilderCardThumbnailUI : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+    public class DeckBuilderCardThumbnailUI : MonoBehaviour,
+        IPointerEnterHandler,
+        IPointerExitHandler,
+        IPointerDownHandler,
+        IPointerClickHandler,
+        IInitializePotentialDragHandler,
+        IBeginDragHandler,
+        IDragHandler,
+        IEndDragHandler
     {
         [Header("Visual Bindings")]
         [SerializeField] private Image backgroundImage;
@@ -32,8 +41,13 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private TextMeshProUGUI statusOverlayText;
         [SerializeField] private Image hoverHighlight;
 
+        private readonly ScrollRectDragForwarder _scrollForwarder = new ScrollRectDragForwarder();
         private CanvasGroup _canvasGroup;
+        private ScrollRect _parentScrollRect;
         private CardDataSO _card;
+        private float _restAlpha = 1f;
+        private bool _isDragSource;
+        private bool _suppressNextClick;
 
         public CardDataSO Card => _card;
 
@@ -41,6 +55,9 @@ namespace Game.DeckBuilder.UI
         public event Action<CardDataSO> OnRightClicked;
         public event Action<CardDataSO> OnHovered;
         public event Action<CardDataSO> OnUnhovered;
+        public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnDragStarted;
+        public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnDragging;
+        public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnDragEnded;
 
         private void Awake()
         {
@@ -49,6 +66,26 @@ namespace Game.DeckBuilder.UI
             {
                 hoverHighlight.gameObject.SetActive(false);
             }
+        }
+
+        private void OnDisable()
+        {
+            if (_scrollForwarder.IsDraggingItem)
+            {
+                _scrollForwarder.Reset();
+                SetDragSourceActive(false);
+                OnDragEnded?.Invoke(this, null);
+            }
+            else
+            {
+                _scrollForwarder.Reset();
+                SetDragSourceActive(false);
+            }
+        }
+
+        private void OnTransformParentChanged()
+        {
+            _parentScrollRect = null;
         }
 
         public void Setup(CardDataSO card)
@@ -187,14 +224,31 @@ namespace Game.DeckBuilder.UI
                 statusOverlayText.text = overlayMsg;
             }
 
+            _restAlpha = targetAlpha;
+            ApplyCanvasAlpha();
+        }
+
+        public void SetDragSourceActive(bool active)
+        {
+            _isDragSource = active;
+            if (active && hoverHighlight != null)
+            {
+                hoverHighlight.gameObject.SetActive(false);
+            }
+            ApplyCanvasAlpha();
+        }
+
+        private void ApplyCanvasAlpha()
+        {
             if (_canvasGroup != null)
             {
-                _canvasGroup.alpha = targetAlpha;
+                _canvasGroup.alpha = _isDragSource ? _restAlpha * 0.55f : _restAlpha;
             }
         }
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (_scrollForwarder.IsDraggingItem || (eventData != null && eventData.pointerDrag != null)) return;
             if (hoverHighlight != null) hoverHighlight.gameObject.SetActive(true);
             if (_card != null) OnHovered?.Invoke(_card);
         }
@@ -202,12 +256,57 @@ namespace Game.DeckBuilder.UI
         public void OnPointerExit(PointerEventData eventData)
         {
             if (hoverHighlight != null) hoverHighlight.gameObject.SetActive(false);
+            if (_scrollForwarder.IsDraggingItem || (eventData != null && eventData.pointerDrag != null)) return;
             if (_card != null) OnUnhovered?.Invoke(_card);
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            _suppressNextClick = false;
+        }
+
+        public void OnInitializePotentialDrag(PointerEventData eventData)
+        {
+            _scrollForwarder.OnInitializePotentialDrag(eventData, GetParentScrollRect());
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (_card == null) return;
+
+            if (_scrollForwarder.TryBeginDrag(eventData, GetParentScrollRect(), allowItemDrag: true))
+            {
+                _suppressNextClick = true;
+                SetDragSourceActive(true);
+                OnDragStarted?.Invoke(this, eventData);
+            }
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (_scrollForwarder.ContinueDrag(eventData, GetParentScrollRect()))
+            {
+                OnDragging?.Invoke(this, eventData);
+            }
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (_scrollForwarder.EndDrag(eventData, GetParentScrollRect()))
+            {
+                SetDragSourceActive(false);
+                OnDragEnded?.Invoke(this, eventData);
+            }
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
             if (_card == null) return;
+            if (_suppressNextClick || _scrollForwarder.IsDraggingItem || eventData.dragging)
+            {
+                _suppressNextClick = false;
+                return;
+            }
 
             if (eventData.button == PointerEventData.InputButton.Left)
             {
@@ -217,6 +316,15 @@ namespace Game.DeckBuilder.UI
             {
                 OnRightClicked?.Invoke(_card);
             }
+        }
+
+        private ScrollRect GetParentScrollRect()
+        {
+            if (_parentScrollRect == null)
+            {
+                _parentScrollRect = GetComponentInParent<ScrollRect>();
+            }
+            return _parentScrollRect;
         }
 
         private static string GetShortTypeSymbol(CardType type)

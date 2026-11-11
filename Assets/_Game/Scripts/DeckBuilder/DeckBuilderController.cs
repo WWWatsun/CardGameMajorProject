@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
@@ -23,6 +24,7 @@ namespace Game.DeckBuilder
         [SerializeField] private CardPoolPanelUI cardPoolPanel;
         [SerializeField] private DeckListPanelUI deckListPanel;
         [SerializeField] private CardInspectorPanelUI cardInspectorPanel;
+        [SerializeField] private DeckBuilderDragController dragController;
 
         [Header("Header Controls")]
         [SerializeField] private TMP_InputField deckNameInput;
@@ -57,6 +59,7 @@ namespace Game.DeckBuilder
         private void Awake()
         {
             _model = new DeckBuilderModel();
+            EnsureDragController();
             BindEvents();
         }
 
@@ -66,6 +69,7 @@ namespace Game.DeckBuilder
 
             cardPoolPanel?.Initialize(cardDatabase, _model);
             deckListPanel?.Initialize(_model);
+            dragController?.Initialize(_model, deckListPanel, cardInspectorPanel, cardPoolPanel != null ? cardPoolPanel.CardThumbnailPrefab : null);
             cardInspectorPanel?.Clear(null);
 
             if (confirmModal != null)
@@ -81,9 +85,30 @@ namespace Game.DeckBuilder
             RefreshAllUI();
         }
 
+        private void OnDisable()
+        {
+            dragController?.CancelActiveDrag();
+        }
+
         private void OnDestroy()
         {
             UnbindEvents();
+        }
+
+        private void EnsureDragController()
+        {
+            if (dragController == null)
+            {
+                dragController = GetComponent<DeckBuilderDragController>();
+            }
+            if (dragController == null)
+            {
+                dragController = FindFirstObjectByType<DeckBuilderDragController>();
+            }
+            if (dragController == null)
+            {
+                dragController = gameObject.AddComponent<DeckBuilderDragController>();
+            }
         }
 
         private void EnsureDatabaseLoaded()
@@ -115,18 +140,30 @@ namespace Game.DeckBuilder
                 cardPoolPanel.OnLeaderHovered += HandleLeaderHovered;
                 cardPoolPanel.OnLeaderUnhovered += HandleHoverExited;
 
-                cardPoolPanel.OnCardAddRequested += HandleAddCardRequested;
-                cardPoolPanel.OnCardRemoveRequested += HandleRemoveCardRequested;
+                cardPoolPanel.OnCardAddRequested += HandlePanelAddCardRequested;
+                cardPoolPanel.OnCardRemoveRequested += HandlePanelRemoveCardRequested;
                 cardPoolPanel.OnCardHovered += HandleCardHovered;
                 cardPoolPanel.OnCardUnhovered += HandleCardUnhovered;
+                cardPoolPanel.OnCardDragStarted += HandlePoolCardDragStarted;
+                cardPoolPanel.OnCardDragging += HandleCardDragging;
+                cardPoolPanel.OnCardDragEnded += HandleCardDragEnded;
             }
 
             if (deckListPanel != null)
             {
-                deckListPanel.OnAddCopyRequested += HandleAddCardRequested;
-                deckListPanel.OnRemoveCopyRequested += HandleRemoveCardRequested;
+                deckListPanel.OnAddCopyRequested += HandlePanelAddCardRequested;
+                deckListPanel.OnRemoveCopyRequested += HandlePanelRemoveCardRequested;
                 deckListPanel.OnCardHovered += HandleCardHovered;
                 deckListPanel.OnCardUnhovered += HandleCardUnhovered;
+                deckListPanel.OnEntryDragStarted += HandleDeckEntryDragStarted;
+                deckListPanel.OnEntryDragging += HandleEntryDragging;
+                deckListPanel.OnEntryDragEnded += HandleEntryDragEnded;
+            }
+
+            if (dragController != null)
+            {
+                dragController.OnCardDroppedToAdd += HandleAddCardRequested;
+                dragController.OnCardDroppedToRemove += HandleRemoveCardRequested;
             }
 
             if (headerLeaderHoverRelay != null)
@@ -163,18 +200,30 @@ namespace Game.DeckBuilder
                 cardPoolPanel.OnLeaderHovered -= HandleLeaderHovered;
                 cardPoolPanel.OnLeaderUnhovered -= HandleHoverExited;
 
-                cardPoolPanel.OnCardAddRequested -= HandleAddCardRequested;
-                cardPoolPanel.OnCardRemoveRequested -= HandleRemoveCardRequested;
+                cardPoolPanel.OnCardAddRequested -= HandlePanelAddCardRequested;
+                cardPoolPanel.OnCardRemoveRequested -= HandlePanelRemoveCardRequested;
                 cardPoolPanel.OnCardHovered -= HandleCardHovered;
                 cardPoolPanel.OnCardUnhovered -= HandleCardUnhovered;
+                cardPoolPanel.OnCardDragStarted -= HandlePoolCardDragStarted;
+                cardPoolPanel.OnCardDragging -= HandleCardDragging;
+                cardPoolPanel.OnCardDragEnded -= HandleCardDragEnded;
             }
 
             if (deckListPanel != null)
             {
-                deckListPanel.OnAddCopyRequested -= HandleAddCardRequested;
-                deckListPanel.OnRemoveCopyRequested -= HandleRemoveCardRequested;
+                deckListPanel.OnAddCopyRequested -= HandlePanelAddCardRequested;
+                deckListPanel.OnRemoveCopyRequested -= HandlePanelRemoveCardRequested;
                 deckListPanel.OnCardHovered -= HandleCardHovered;
                 deckListPanel.OnCardUnhovered -= HandleCardUnhovered;
+                deckListPanel.OnEntryDragStarted -= HandleDeckEntryDragStarted;
+                deckListPanel.OnEntryDragging -= HandleEntryDragging;
+                deckListPanel.OnEntryDragEnded -= HandleEntryDragEnded;
+            }
+
+            if (dragController != null)
+            {
+                dragController.OnCardDroppedToAdd -= HandleAddCardRequested;
+                dragController.OnCardDroppedToRemove -= HandleRemoveCardRequested;
             }
 
             if (headerLeaderHoverRelay != null)
@@ -221,6 +270,18 @@ namespace Game.DeckBuilder
             }
         }
 
+        private void HandlePanelAddCardRequested(CardDataSO card)
+        {
+            if (dragController != null && dragController.ShouldSuppressClicks) return;
+            HandleAddCardRequested(card);
+        }
+
+        private void HandlePanelRemoveCardRequested(CardDataSO card)
+        {
+            if (dragController != null && dragController.ShouldSuppressClicks) return;
+            HandleRemoveCardRequested(card);
+        }
+
         private void HandleAddCardRequested(CardDataSO card)
         {
             if (_model.AddCard(card, out string failureReason))
@@ -243,8 +304,58 @@ namespace Game.DeckBuilder
             }
         }
 
+        private void HandlePoolCardDragStarted(DeckBuilderCardThumbnailUI thumb, PointerEventData eventData)
+        {
+            if (thumb == null) return;
+            StartCardDrag(thumb.Card, DragSourceType.CardPool, eventData, () => thumb.SetDragSourceActive(false));
+        }
+
+        private void HandleDeckEntryDragStarted(DeckListEntryUI entry, PointerEventData eventData)
+        {
+            if (entry == null) return;
+            StartCardDrag(entry.Card, DragSourceType.DeckList, eventData, () => entry.SetDragSourceActive(false));
+        }
+
+        private void StartCardDrag(CardDataSO card, DragSourceType source, PointerEventData eventData, Action onEnded)
+        {
+            if (card == null || dragController == null) return;
+            SetPanelsHoverSuppressed(true);
+            dragController.BeginDrag(card, source, eventData, () =>
+            {
+                SetPanelsHoverSuppressed(false);
+                onEnded?.Invoke();
+            });
+        }
+
+        private void HandleCardDragging(DeckBuilderCardThumbnailUI _, PointerEventData eventData)
+        {
+            dragController?.UpdateDrag(eventData);
+        }
+
+        private void HandleCardDragEnded(DeckBuilderCardThumbnailUI _, PointerEventData eventData)
+        {
+            dragController?.EndDrag(eventData);
+        }
+
+        private void HandleEntryDragging(DeckListEntryUI _, PointerEventData eventData)
+        {
+            dragController?.UpdateDrag(eventData);
+        }
+
+        private void HandleEntryDragEnded(DeckListEntryUI _, PointerEventData eventData)
+        {
+            dragController?.EndDrag(eventData);
+        }
+
+        private void SetPanelsHoverSuppressed(bool suppressed)
+        {
+            if (cardPoolPanel != null) cardPoolPanel.SuppressHover = suppressed;
+            if (deckListPanel != null) deckListPanel.SuppressHover = suppressed;
+        }
+
         private void HandleLeaderHovered(LeaderCardSO leader)
         {
+            if (dragController != null && dragController.IsDragging) return;
             if (leader != null)
             {
                 cardInspectorPanel?.ShowLeader(leader);
@@ -253,16 +364,19 @@ namespace Game.DeckBuilder
 
         private void HandleCardHovered(CardDataSO card)
         {
+            if (dragController != null && dragController.IsDragging) return;
             cardInspectorPanel?.ShowCard(card, _model);
         }
 
         private void HandleCardUnhovered(CardDataSO _)
         {
+            if (dragController != null && dragController.IsDragging) return;
             cardInspectorPanel?.Clear(_model.Leader);
         }
 
         private void HandleHeaderLeaderHovered()
         {
+            if (dragController != null && dragController.IsDragging) return;
             if (_model.Leader != null)
             {
                 cardInspectorPanel?.ShowLeader(_model.Leader);
@@ -271,6 +385,7 @@ namespace Game.DeckBuilder
 
         private void HandleHoverExited()
         {
+            if (dragController != null && dragController.IsDragging) return;
             cardInspectorPanel?.Clear(_model.Leader);
         }
 
@@ -292,6 +407,7 @@ namespace Game.DeckBuilder
 
         private void ReturnToLeaderSelection()
         {
+            dragController?.CancelActiveDrag();
             _model.ClearDeck(keepLeader: false);
             cardPoolPanel?.ResetFiltersToDefault();
             cardInspectorPanel?.Clear(null);
@@ -440,6 +556,7 @@ namespace Game.DeckBuilder
 
         private void ShowConfirmModal(string title, string message, Action onConfirm)
         {
+            dragController?.CancelActiveDrag();
             _pendingConfirmAction = onConfirm;
             if (confirmTitleText != null) confirmTitleText.text = title;
             if (confirmMessageText != null) confirmMessageText.text = message;

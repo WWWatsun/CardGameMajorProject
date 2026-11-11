@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
 
@@ -59,6 +60,9 @@ namespace Game.DeckBuilder.UI
         private CardType? _selectedTypeFilter = null;
         private SortMode _sortMode = SortMode.DefaultElement;
 
+        public DeckBuilderCardThumbnailUI CardThumbnailPrefab => cardThumbnailPrefab;
+        public bool SuppressHover { get; set; }
+
         public event Action<LeaderCardSO> OnLeaderSelected;
         public event Action<LeaderCardSO> OnLeaderHovered;
         public event Action OnLeaderUnhovered;
@@ -67,6 +71,9 @@ namespace Game.DeckBuilder.UI
         public event Action<CardDataSO> OnCardRemoveRequested;
         public event Action<CardDataSO> OnCardHovered;
         public event Action<CardDataSO> OnCardUnhovered;
+        public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnCardDragStarted;
+        public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnCardDragging;
+        public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnCardDragEnded;
 
         private void Awake()
         {
@@ -310,6 +317,9 @@ namespace Game.DeckBuilder.UI
                     thumb.OnRightClicked += HandleCardRightClicked;
                     thumb.OnHovered += HandleCardHovered;
                     thumb.OnUnhovered += HandleCardUnhovered;
+                    thumb.OnDragStarted += HandleThumbDragStarted;
+                    thumb.OnDragging += HandleThumbDragging;
+                    thumb.OnDragEnded += HandleThumbDragEnded;
                     _cardPool.Add(thumb);
                 }
             }
@@ -337,6 +347,9 @@ namespace Game.DeckBuilder.UI
                     _cardPool[i].OnRightClicked -= HandleCardRightClicked;
                     _cardPool[i].OnHovered -= HandleCardHovered;
                     _cardPool[i].OnUnhovered -= HandleCardUnhovered;
+                    _cardPool[i].OnDragStarted -= HandleThumbDragStarted;
+                    _cardPool[i].OnDragging -= HandleThumbDragging;
+                    _cardPool[i].OnDragEnded -= HandleThumbDragEnded;
                     Destroy(_cardPool[i].gameObject);
                 }
             }
@@ -443,7 +456,16 @@ namespace Game.DeckBuilder.UI
 
         private void HandleCardLeftClicked(CardDataSO card) => OnCardAddRequested?.Invoke(card);
         private void HandleCardRightClicked(CardDataSO card) => OnCardRemoveRequested?.Invoke(card);
-        private void HandleCardHovered(CardDataSO card) => OnCardHovered?.Invoke(card);
-        private void HandleCardUnhovered(CardDataSO card) => OnCardUnhovered?.Invoke(card);
+        private void HandleCardHovered(CardDataSO card)
+        {
+            if (!SuppressHover) OnCardHovered?.Invoke(card);
+        }
+        private void HandleCardUnhovered(CardDataSO card)
+        {
+            if (!SuppressHover) OnCardUnhovered?.Invoke(card);
+        }
+        private void HandleThumbDragStarted(DeckBuilderCardThumbnailUI thumb, PointerEventData eventData) => OnCardDragStarted?.Invoke(thumb, eventData);
+        private void HandleThumbDragging(DeckBuilderCardThumbnailUI thumb, PointerEventData eventData) => OnCardDragging?.Invoke(thumb, eventData);
+        private void HandleThumbDragEnded(DeckBuilderCardThumbnailUI thumb, PointerEventData eventData) => OnCardDragEnded?.Invoke(thumb, eventData);
     }
 }

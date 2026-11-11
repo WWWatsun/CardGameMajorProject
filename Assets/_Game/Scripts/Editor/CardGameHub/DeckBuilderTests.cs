@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.DeckBuilder;
+using Game.DeckBuilder.UI;
 
 namespace Game.Editor.CardGameHub
 {
@@ -34,6 +36,8 @@ namespace Game.Editor.CardGameHub
             RunTest("6. Changing Leader Clears Incompatible Cards", Test_ChangingLeaderClearsDeck, ref passed, ref failed);
             RunTest("7. Element Color Mapping Verification", Test_ElementColors, ref passed, ref failed);
             RunTest("8. SelectedDeckHolder 25-Card Save/Load Roundtrip", Test_SelectedDeckHolder25CardPrefsRoundtrip, ref passed, ref failed);
+            RunTest("9. ScrollRect vs Card Drag Angle Disambiguation", Test_ScrollRectDragDisambiguation, ref passed, ref failed);
+            RunTest("10. Drag Controller Validation & Drop Routing", Test_DragControllerDropAndValidation, ref passed, ref failed);
 
             if (failed == 0)
             {
@@ -260,6 +264,124 @@ namespace Game.Editor.CardGameHub
             Assert(SelectedDeckHolder.SelectedLeader == leader, "Loaded leader must match.");
             Assert(SelectedDeckHolder.SelectedCards.Count == 25, $"Loaded card count must be 25, got {SelectedDeckHolder.SelectedCards.Count}.");
             Assert(SelectedDeckHolder.SelectedDeckName == "Test_25_Deck", "Loaded deck name must match.");
+        }
+
+        private static void Test_ScrollRectDragDisambiguation()
+        {
+            Assert(
+                ScrollRectDragForwarder.ShouldForwardToVerticalScroll(new Vector2(2f, 30f), canScrollVertically: true),
+                "Steep upward drag on scrollable list should forward to ScrollRect.");
+            Assert(
+                ScrollRectDragForwarder.ShouldForwardToVerticalScroll(new Vector2(-3f, -25f), canScrollVertically: true),
+                "Steep downward drag on scrollable list should forward to ScrollRect.");
+            Assert(
+                !ScrollRectDragForwarder.ShouldForwardToVerticalScroll(new Vector2(25f, 8f), canScrollVertically: true),
+                "Horizontal drag toward deck should pick up card.");
+            Assert(
+                !ScrollRectDragForwarder.ShouldForwardToVerticalScroll(new Vector2(20f, 20f), canScrollVertically: true),
+                "Diagonal drag should pick up card instead of scrolling.");
+            Assert(
+                !ScrollRectDragForwarder.ShouldForwardToVerticalScroll(new Vector2(0f, 40f), canScrollVertically: false),
+                "Non-scrollable list should always allow card drag.");
+        }
+
+        private static void Test_DragControllerDropAndValidation()
+        {
+            var model = new DeckBuilderModel();
+            var fireCard = CreateMockCard("c_fire_drag", ElementType.Fire);
+            var waterCard = CreateMockCard("c_water_drag", ElementType.Water);
+
+            Assert(
+                DeckBuilderDragController.GetShortAddFailureLabel(fireCard, model) == "PICK LEADER FIRST",
+                "Failure label should require leader first.");
+
+            var leader = CreateMockLeader("ldr_drag", ElementType.Fire, ElementType.Light);
+            model.SetLeader(leader);
+
+            Assert(
+                DeckBuilderDragController.GetShortAddFailureLabel(waterCard, model) == "WRONG COLOR",
+                "Wrong element card should report WRONG COLOR.");
+
+            model.AddCard(fireCard, out _);
+            model.AddCard(fireCard, out _);
+            model.AddCard(fireCard, out _);
+            Assert(
+                DeckBuilderDragController.GetShortAddFailureLabel(fireCard, model) == "MAX 3/3",
+                "Fourth copy should report MAX 3/3.");
+
+            GameObject canvasObj = new GameObject("TestCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var canvas = canvasObj.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvasObj.GetComponent<RectTransform>().position = Vector3.zero;
+
+                var deckPanelObj = new GameObject("DeckListPanel", typeof(RectTransform), typeof(DeckListPanelUI));
+                deckPanelObj.transform.SetParent(canvasObj.transform, false);
+                var deckRt = deckPanelObj.GetComponent<RectTransform>();
+                deckRt.anchorMin = new Vector2(0.5f, 0.5f);
+                deckRt.anchorMax = new Vector2(0.5f, 0.5f);
+                deckRt.pivot = new Vector2(0.5f, 0.5f);
+                deckRt.position = new Vector3(500f, 500f, 0f);
+                deckRt.sizeDelta = new Vector2(200f, 200f);
+
+                var deckPanel = deckPanelObj.GetComponent<DeckListPanelUI>();
+                deckPanel.Initialize(model);
+
+                var dragCtrlObj = new GameObject("DragController", typeof(DeckBuilderDragController));
+                dragCtrlObj.transform.SetParent(canvasObj.transform, false);
+                var dragCtrl = dragCtrlObj.GetComponent<DeckBuilderDragController>();
+                dragCtrl.Initialize(model, deckPanel, null, null);
+
+                CardDataSO addedCard = null;
+                CardDataSO removedCard = null;
+                dragCtrl.OnCardDroppedToAdd += c => addedCard = c;
+                dragCtrl.OnCardDroppedToRemove += c => removedCard = c;
+
+                var lightCard = CreateMockCard("c_light_drag", ElementType.Light);
+                var insideEvent = new PointerEventData(null) { position = new Vector2(500f, 500f) };
+                var outsideEvent = new PointerEventData(null) { position = new Vector2(100f, 100f) };
+
+                // Pool -> inside deck triggers Add
+                dragCtrl.BeginDrag(lightCard, DragSourceType.CardPool, outsideEvent);
+                Assert(dragCtrl.IsDragging, "Drag should be active after BeginDrag.");
+                dragCtrl.EndDrag(insideEvent);
+                Assert(!dragCtrl.IsDragging, "Drag should finish after EndDrag.");
+                Assert(addedCard == lightCard, "Dropping Pool card inside deck bounds must trigger OnCardDroppedToAdd.");
+
+                // Pool -> outside deck cancels
+                addedCard = null;
+                dragCtrl.BeginDrag(lightCard, DragSourceType.CardPool, insideEvent);
+                dragCtrl.EndDrag(outsideEvent);
+                Assert(addedCard == null, "Dropping Pool card outside deck bounds must cancel.");
+
+                // Deck -> outside deck triggers Remove
+                dragCtrl.BeginDrag(fireCard, DragSourceType.DeckList, insideEvent);
+                dragCtrl.EndDrag(outsideEvent);
+                Assert(removedCard == fireCard, "Dropping Deck entry outside deck bounds must trigger OnCardDroppedToRemove.");
+
+                // Deck -> back inside deck cancels
+                removedCard = null;
+                dragCtrl.BeginDrag(fireCard, DragSourceType.DeckList, insideEvent);
+                dragCtrl.EndDrag(insideEvent);
+                Assert(removedCard == null, "Dropping Deck entry back inside deck bounds must cancel.");
+
+                // Escape/explicit cancel prevents drop
+                dragCtrl.BeginDrag(lightCard, DragSourceType.CardPool, outsideEvent);
+                dragCtrl.CancelActiveDrag();
+                dragCtrl.EndDrag(insideEvent);
+                Assert(addedCard == null, "Cancelled drag must not emit OnCardDroppedToAdd on EndDrag.");
+
+                // Null eventData (e.g. OnDisable mid-drag) must cancel instead of removing
+                removedCard = null;
+                dragCtrl.BeginDrag(fireCard, DragSourceType.DeckList, insideEvent);
+                dragCtrl.EndDrag(null);
+                Assert(removedCard == null, "Aborted drag with null PointerEventData must cancel without removing.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(canvasObj);
+            }
         }
 
         private static void Assert(bool condition, string message)

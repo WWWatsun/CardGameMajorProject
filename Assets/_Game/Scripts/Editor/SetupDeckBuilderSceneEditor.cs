@@ -146,6 +146,7 @@ namespace Game.Editor
             CardInspectorPanelUI inspectorPanel = BuildCardInspectorPanel(mainContent.transform);
 
             var bottomRefs = BuildBottomBar(canvasObj.transform);
+            RectTransform dragLayer = BuildDragLayer(canvasObj.transform);
             var confirmRefs = BuildConfirmModal(canvasObj.transform);
 
             // 8. Controller setup
@@ -157,12 +158,25 @@ namespace Game.Editor
             DeckBuilderController controller = ctrlObj.GetComponent<DeckBuilderController>();
             if (controller == null) controller = ctrlObj.AddComponent<DeckBuilderController>();
 
+            DeckBuilderDragController dragController = ctrlObj.GetComponent<DeckBuilderDragController>();
+            if (dragController == null) dragController = ctrlObj.AddComponent<DeckBuilderDragController>();
+
+            SerializedObject dSo = new SerializedObject(dragController);
+            dSo.FindProperty("rootCanvas").objectReferenceValue = canvas;
+            dSo.FindProperty("dragLayer").objectReferenceValue = dragLayer;
+            dSo.FindProperty("cardThumbnailPrefab").objectReferenceValue = cardThumbPrefab;
+            dSo.FindProperty("deckListPanel").objectReferenceValue = deckListPanel;
+            dSo.FindProperty("cardInspectorPanel").objectReferenceValue = inspectorPanel;
+            dSo.FindProperty("badgeFont").objectReferenceValue = _font;
+            dSo.ApplyModifiedProperties();
+
             CardDatabaseSO database = AssetDatabase.LoadAssetAtPath<CardDatabaseSO>(DatabasePath);
             SerializedObject cSo = new SerializedObject(controller);
             cSo.FindProperty("cardDatabase").objectReferenceValue = database;
             cSo.FindProperty("cardPoolPanel").objectReferenceValue = cardPoolPanel;
             cSo.FindProperty("deckListPanel").objectReferenceValue = deckListPanel;
             cSo.FindProperty("cardInspectorPanel").objectReferenceValue = inspectorPanel;
+            cSo.FindProperty("dragController").objectReferenceValue = dragController;
 
             cSo.FindProperty("deckNameInput").objectReferenceValue = headerRefs.DeckNameInput;
             cSo.FindProperty("headerLeaderNameText").objectReferenceValue = headerRefs.LeaderNameText;
@@ -524,6 +538,7 @@ namespace Game.Editor
             GameObject root = new GameObject("DeckListEntry", typeof(RectTransform));
             RectTransform rt = root.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(360, 48);
+            root.AddComponent<CanvasGroup>();
             LayoutElement le = root.AddComponent<LayoutElement>();
             le.preferredHeight = 48;
             le.minHeight = 48;
@@ -978,12 +993,42 @@ namespace Game.Editor
             SetStretchMargin(emptyHintObj.GetComponent<RectTransform>(), 18);
             TextMeshProUGUI emptyHintTxt = emptyHintObj.AddComponent<TextMeshProUGUI>();
             if (_font != null) emptyHintTxt.font = _font;
-            emptyHintTxt.text = "Your deck is empty.\n\nClick cards in the Card Database to add up to 3 copies of each card until you reach 25 cards.";
+            emptyHintTxt.text = "Your deck is empty.\n\nClick or drag cards from the Card Database here to add up to 3 copies of each card until you reach 25 cards.";
             emptyHintTxt.fontSize = 15;
             emptyHintTxt.color = new Color(0.60f, 0.68f, 0.78f, 1f);
             emptyHintTxt.alignment = TextAlignmentOptions.Center;
             emptyHintTxt.textWrappingMode = TextWrappingModes.Normal;
             emptyHintTxt.raycastTarget = false;
+
+            // Drop highlight overlay (ignored by VerticalLayoutGroup)
+            GameObject dropOverlayObj = CreateUIElement("DropHighlightOverlay", panel.transform);
+            SetStretch(dropOverlayObj.GetComponent<RectTransform>());
+            dropOverlayObj.AddComponent<LayoutElement>().ignoreLayout = true;
+            Image dropOverlayImg = dropOverlayObj.AddComponent<Image>();
+            dropOverlayImg.color = new Color(0.22f, 0.88f, 0.48f, 0.14f);
+            dropOverlayImg.raycastTarget = false;
+
+            CreateOverlayEdge(dropOverlayObj.transform, "EdgeTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -3f), Vector2.zero);
+            CreateOverlayEdge(dropOverlayObj.transform, "EdgeBottom", new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 3f));
+            CreateOverlayEdge(dropOverlayObj.transform, "EdgeLeft", new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(3f, 0f));
+            CreateOverlayEdge(dropOverlayObj.transform, "EdgeRight", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-3f, 0f), Vector2.zero);
+
+            GameObject dropBannerObj = CreateUIElement("DropPromptBanner", dropOverlayObj.transform);
+            RectTransform dropBannerRt = dropBannerObj.GetComponent<RectTransform>();
+            dropBannerRt.anchorMin = new Vector2(0.5f, 0f);
+            dropBannerRt.anchorMax = new Vector2(0.5f, 0f);
+            dropBannerRt.pivot = new Vector2(0.5f, 0f);
+            dropBannerRt.anchoredPosition = new Vector2(0f, 16f);
+            dropBannerRt.sizeDelta = new Vector2(230f, 34f);
+            Image dropBannerImg = dropBannerObj.AddComponent<Image>();
+            if (_uiSprite != null) dropBannerImg.sprite = _uiSprite;
+            dropBannerImg.type = Image.Type.Sliced;
+            dropBannerImg.color = new Color(0.06f, 0.14f, 0.10f, 0.94f);
+            dropBannerImg.raycastTarget = false;
+
+            TextMeshProUGUI dropBannerTxt = CreateText("DropPromptText", dropBannerObj.transform, "DROP TO ADD (+1)", 13, FontStyles.Bold, Color.white);
+            SetStretchMargin(dropBannerTxt.rectTransform, 6);
+            dropOverlayObj.SetActive(false);
 
             DeckListPanelUI comp = panel.AddComponent<DeckListPanelUI>();
             SerializedObject so = new SerializedObject(comp);
@@ -995,6 +1040,10 @@ namespace Game.Editor
             so.FindProperty("statsSummaryText").objectReferenceValue = statsTxt;
             so.FindProperty("emptyDeckHint").objectReferenceValue = emptyHintObj;
             so.FindProperty("emptyDeckHintText").objectReferenceValue = emptyHintTxt;
+            so.FindProperty("dropAreaRect").objectReferenceValue = panel.GetComponent<RectTransform>();
+            so.FindProperty("dropHighlightOverlay").objectReferenceValue = dropOverlayImg;
+            so.FindProperty("dropPromptBanner").objectReferenceValue = dropBannerObj;
+            so.FindProperty("dropPromptText").objectReferenceValue = dropBannerTxt;
             so.ApplyModifiedProperties();
 
             return comp;
@@ -1291,6 +1340,29 @@ namespace Game.Editor
                 ClearButton = clearBtn,
                 SaveButton = saveBtn
             };
+        }
+
+        private static RectTransform BuildDragLayer(Transform parent)
+        {
+            GameObject layer = CreateUIElement("DragLayer", parent);
+            RectTransform rt = layer.GetComponent<RectTransform>();
+            SetStretch(rt);
+            CanvasGroup cg = layer.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+            return rt;
+        }
+
+        private static void CreateOverlayEdge(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            GameObject edge = CreateUIElement(name, parent);
+            RectTransform rt = edge.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+            Image img = edge.AddComponent<Image>();
+            img.raycastTarget = false;
         }
 
         private struct ConfirmRefs
