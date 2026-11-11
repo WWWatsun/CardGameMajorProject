@@ -75,7 +75,7 @@ namespace Game.Gameplay.Combat
                         var players = FindObjectsByType<Entities.PlayerCombatEntity>(FindObjectsSortMode.None);
                         foreach (var p in players)
                         {
-                            if (p != null)
+                            if (p != null && p.GetComponent<Visuals.RemotePlayerCombatVisual>() == null)
                             {
                                 _combatEntity = p;
                                 break;
@@ -105,7 +105,7 @@ namespace Game.Gameplay.Combat
                     var players = FindObjectsByType<Entities.PlayerCombatEntity>(FindObjectsSortMode.None);
                     foreach (var p in players)
                     {
-                        if (p != null)
+                        if (p != null && p.GetComponent<Visuals.RemotePlayerCombatVisual>() == null)
                         {
                             _combatEntity = p;
                             break;

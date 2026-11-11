@@ -102,9 +102,12 @@ public class MapManager : MonoBehaviour
     public IEnumerator RestNodeCoroutine()
     {
         RestingNode restingNode = FindAnyObjectByType<RestingNode>(FindObjectsInactive.Include);
-        restingNode.gameObject.SetActive(true);
-        yield return new WaitForSeconds(2f);
-        restingNode.gameObject.SetActive(false);
+        if (restingNode != null)
+        {
+            restingNode.gameObject.SetActive(true);
+            yield return new WaitForSeconds(2f);
+            restingNode.gameObject.SetActive(false);
+        }
     }
 
     public IEnumerator DelayOpenMap()

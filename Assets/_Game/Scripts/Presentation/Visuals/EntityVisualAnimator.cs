@@ -157,7 +157,6 @@ namespace Game.Presentation.Visuals
         private void HandleCardPlayed(RuntimeCard card, EffectContext context)
         {
             if (_combatEntity == null || _combatEntity.GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() != null) return;
-            if (context?.Caster != null && !ReferenceEquals(context.Caster, _combatEntity)) return;
             PlayCardCastAnimation(card, context?.PrimaryTarget);
         }
 
@@ -229,6 +228,9 @@ namespace Game.Presentation.Visuals
             }
 
             KillTransformTweens();
+
+            _initialLocalPosition = transform.localPosition;
+            if (_initialScale == Vector3.zero) _initialScale = transform.localScale;
 
             Vector3 lungeDir = Vector3.right;
             bool isTargetValid = target != null && (!(target is UnityEngine.Object uo) || uo != null);
