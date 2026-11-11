@@ -55,7 +55,7 @@ namespace Game.Networking.Connection
 
         [Header("LAN Configuration")]
         [SerializeField] private string defaultServerIp = "127.0.0.1";
-        [SerializeField] private ushort serverPort = 7777;
+        [SerializeField] private ushort serverPort = 25303;
 
         [Header("Runtime State")]
         [SerializeField] private bool autoStart = false;
@@ -137,6 +137,8 @@ namespace Game.Networking.Connection
 
         private void Awake()
         {
+            Application.runInBackground = true;
+
             if (Instance == null)
             {
                 Instance = this;
@@ -389,7 +391,7 @@ namespace Game.Networking.Connection
         /// <summary>
         /// Tìm cổng khả dụng gần nhất bắt đầu từ defaultPort (tối đa thử 20 cổng liên tiếp).
         /// </summary>
-        public static ushort ResolveAvailablePort(ushort defaultPort = 7777)
+        public static ushort ResolveAvailablePort(ushort defaultPort = 25303)
         {
             if (IsPortAvailable(defaultPort)) return defaultPort;
 
@@ -425,7 +427,7 @@ namespace Game.Networking.Connection
             }
         }
 
-        public static ushort GetLastActiveHostPort(ushort fallbackPort = 7777)
+        public static ushort GetLastActiveHostPort(ushort fallbackPort = 25303)
         {
             try
             {
@@ -477,9 +479,55 @@ namespace Game.Networking.Connection
         {
             try
             {
+                string fallbackIp = null;
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up)
+                        continue;
+                    if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback ||
+                        ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel)
+                        continue;
+
+                    var ipProps = ni.GetIPProperties();
+                    bool hasGateway = false;
+                    foreach (var gw in ipProps.GatewayAddresses)
+                    {
+                        if (gw.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                            !gw.Address.Equals(System.Net.IPAddress.Any) &&
+                            !gw.Address.ToString().Equals("0.0.0.0"))
+                        {
+                            hasGateway = true;
+                            break;
+                        }
+                    }
+
+                    foreach (var u in ipProps.UnicastAddresses)
+                    {
+                        if (u.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                            continue;
+                        if (System.Net.IPAddress.IsLoopback(u.Address))
+                            continue;
+
+                        string ipStr = u.Address.ToString();
+                        if (ipStr.StartsWith("169.254."))
+                            continue;
+
+                        if (hasGateway)
+                            return ipStr;
+
+                        if (fallbackIp == null)
+                            fallbackIp = ipStr;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(fallbackIp))
+                    return fallbackIp;
+
                 foreach (var ip in System.Net.Dns.GetHostEntry(System.Net.Dns.GetHostName()).AddressList)
                 {
-                    if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(ip))
+                    if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                        !System.Net.IPAddress.IsLoopback(ip) &&
+                        !ip.ToString().StartsWith("169.254."))
                         return ip.ToString();
                 }
             }

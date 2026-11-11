@@ -181,7 +181,71 @@ namespace Game.Networking.Discovery
         private static void SendPacket(byte[] packet, IPEndPoint endpoint, UdpClient socket)
         {
             if (packet == null || packet.Length > MaxPacketSize || socket == null) return;
-            socket.Send(packet, packet.Length, endpoint);
+
+            if (endpoint.Address.Equals(IPAddress.Broadcast))
+            {
+                var broadcastAddresses = GetBroadcastAddresses();
+                for (int i = 0; i < broadcastAddresses.Count; i++)
+                {
+                    try
+                    {
+                        socket.Send(packet, packet.Length, new IPEndPoint(broadcastAddresses[i], endpoint.Port));
+                    }
+                    catch { }
+                }
+            }
+            else
+            {
+                try
+                {
+                    socket.Send(packet, packet.Length, endpoint);
+                }
+                catch { }
+            }
+        }
+
+        private static List<IPAddress> GetBroadcastAddresses()
+        {
+            var list = new List<IPAddress>();
+            try
+            {
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up)
+                        continue;
+                    if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback ||
+                        ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel)
+                        continue;
+
+                    var ipProps = ni.GetIPProperties();
+                    foreach (var u in ipProps.UnicastAddresses)
+                    {
+                        if (u.Address.AddressFamily != AddressFamily.InterNetwork)
+                            continue;
+                        if (u.IPv4Mask == null)
+                            continue;
+
+                        byte[] ipBytes = u.Address.GetAddressBytes();
+                        byte[] maskBytes = u.IPv4Mask.GetAddressBytes();
+                        if (ipBytes.Length != 4 || maskBytes.Length != 4)
+                            continue;
+
+                        byte[] bcastBytes = new byte[4];
+                        for (int i = 0; i < 4; i++)
+                            bcastBytes[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
+
+                        var bcast = new IPAddress(bcastBytes);
+                        if (!list.Contains(bcast))
+                            list.Add(bcast);
+                    }
+                }
+            }
+            catch { }
+
+            if (!list.Contains(IPAddress.Broadcast))
+                list.Add(IPAddress.Broadcast);
+
+            return list;
         }
 
         private void DecodeAndHandle(byte[] data, IPEndPoint source)
