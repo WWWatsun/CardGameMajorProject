@@ -1,17 +1,11 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using FishNet;
-using FishNet.Connection;
-using FishNet.Managing;
-using FishNet.Managing.Object;
-using FishNet.Managing.Scened;
-using FishNet.Transporting;
-using FishNet.Transporting.Tugboat;
 using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
+using Game.Networking.CustomTransport;
 using Game.Networking.Server.Session;
 using Game.Networking.UI;
 using Game.Networking.Discovery;
@@ -45,9 +39,9 @@ namespace Game.Networking.Connection
     }
 
     /// <summary>
-    /// Quản lý kết nối mạng LAN / Direct IP tích hợp với Unity Netcode for GameObjects (NGO).
+    /// Quản lý kết nối mạng LAN / Direct IP sử dụng Custom TCP Socket Transport.
     /// Đóng vai trò là điểm khởi chạy cho Host (kèm HostCombatSession) và Client.
-    /// Tự động khởi tạo (bootstrap) NetworkManager, UnityTransport và Bridge nếu chưa có.
+    /// Hoàn toàn độc lập, không phụ thuộc vào framework bên ngoài như FishNet.
     /// </summary>
     public class NetworkConnectionManager : MonoBehaviour
     {
@@ -66,21 +60,9 @@ namespace Game.Networking.Connection
         public NetworkRole CurrentRole => currentRole;
         public bool IsConnected => isConnected;
         public bool HasConnectedBefore => _hasConnectedBefore;
-        public bool IsNetworkActive => InstanceFinder.NetworkManager != null && (InstanceFinder.NetworkManager.IsServerStarted || InstanceFinder.NetworkManager.ClientManager.Started);
-        public ulong LocalClientId
-        {
-            get
-            {
-                if (IsHost) return 0;
-                var nm = InstanceFinder.NetworkManager;
-                if (nm != null && nm.ClientManager != null && nm.ClientManager.Connection != null && nm.ClientManager.Connection.ClientId >= 0)
-                {
-                    return (ulong)nm.ClientManager.Connection.ClientId;
-                }
-                return 0;
-            }
-        }
-        public bool IsEffectivelyConnected => isConnected && (IsHost ? (InstanceFinder.NetworkManager != null && InstanceFinder.NetworkManager.IsServerStarted) : (InstanceFinder.NetworkManager != null && InstanceFinder.NetworkManager.IsClientStarted));
+        public bool IsNetworkActive => CustomNetworkTransport.Instance != null && CustomNetworkTransport.Instance.IsActive;
+        public ulong LocalClientId => IsHost ? 0 : (CustomNetworkTransport.Instance != null ? CustomNetworkTransport.Instance.LocalClientId : 0);
+        public bool IsEffectivelyConnected => isConnected && (CustomNetworkTransport.Instance != null && (IsHost ? CustomNetworkTransport.Instance.IsServerStarted : CustomNetworkTransport.Instance.IsClientStarted));
         public bool IsHost => currentRole == NetworkRole.Host;
         public bool IsClient => currentRole == NetworkRole.Client;
         public string DefaultServerIp => defaultServerIp;
@@ -90,15 +72,14 @@ namespace Game.Networking.Connection
         public string RoomId { get; private set; }
         public string RoomName { get; set; } = "Card Battle Room";
 
-        private bool _fishNetEventsHooked = false;
+        private bool _transportEventsHooked = false;
 
         public void LoadNetworkScene(string sceneName)
         {
-            var nm = InstanceFinder.NetworkManager;
-            if (IsHost && IsNetworkActive && nm != null && nm.SceneManager != null)
+            if (IsHost && IsNetworkActive)
             {
-                var sld = new SceneLoadData(sceneName) { ReplaceScenes = ReplaceOption.All };
-                nm.SceneManager.LoadGlobalScenes(sld);
+                CustomNetworkTransport.Instance?.ServerBroadcast(PacketType.SceneChange, sceneName);
+                UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);
             }
             else
             {
@@ -121,13 +102,14 @@ namespace Game.Networking.Connection
             {
                 return sel;
             }
-            return new PlayerDeckSelection(clientId, 0, "Valeria", false);
+            return new PlayerDeckSelection(clientId, 0, Game.Core.Deck.SelectedDeckHolder.GetLeaderName(0), false);
         }
 
-        // Authoritative Host Session (chỉ hoạt động khi role == Host hoặc Server)
+        // Host Authority Session
         public HostCombatSession HostSession { get; private set; }
 
-        public List<CardDataSO> CachedStarterCards { get; private set; }
+        // Cache danh sách lá bài bộ bài của Host khi bắt đầu chiến đấu
+        public IReadOnlyList<CardDataSO> CachedStarterCards { get; private set; }
 
         // Connection Events
         public event Action<NetworkRole> OnRoleStarted;
@@ -169,9 +151,6 @@ namespace Game.Networking.Connection
         private void OnEnable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
-#endif
         }
 
         private void StartAdvertisingRoom()
@@ -237,46 +216,40 @@ namespace Game.Networking.Connection
         {
             EnsureNetworkComponentsInitialized();
 
-            // 1. Kiểm tra cấu hình chuyển từ Lobby (nếu người chơi xuất phát từ màn hình Lobby)
             if (LobbyLaunchConfig.HasConfig)
             {
-                var role = LobbyLaunchConfig.DesiredRole;
+                NetworkRole desiredRole = LobbyLaunchConfig.DesiredRole;
                 string targetIp = LobbyLaunchConfig.TargetIp;
                 ushort targetPort = LobbyLaunchConfig.TargetPort;
                 LobbyLaunchConfig.Reset();
 
-                if (role == NetworkRole.Host)
+                if (desiredRole == NetworkRole.Host)
                 {
-                    Debug.Log("<color=#55ff55><b>[NetworkConnectionManager] Starting as Host from Lobby selection...</b></color>");
-                    StartHost();
+                    StartHost(port: targetPort);
+                    return;
                 }
-                else if (role == NetworkRole.Client)
+                else if (desiredRole == NetworkRole.Client)
                 {
-                    Debug.Log($"<color=#33ccff><b>[NetworkConnectionManager] Connecting as Client to {targetIp}:{targetPort} from Lobby selection...</b></color>");
                     StartClient(targetIp, targetPort);
-                }
-            }
-            // 2. Nếu không qua Lobby: chỉ tự động khởi chạy khi autoStart được bật trong Inspector
-            else if (autoStart && !isConnected)
-            {
-                if (IsParrelSyncClone())
-                {
-                    ushort clonePort = GetLastActiveHostPort(serverPort);
-                    Debug.Log($"<color=#33ccff><b>[NetworkConnectionManager] ParrelSync Clone detected! Auto-joining Host at 127.0.0.1:{clonePort}...</b></color>");
-                    StartClient("127.0.0.1", clonePort);
-                }
-                else
-                {
-                    Debug.Log("<color=#55ff55><b>[NetworkConnectionManager] Auto-starting as Authoritative LAN Host...</b></color>");
-                    StartHost();
+                    return;
                 }
             }
 
-            // Tự động nhận diện nếu Scene khởi chạy ban đầu đã là Combat Scene (khi Play trực tiếp từ Editor)
-            var currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-            bool isCurrentCombat = currentScene.name == "BossWithBT_Viet" || currentScene.name == "WaveCombat_Viet" || currentScene.name.Contains("Boss") || currentScene.name.Contains("Wave");
-            IsInCombatScene = isCurrentCombat;
-            if (isCurrentCombat)
+            if (autoStart)
+            {
+                if (currentRole == NetworkRole.Host)
+                {
+                    StartHost();
+                }
+                else if (currentRole == NetworkRole.Client)
+                {
+                    StartClient();
+                }
+            }
+
+            bool isCombat = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "BossWithBT_Viet" ||
+                            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "WaveCombat_Viet";
+            if (isCombat)
             {
                 BindCombatSceneEntities();
             }
@@ -285,20 +258,13 @@ namespace Game.Networking.Connection
         private void OnDestroy()
         {
             Disconnect();
-            var netManager = InstanceFinder.NetworkManager;
-            if (netManager != null && _fishNetEventsHooked)
+            var transport = GetComponent<CustomNetworkTransport>();
+            if (transport != null && _transportEventsHooked)
             {
-                if (netManager.ServerManager != null)
-                {
-                    netManager.ServerManager.OnAuthenticationResult -= HandleServerAuthenticationResult;
-                    netManager.ServerManager.OnRemoteConnectionState -= HandleServerRemoteConnectionState;
-                }
-                if (netManager.ClientManager != null)
-                {
-                    netManager.ClientManager.OnAuthenticated -= HandleClientAuthenticated;
-                    netManager.ClientManager.OnClientConnectionState -= HandleClientConnectionState;
-                }
-                _fishNetEventsHooked = false;
+                transport.OnClientConnected -= HandleClientConnected;
+                transport.OnClientDisconnected -= HandleClientDisconnected;
+                transport.OnDisconnectedFromServer -= HandleDisconnectedFromServer;
+                _transportEventsHooked = false;
             }
         }
 
@@ -312,7 +278,6 @@ namespace Game.Networking.Connection
 
         private void Update()
         {
-            // Chỉ tick simulation khi đang trong Scene chiến đấu thực sự (WaveCombat / Boss)
             if (IsHost && HostSession != null && HostSession.IsSessionActive && IsInCombatScene)
             {
                 _serverTickTimer += Time.deltaTime;
@@ -326,30 +291,18 @@ namespace Game.Networking.Connection
 
         public void EnsureNetworkComponentsInitialized()
         {
-            var netManager = GetComponent<NetworkManager>() ?? InstanceFinder.NetworkManager;
-            if (netManager == null)
+            var transport = GetComponent<CustomNetworkTransport>();
+            if (transport == null)
             {
-                var fnObj = new GameObject("[FishNet_Core]");
-                fnObj.SetActive(false);
-                var tugboat = fnObj.AddComponent<Tugboat>();
-                tugboat.SetMaximumClients(4);
-                netManager = fnObj.AddComponent<NetworkManager>();
-                netManager.SpawnablePrefabs = ScriptableObject.CreateInstance<SinglePrefabObjects>();
-                fnObj.SetActive(true);
-            }
-            else
-            {
-                var tugboat = netManager.GetComponent<Tugboat>() ?? netManager.gameObject.AddComponent<Tugboat>();
-                tugboat.SetMaximumClients(4);
+                transport = gameObject.AddComponent<CustomNetworkTransport>();
             }
 
-            if (netManager != null && netManager.ServerManager != null && netManager.ClientManager != null && !_fishNetEventsHooked)
+            if (!_transportEventsHooked)
             {
-                _fishNetEventsHooked = true;
-                netManager.ServerManager.OnAuthenticationResult += HandleServerAuthenticationResult;
-                netManager.ServerManager.OnRemoteConnectionState += HandleServerRemoteConnectionState;
-                netManager.ClientManager.OnAuthenticated += HandleClientAuthenticated;
-                netManager.ClientManager.OnClientConnectionState += HandleClientConnectionState;
+                _transportEventsHooked = true;
+                transport.OnClientConnected += HandleClientConnected;
+                transport.OnClientDisconnected += HandleClientDisconnected;
+                transport.OnDisconnectedFromServer += HandleDisconnectedFromServer;
             }
 
             if (GetComponent<NetworkCombatBridge>() == null)
@@ -368,11 +321,10 @@ namespace Game.Networking.Connection
             {
                 gameObject.AddComponent<Game.Networking.UI.NetworkHUD>();
             }
+
+            EnsureDiscoveryService();
         }
 
-        /// <summary>
-        /// Kiểm tra xem cổng UDP cục bộ có đang khả dụng để bind hay không.
-        /// </summary>
         public static bool IsPortAvailable(ushort port)
         {
             try
@@ -388,9 +340,6 @@ namespace Game.Networking.Connection
             }
         }
 
-        /// <summary>
-        /// Tìm cổng khả dụng gần nhất bắt đầu từ defaultPort (tối đa thử 20 cổng liên tiếp).
-        /// </summary>
         public static ushort ResolveAvailablePort(ushort defaultPort = 25303)
         {
             if (IsPortAvailable(defaultPort)) return defaultPort;
@@ -434,11 +383,11 @@ namespace Game.Networking.Connection
                 string path = GetActivePortFilePath();
                 if (System.IO.File.Exists(path))
                 {
-                    string text = System.IO.File.ReadAllText(path).Trim();
-                    string[] parts = text.Split(':');
-                    if (ushort.TryParse(parts[0], out ushort savedPort))
+                    string content = System.IO.File.ReadAllText(path).Trim();
+                    string[] parts = content.Split(':');
+                    if (parts.Length >= 1 && ushort.TryParse(parts[0], out ushort savedPort))
                     {
-                        if (parts.Length > 1 && int.TryParse(parts[1], out int pid))
+                        if (parts.Length >= 2 && int.TryParse(parts[1], out int pid))
                         {
                             try
                             {
@@ -450,7 +399,6 @@ namespace Game.Networking.Connection
                             }
                             catch
                             {
-                                // Host process no longer alive
                                 return fallbackPort;
                             }
                         }
@@ -576,52 +524,35 @@ namespace Game.Networking.Connection
             return false;
         }
 
-        /// <summary>
-        /// Khởi chạy Host (vừa là Server vừa là Local Player 1).
-        /// Tự động trích xuất thông số thực tế từ BossCombatEntity (500 HP) và PlayerCombatEntity trong Scene.
-        /// </summary>
         public void StartHost(string bossName = null, int bossHp = -1, int bossShield = 0, ushort port = 0)
         {
             EnsureNetworkComponentsInitialized();
 
             if (port > 0) serverPort = port;
 
-            var netManager = InstanceFinder.NetworkManager;
-            if (netManager == null)
-            {
-                Debug.LogError("[NetworkConnectionManager] FishNet NetworkManager is null! Cannot start Host.");
-                return;
-            }
-
-            // Tự động kiểm tra và chọn port khả dụng nếu port 7777 bị bận
             ushort selectedPort = ResolveAvailablePort(serverPort);
             serverPort = selectedPort;
 
-            var transport = netManager.GetComponent<Tugboat>();
-            if (transport != null)
+            var transport = CustomNetworkTransport.Instance;
+            if (transport == null)
             {
-                transport.SetServerBindAddress("0.0.0.0", IPAddressType.IPv4);
-                transport.SetPort(serverPort);
-                transport.SetClientAddress("127.0.0.1");
+                transport = gameObject.AddComponent<CustomNetworkTransport>();
             }
 
-            bool serverStarted = netManager.ServerManager.StartConnection(serverPort);
+            bool serverStarted = transport.StartServer(serverPort);
             if (!serverStarted)
             {
-                Debug.LogError($"<color=#ff4444><b>[NetworkConnectionManager] ServerManager.StartConnection() failed on port {serverPort}!</b></color>");
+                Debug.LogError($"<color=#ff4444><b>[NetworkConnectionManager] Failed to start Server on port {serverPort}!</b></color>");
                 currentRole = NetworkRole.None;
                 isConnected = false;
                 return;
             }
-
-            netManager.ClientManager.StartConnection("127.0.0.1", serverPort);
 
             SaveActiveHostPort(serverPort);
 
             currentRole = NetworkRole.Host;
             isConnected = true;
 
-            // 1. Tìm thực thể Boss trong Scene để lấy thông số thực tế (ví dụ 500 HP, 100 Break)
             var bossEntity = FindFirstObjectByType<BossCombatEntity>();
             string resolvedBossId = bossEntity != null ? bossEntity.EntityId : "boss_overlord";
             string resolvedBossName = !string.IsNullOrEmpty(bossName) ? bossName : (bossEntity != null ? bossEntity.EntityName : "Boss");
@@ -641,16 +572,14 @@ namespace Game.Networking.Connection
                 currentBreak: curBreak
             );
 
-            // 2. Tìm thực thể Player và DeckController trong Scene
             var playerEntity = FindFirstObjectByType<PlayerCombatEntity>();
             var deckController = FindFirstObjectByType<PlayerDeckController>();
 
-            string pId = "player_0"; // Luôn dùng format chuẩn "player_{clientId}" để khớp với NetworkCombatBridge
+            string pId = "player_0";
             string pName = playerEntity != null ? playerEntity.EntityName : "Host Player";
             int pMaxHp = playerEntity != null ? playerEntity.MaxHp : 100;
             int pCurHp = playerEntity != null ? playerEntity.CurrentHp : pMaxHp;
 
-            // Đồng bộ EntityId trên scene entity ngay lập tức
             if (playerEntity != null)
             {
                 playerEntity.SetEntityInfo("player_0", pName);
@@ -669,7 +598,6 @@ namespace Game.Networking.Connection
                 playerState.CurrentHp = pCurHp;
             }
 
-            // 3. Kết nối trực tiếp Snapshot vào NetworkCombatBridge (cho Host Scene View) và NetworkActionDispatcher (cho Clients)
             var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
             if (bridge != null)
             {
@@ -691,14 +619,11 @@ namespace Game.Networking.Connection
                 bossAgent.enabled = true;
             }
 
-            Debug.Log($"<color=#33ff33><b>[NetworkConnectionManager] Host started on LAN Port {serverPort}. Bound to Boss '{resolvedBossName}' ({resolvedBossCurHp}/{resolvedBossMaxHp} HP) and Player '{pName}' ({pCurHp}/{pMaxHp} HP).</b></color>");
+            Debug.Log($"<color=#33ff33><b>[NetworkConnectionManager] Host started on TCP Port {serverPort}. Bound to Boss '{resolvedBossName}' ({resolvedBossCurHp}/{resolvedBossMaxHp} HP) and Player '{pName}' ({pCurHp}/{pMaxHp} HP).</b></color>");
             StartAdvertisingRoom();
             OnRoleStarted?.Invoke(NetworkRole.Host);
         }
 
-        /// <summary>
-        /// Khởi chạy Client kết nối tới Host qua địa chỉ IP và Port.
-        /// </summary>
         public void StartClient(string ipAddress = null, ushort port = 0)
         {
             EnsureNetworkComponentsInitialized();
@@ -708,24 +633,16 @@ namespace Game.Networking.Connection
             TryResolveEndpoint(rawHost, initialPort, out string targetIp, out ushort targetPort);
             serverPort = targetPort;
 
-            var netManager = InstanceFinder.NetworkManager;
-            if (netManager == null)
+            var transport = CustomNetworkTransport.Instance;
+            if (transport == null)
             {
-                Debug.LogError("[NetworkConnectionManager] FishNet NetworkManager is null! Cannot start Client.");
-                return;
+                transport = gameObject.AddComponent<CustomNetworkTransport>();
             }
 
-            var transport = netManager.GetComponent<Tugboat>();
-            if (transport != null)
-            {
-                transport.SetClientAddress(targetIp);
-                transport.SetPort(targetPort);
-            }
-
-            bool clientStarted = netManager.ClientManager.StartConnection(targetIp, targetPort);
+            bool clientStarted = transport.StartClient(targetIp, targetPort);
             if (!clientStarted)
             {
-                Debug.LogError($"<color=#ff4444><b>[NetworkConnectionManager] ClientManager.StartConnection() failed to connect to {targetIp}:{targetPort}!</b></color>");
+                Debug.LogError($"<color=#ff4444><b>[NetworkConnectionManager] Failed to connect to {targetIp}:{targetPort}!</b></color>");
                 currentRole = NetworkRole.None;
                 isConnected = false;
                 _hasConnectedBefore = false;
@@ -738,20 +655,16 @@ namespace Game.Networking.Connection
             if (bossAgent != null)
             {
                 bossAgent.enabled = false;
-                Debug.Log("<color=#33ccff><b>[NetworkConnectionManager] Boss BehaviorGraphAgent disabled on Client (Host Authority only).</b></color>");
             }
 
             currentRole = NetworkRole.Client;
-            isConnected = false; // Chỉ mới bắt đầu handshake, CHƯA kết nối thành công!
+            isConnected = false;
             _hasConnectedBefore = false;
 
-            Debug.Log($"<color=#33ccff><b>[NetworkConnectionManager] Connecting to LAN Host at {targetIp}:{targetPort}...</b></color>");
+            Debug.Log($"<color=#33ccff><b>[NetworkConnectionManager] Connecting to Host at {targetIp}:{targetPort}...</b></color>");
             OnRoleStarted?.Invoke(NetworkRole.Client);
         }
 
-        /// <summary>
-        /// Ngắt kết nối và giải phóng phiên đấu.
-        /// </summary>
         public void Disconnect()
         {
             _hasConnectedBefore = false;
@@ -763,17 +676,10 @@ namespace Game.Networking.Connection
                 ClearActiveHostPort();
             }
 
-            var netManager = InstanceFinder.NetworkManager;
-            if (netManager != null)
+            var transport = CustomNetworkTransport.Instance;
+            if (transport != null)
             {
-                if (netManager.ClientManager != null && netManager.ClientManager.Started)
-                {
-                    netManager.ClientManager.StopConnection();
-                }
-                if (netManager.ServerManager != null && netManager.ServerManager.Started)
-                {
-                    netManager.ServerManager.StopConnection(true);
-                }
+                transport.StopAll();
             }
 
             if (HostSession != null)
@@ -796,47 +702,24 @@ namespace Game.Networking.Connection
             OnDisconnectedFromServer?.Invoke();
         }
 
-        private void HandleServerAuthenticationResult(NetworkConnection conn, bool authenticated)
-        {
-            if (!authenticated || conn == null) return;
-            HandleClientConnected((ulong)Mathf.Max(0, conn.ClientId));
-        }
-
-        private void HandleServerRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
-        {
-            if (args.ConnectionState == RemoteConnectionState.Stopped && conn != null)
-            {
-                HandleClientDisconnected((ulong)Mathf.Max(0, conn.ClientId));
-            }
-        }
-
-        private void HandleClientAuthenticated()
-        {
-            if (IsHost) return;
-            ulong myId = LocalClientId;
-            isConnected = true;
-            _hasConnectedBefore = true;
-            Debug.Log($"<color=#55ff55><b>[NetworkConnectionManager] Local Client ({myId}) successfully connected to Host session!</b></color>");
-
-            NetworkCombatBridge.Instance?.SetLocalClientId(myId);
-            NetworkActionDispatcher.Instance?.RequestRoomMembers();
-            NetworkActionDispatcher.Instance?.RequestSnapshot();
-            OnClientConnected?.Invoke(myId);
-        }
-
-        private void HandleClientConnectionState(ClientConnectionStateArgs args)
-        {
-            if (IsHost || currentRole != NetworkRole.Client) return;
-            if (args.ConnectionState == LocalConnectionState.Stopped)
-            {
-                HandleClientDisconnected(LocalClientId);
-            }
-        }
-
         private readonly HashSet<ulong> _disconnectedClientIds = new HashSet<ulong>();
 
         private void HandleClientConnected(ulong clientId)
         {
+            if (IsClient)
+            {
+                ulong myId = LocalClientId;
+                isConnected = true;
+                _hasConnectedBefore = true;
+                Debug.Log($"<color=#55ff55><b>[NetworkConnectionManager] Local Client ({myId}) successfully connected to Host session!</b></color>");
+
+                NetworkCombatBridge.Instance?.SetLocalClientId(myId);
+                NetworkActionDispatcher.Instance?.RequestRoomMembers();
+                NetworkActionDispatcher.Instance?.RequestSnapshot();
+                OnClientConnected?.Invoke(myId);
+                return;
+            }
+
             Debug.Log($"[NetworkConnectionManager] Client connected: {clientId}");
             _disconnectedClientIds.Remove(clientId);
 
@@ -885,41 +768,38 @@ namespace Game.Networking.Connection
             }
             else if (IsClient)
             {
-                var netManager = InstanceFinder.NetworkManager;
-                if (netManager == null || !netManager.IsClientStarted)
+                if (_hasConnectedBefore)
                 {
-                    if (_hasConnectedBefore)
-                    {
-                        Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Lost connection to Host during combat. Client {clientId} disconnected.</color>");
-                        isConnected = true; // Giữ để NetworkHUD nhận diện tình trạng Lost Connection trong trận
-                        currentRole = NetworkRole.None;
+                    Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Lost connection to Host during combat. Client {clientId} disconnected.</color>");
+                    isConnected = true;
+                    currentRole = NetworkRole.None;
 
-                        var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
-                        bridge?.ResetCombatSceneState();
+                    var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
+                    bridge?.ResetCombatSceneState();
 
-                        OnClientDisconnected?.Invoke(clientId);
-                        OnDisconnectedFromServer?.Invoke();
-                    }
-                    else
+                    OnClientDisconnected?.Invoke(clientId);
+                    OnDisconnectedFromServer?.Invoke();
+                }
+                else
+                {
+                    Disconnect();
+                    LobbyLaunchConfig.LastErrorMessage = $"Could not connect to Host on port {serverPort}. Make sure Host is running!";
+                    OnDisconnectedFromServer?.Invoke();
+                    if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby_Viet")
                     {
-                        Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Initial connection failed. Returning to Lobby...</color>");
-                        Disconnect();
-                        LobbyLaunchConfig.LastErrorMessage = $"Could not connect to Host on port {serverPort}. Make sure Host is running!";
-                        OnDisconnectedFromServer?.Invoke();
-                        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby_Viet")
-                        {
-                            UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
-                        }
+                        UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
                     }
                 }
             }
         }
 
+        private void HandleDisconnectedFromServer()
+        {
+            HandleClientDisconnected(LocalClientId);
+        }
+
         private readonly List<ulong> _syncedRoomMembers = new List<ulong>();
 
-        /// <summary>
-        /// Cập nhật danh sách room members nhận được từ Host qua Broadcast.
-        /// </summary>
         public void SetSyncedRoomMembers(ulong[] clientIds)
         {
             _syncedRoomMembers.Clear();
@@ -929,9 +809,6 @@ namespace Game.Networking.Connection
             }
         }
 
-        /// <summary>
-        /// Lấy danh sách Client IDs hiện đang kết nối trong phòng.
-        /// </summary>
         public List<ulong> GetConnectedClientIds()
         {
             var list = new List<ulong>();
@@ -939,20 +816,19 @@ namespace Game.Networking.Connection
             {
                 if (IsHost)
                 {
-                    list.Add(0);
-                    var netManager = InstanceFinder.NetworkManager;
-                    if (netManager != null && netManager.ServerManager != null && netManager.ServerManager.Clients != null)
+                    var transport = CustomNetworkTransport.Instance;
+                    if (transport != null)
                     {
-                        foreach (var kvp in netManager.ServerManager.Clients)
+                        var connected = transport.GetConnectedClientIds();
+                        foreach (var cid in connected)
                         {
-                            if (kvp.Value == null || !kvp.Value.IsActive || kvp.Value.Disconnecting) continue;
-                            ulong cid = (ulong)Mathf.Max(0, kvp.Key);
                             if (cid != 0 && _disconnectedClientIds.Contains(cid)) continue;
-                            if (!list.Contains(cid))
-                            {
-                                list.Add(cid);
-                            }
+                            if (!list.Contains(cid)) list.Add(cid);
                         }
+                    }
+                    else
+                    {
+                        list.Add(0);
                     }
                 }
                 else if (IsClient)
@@ -963,7 +839,7 @@ namespace Game.Networking.Connection
                     }
                     else
                     {
-                        list.Add(0); // Host luôn hiện diện
+                        list.Add(0);
                         ulong myId = LocalClientId;
                         if (isConnected && myId != 0 && !list.Contains(myId))
                         {
@@ -971,6 +847,10 @@ namespace Game.Networking.Connection
                         }
                     }
                 }
+            }
+            else
+            {
+                list.Add(0);
             }
             return list;
         }
@@ -986,9 +866,6 @@ namespace Game.Networking.Connection
             }
         }
 
-        /// <summary>
-        /// Tự động liên kết các thực thể trong Scene chiến đấu mới tải vào HostSession và Bridge.
-        /// </summary>
         public void BindCombatSceneEntities()
         {
             var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
@@ -1034,17 +911,9 @@ namespace Game.Networking.Connection
                 }
                 else if (bossEntity == null && HostSession != null)
                 {
-                    // Chế độ Wave Combat: Vô hiệu hóa phantom boss trong HostSession
                     HostSession.SetWaveCombatMode();
-
-                    // Host tự động triệu hồi quái đầu tiên nếu scene chưa có quái
-                    //if (Game.Gameplay.Combat.EnemyWaveManager.Instance != null && Game.Gameplay.Combat.EnemyWaveManager.Instance.ActiveEnemyCount == 0 && !Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
-                    //{
-                    //    Game.Gameplay.Combat.EnemyWaveManager.Instance.SummonEnemy(Game.Core.Entities.EnemyTier.Creep);
-                    //}
                 }
 
-                // Thiết lập cấu hình 1-4 Players theo đúng Leader và bộ bài 20 lá đã chọn
                 var connectedClients = GetConnectedClientIds();
                 foreach (var cId in connectedClients)
                 {
@@ -1105,7 +974,6 @@ namespace Game.Networking.Connection
                     HostSession.OnSnapshotGenerated += dispatcher.HandleServerSnapshotGenerated;
                 }
 
-                // Gửi initial snapshot để tất cả client thấy nhau ngay khi vào combat
                 if (HostSession != null)
                 {
                     var initialSnapshot = HostSession.GenerateSnapshot();
@@ -1132,9 +1000,6 @@ namespace Game.Networking.Connection
             }
         }
 
-        /// <summary>
-        /// Kiểm tra xem instance hiện tại có phải là ParrelSync Clone hay không.
-        /// </summary>
         public static bool IsParrelSyncClone()
         {
 #if UNITY_EDITOR

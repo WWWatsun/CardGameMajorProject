@@ -55,7 +55,7 @@ namespace Game.Editor.CardGameHub
             RunTest("21. Boss Multi-Targeting: Single Target vs Multi-Player AOE Damage", Test_BossMultiTargetingAndAoe, ref passed, ref failed);
             RunTest("22. Boss Attack Pattern: Single vs AOE Cycle Alternation", Test_BossAttackCycleAlternation, ref passed, ref failed);
             RunTest("23. Deck Selection & Persistence: SelectedDeckHolder 20-Card Validation", Test_SelectedDeckHolder_20CardValidationAndFallback, ref passed, ref failed);
-            RunTest("24. FishNet Binary Serializer: Snapshot & Action Broadcast Roundtrip", Test_FishNetBroadcastBinaryRoundtrip, ref passed, ref failed);
+            RunTest("24. Custom TCP Packet Serializer: Snapshot & Action Broadcast Roundtrip", Test_CustomTransportPacketRoundtrip, ref passed, ref failed);
             RunTest("25. Server-Authoritative Hand Reconciliation & Client Prediction", Test_ServerAuthoritativeHandReconciliation_AndClientPrediction, ref passed, ref failed);
 
             if (failed == 0)
@@ -648,33 +648,20 @@ namespace Game.Editor.CardGameHub
             Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must be valid with 20 cards.");
         }
 
-        private static void Test_FishNetBroadcastBinaryRoundtrip()
+        private static void Test_CustomTransportPacketRoundtrip()
         {
-            var asm = typeof(Game.Networking.Connection.SnapshotBroadcast).Assembly;
-            asm.GetType("FishNet.Serializing.Generated.GeneratedWriters___Internal")
-                ?.GetMethod("InitializeOnce", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-                ?.Invoke(null, null);
-            asm.GetType("FishNet.Serializing.Generated.GeneratedReaders___Internal")
-                ?.GetMethod("InitializeOnce", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-                ?.Invoke(null, null);
-
             var session = new HostCombatSession();
             session.StartSession("boss_1", "Dragon", 500, 0, 100f);
             session.AddPlayer(0, "HostPlayer", CreateMockDeck(10, 1f), 100, "player_0");
             session.AddPlayer(1, "ClientPlayer", CreateMockDeck(10, 1f), 100, "player_1");
             var snap = session.GenerateSnapshot();
 
-            var writer = FishNet.Serializing.WriterPool.Retrieve();
-            writer.Write(new Game.Networking.Connection.SnapshotBroadcast { Snapshot = snap });
-            var seg = writer.GetArraySegment();
-            Assert(seg.Count > 0, "FishNet binary writer must produce non-empty payload for SnapshotBroadcast.");
+            var b = new Game.Networking.Connection.SnapshotBroadcast { Snapshot = snap };
+            string json = UnityEngine.JsonUtility.ToJson(b);
+            Assert(!string.IsNullOrEmpty(json), "JSON payload for SnapshotBroadcast must not be empty.");
 
-            var reader = FishNet.Serializing.ReaderPool.Retrieve(seg, null);
-            var unpacked = reader.Read<Game.Networking.Connection.SnapshotBroadcast>();
-            reader.Store();
-            writer.Store();
-
-            Assert(unpacked.Snapshot.Players != null && unpacked.Snapshot.Players.Length == 2, "Unpacked FishNet SnapshotBroadcast must preserve 2 players.");
+            var unpacked = UnityEngine.JsonUtility.FromJson<Game.Networking.Connection.SnapshotBroadcast>(json);
+            Assert(unpacked.Snapshot.Players != null && unpacked.Snapshot.Players.Length == 2, "Unpacked SnapshotBroadcast must preserve 2 players.");
             Assert(unpacked.Snapshot.Players[1].PlayerName == "ClientPlayer", "Unpacked player name must match.");
             Assert(unpacked.Snapshot.Boss.MaxHp == 500, "Unpacked boss MaxHp must be 500.");
             session.StopSession();

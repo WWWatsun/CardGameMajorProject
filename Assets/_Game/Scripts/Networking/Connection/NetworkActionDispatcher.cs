@@ -1,61 +1,67 @@
 using System;
 using UnityEngine;
-using FishNet;
-using FishNet.Broadcast;
-using FishNet.Connection;
-using FishNet.Transporting;
+using Game.Networking.CustomTransport;
 using Game.Networking.Shared.Contracts;
 using Game.Networking.Shared.DTOs;
 
 namespace Game.Networking.Connection
 {
-    public struct RegisterHandBroadcast : IBroadcast
+    [Serializable]
+    public struct RegisterHandBroadcast
     {
         public string[] CardIds;
         public string[] InstanceIds;
         public float[] Cooldowns;
     }
 
-    public struct PlayCardBroadcast : IBroadcast
+    [Serializable]
+    public struct PlayCardBroadcast
     {
         public PlayCardAction Action;
     }
 
-    public struct ActionRejectedBroadcast : IBroadcast
+    [Serializable]
+    public struct ActionRejectedBroadcast
     {
         public string Reason;
     }
 
-    public struct SnapshotBroadcast : IBroadcast
+    [Serializable]
+    public struct SnapshotBroadcast
     {
         public GameSnapshotDto Snapshot;
     }
 
-    public struct RoomMembersBroadcast : IBroadcast
+    [Serializable]
+    public struct RoomMembersBroadcast
     {
         public ulong[] ClientIds;
     }
 
-    public struct DeckSelectionBroadcast : IBroadcast
+    [Serializable]
+    public struct DeckSelectionBroadcast
     {
         public int LeaderIndex;
         public bool IsReady;
     }
 
-    public struct SyncDeckSelectionsBroadcast : IBroadcast
+    [Serializable]
+    public struct SyncDeckSelectionsBroadcast
     {
         public ulong[] ClientIds;
         public int[] LeaderIndices;
         public bool[] ReadyStates;
     }
 
-    public struct RequestStateBroadcast : IBroadcast
+    [Serializable]
+    public struct RequestStateBroadcast
     {
         public byte RequestType; // 0 = RoomMembers, 1 = DeckSelections, 2 = SummonEnemy, 3 = MapState, 4 = Snapshot
         public int IntParam;
     }
 
-    public struct MapStateBroadcast : IBroadcast
+    [Serializable]
+    public struct MapStateBroadcast
     {
         public int MapSeed;
         public bool IsMapOpen;
@@ -65,7 +71,8 @@ namespace Game.Networking.Connection
     }
 
     /// <summary>
-    /// Quản lý giao tiếp mạng giữa Client và Host bằng FishNet IBroadcast (Auto-Serialized Binary).
+    /// Quản lý giao tiếp mạng giữa Client và Host qua Custom TCP Socket Transport.
+    /// Giữ nguyên toàn bộ interface và event public để bảo toàn 100% flow của Game và UI.
     /// </summary>
     public class NetworkActionDispatcher : MonoBehaviour
     {
@@ -78,7 +85,7 @@ namespace Game.Networking.Connection
         public static event Action<MapStateBroadcast> OnMapStateUpdated;
         public static event Action OnMapStateRequested;
 
-        private bool _broadcastsRegistered = false;
+        private bool _transportHooked = false;
 
         private bool IsHost => NetworkConnectionManager.Instance != null && NetworkConnectionManager.Instance.IsHost;
         public bool IsReady => NetworkConnectionManager.Instance != null && NetworkConnectionManager.Instance.IsNetworkActive;
@@ -126,22 +133,83 @@ namespace Game.Networking.Connection
 
         public void EnsureBroadcastsRegistered()
         {
-            if (_broadcastsRegistered) return;
-            var nm = InstanceFinder.NetworkManager;
-            if (nm == null || !nm.Initialized) return;
+            if (_transportHooked) return;
+            var transport = CustomNetworkTransport.Instance;
+            if (transport == null) return;
 
-            _broadcastsRegistered = true;
+            _transportHooked = true;
+            transport.OnServerPacketReceived += HandleServerPacket;
+            transport.OnClientPacketReceived += HandleClientPacket;
+        }
 
-            nm.ServerManager.RegisterBroadcast<RegisterHandBroadcast>(OnServerRegisterHand, false);
-            nm.ServerManager.RegisterBroadcast<PlayCardBroadcast>(OnServerPlayCard, false);
-            nm.ServerManager.RegisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection, false);
-            nm.ServerManager.RegisterBroadcast<RequestStateBroadcast>(OnServerRequestState, false);
+        private void HandleServerPacket(ulong senderClientId, PacketType type, string json)
+        {
+            try
+            {
+                switch (type)
+                {
+                    case PacketType.RegisterHand:
+                        var handMsg = JsonUtility.FromJson<RegisterHandBroadcast>(json);
+                        OnServerRegisterHand(senderClientId, handMsg);
+                        break;
+                    case PacketType.PlayCard:
+                        var playMsg = JsonUtility.FromJson<PlayCardBroadcast>(json);
+                        OnServerPlayCard(senderClientId, playMsg);
+                        break;
+                    case PacketType.DeckSelection:
+                        var deckMsg = JsonUtility.FromJson<DeckSelectionBroadcast>(json);
+                        OnServerDeckSelection(senderClientId, deckMsg);
+                        break;
+                    case PacketType.RequestState:
+                        var reqMsg = JsonUtility.FromJson<RequestStateBroadcast>(json);
+                        OnServerRequestState(senderClientId, reqMsg);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NetworkActionDispatcher] Server packet handle error: {ex.Message}");
+            }
+        }
 
-            nm.ClientManager.RegisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
-            nm.ClientManager.RegisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
-            nm.ClientManager.RegisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
-            nm.ClientManager.RegisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
-            nm.ClientManager.RegisterBroadcast<MapStateBroadcast>(OnClientMapState);
+        private void HandleClientPacket(PacketType type, string json)
+        {
+            try
+            {
+                switch (type)
+                {
+                    case PacketType.Snapshot:
+                        var snapMsg = JsonUtility.FromJson<SnapshotBroadcast>(json);
+                        OnClientSnapshot(snapMsg);
+                        break;
+                    case PacketType.ActionRejected:
+                        var rejMsg = JsonUtility.FromJson<ActionRejectedBroadcast>(json);
+                        OnClientActionRejected(rejMsg);
+                        break;
+                    case PacketType.RoomMembers:
+                        var roomMsg = JsonUtility.FromJson<RoomMembersBroadcast>(json);
+                        OnClientRoomMembers(roomMsg);
+                        break;
+                    case PacketType.SyncDeckSelections:
+                        var syncMsg = JsonUtility.FromJson<SyncDeckSelectionsBroadcast>(json);
+                        OnClientSyncDeckSelections(syncMsg);
+                        break;
+                    case PacketType.MapState:
+                        var mapMsg = JsonUtility.FromJson<MapStateBroadcast>(json);
+                        OnClientMapState(mapMsg);
+                        break;
+                    case PacketType.SceneChange:
+                        if (!string.IsNullOrEmpty(json))
+                        {
+                            UnityEngine.SceneManagement.SceneManager.LoadScene(json);
+                        }
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NetworkActionDispatcher] Client packet handle error: {ex.Message}");
+            }
         }
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
@@ -180,18 +248,18 @@ namespace Game.Networking.Connection
                     cooldowns[i] = hand[i] != null ? hand[i].CurrentInitialCooldown : 0f;
                 }
 
-                InstanceFinder.ClientManager?.Broadcast(new RegisterHandBroadcast
+                var msg = new RegisterHandBroadcast
                 {
                     CardIds = cardIds,
                     InstanceIds = instanceIds,
                     Cooldowns = cooldowns
-                });
+                };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.RegisterHand, JsonUtility.ToJson(msg));
             }
         }
 
-        private void OnServerRegisterHand(NetworkConnection sender, RegisterHandBroadcast msg, Channel channel)
+        private void OnServerRegisterHand(ulong senderClientId, RegisterHandBroadcast msg)
         {
-            ulong senderClientId = (ulong)Mathf.Max(0, sender.ClientId);
             var hostSession = NetworkConnectionManager.Instance?.HostSession;
             if (hostSession != null)
             {
@@ -218,7 +286,8 @@ namespace Game.Networking.Connection
             }
             else if (IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 0 });
+                var msg = new RequestStateBroadcast { RequestType = 0 };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.RequestState, JsonUtility.ToJson(msg));
             }
         }
 
@@ -231,11 +300,12 @@ namespace Game.Networking.Connection
             }
             else if (IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 2, IntParam = tier });
+                var msg = new RequestStateBroadcast { RequestType = 2, IntParam = tier };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.RequestState, JsonUtility.ToJson(msg));
             }
         }
 
-        private void OnServerRequestState(NetworkConnection sender, RequestStateBroadcast msg, Channel channel)
+        private void OnServerRequestState(ulong senderClientId, RequestStateBroadcast msg)
         {
             if (msg.RequestType == 0)
             {
@@ -273,7 +343,8 @@ namespace Game.Networking.Connection
             EnsureBroadcastsRegistered();
             if (!IsHost && IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 4 });
+                var msg = new RequestStateBroadcast { RequestType = 4 };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.RequestState, JsonUtility.ToJson(msg));
             }
         }
 
@@ -282,7 +353,8 @@ namespace Game.Networking.Connection
             EnsureBroadcastsRegistered();
             if (!IsHost && IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 3 });
+                var msg = new RequestStateBroadcast { RequestType = 3 };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.RequestState, JsonUtility.ToJson(msg));
             }
         }
 
@@ -290,17 +362,18 @@ namespace Game.Networking.Connection
         {
             if (!IsHost || !IsReady) return;
             EnsureBroadcastsRegistered();
-            InstanceFinder.ServerManager?.Broadcast(new MapStateBroadcast
+            var msg = new MapStateBroadcast
             {
                 MapSeed = mapSeed,
                 IsMapOpen = isMapOpen,
                 CurrentNodeId = currentNodeId ?? string.Empty,
                 CurrentFloor = currentFloor,
                 RemainingTimer = remainingTimer
-            }, false);
+            };
+            CustomNetworkTransport.Instance?.ServerBroadcast(PacketType.MapState, JsonUtility.ToJson(msg));
         }
 
-        private void OnClientMapState(MapStateBroadcast msg, Channel channel)
+        private void OnClientMapState(MapStateBroadcast msg)
         {
             if (IsHost) return;
             OnMapStateUpdated?.Invoke(msg);
@@ -311,21 +384,21 @@ namespace Game.Networking.Connection
             EnsureBroadcastsRegistered();
             if (IsHost)
             {
-                ProcessActionOnHost(action, 0, null);
+                ProcessActionOnHost(action, 0);
             }
             else if (IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new PlayCardBroadcast { Action = action });
+                var msg = new PlayCardBroadcast { Action = action };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.PlayCard, JsonUtility.ToJson(msg));
             }
         }
 
-        private void OnServerPlayCard(NetworkConnection sender, PlayCardBroadcast msg, Channel channel)
+        private void OnServerPlayCard(ulong senderClientId, PlayCardBroadcast msg)
         {
-            ulong senderClientId = (ulong)Mathf.Max(0, sender.ClientId);
-            ProcessActionOnHost(msg.Action, senderClientId, sender);
+            ProcessActionOnHost(msg.Action, senderClientId);
         }
 
-        private void ProcessActionOnHost(IGameAction action, ulong clientId, NetworkConnection senderConn)
+        private void ProcessActionOnHost(IGameAction action, ulong clientId)
         {
             var hostSession = NetworkConnectionManager.Instance?.HostSession;
             if (hostSession == null) return;
@@ -334,9 +407,10 @@ namespace Game.Networking.Connection
             if (!success)
             {
                 Debug.LogWarning($"[NetworkActionDispatcher] Action from Client {clientId} REJECTED: {valResult.Reason}");
-                if (senderConn != null && clientId != 0)
+                if (clientId != 0)
                 {
-                    InstanceFinder.ServerManager?.Broadcast(senderConn, new ActionRejectedBroadcast { Reason = valResult.Reason }, false);
+                    var rej = new ActionRejectedBroadcast { Reason = valResult.Reason };
+                    CustomNetworkTransport.Instance?.ServerSend(clientId, PacketType.ActionRejected, JsonUtility.ToJson(rej));
                 }
                 else
                 {
@@ -346,7 +420,7 @@ namespace Game.Networking.Connection
             }
         }
 
-        private void OnClientActionRejected(ActionRejectedBroadcast msg, Channel channel)
+        private void OnClientActionRejected(ActionRejectedBroadcast msg)
         {
             if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
             combatBridge?.NotifyActionRejected(msg.Reason);
@@ -356,10 +430,11 @@ namespace Game.Networking.Connection
         {
             if (!IsHost || !IsReady) return;
             EnsureBroadcastsRegistered();
-            InstanceFinder.ServerManager?.Broadcast(new SnapshotBroadcast { Snapshot = snapshot }, false);
+            var msg = new SnapshotBroadcast { Snapshot = snapshot };
+            CustomNetworkTransport.Instance?.ServerBroadcast(PacketType.Snapshot, JsonUtility.ToJson(msg));
         }
 
-        private void OnClientSnapshot(SnapshotBroadcast msg, Channel channel)
+        private void OnClientSnapshot(SnapshotBroadcast msg)
         {
             if (IsHost) return;
             if (combatBridge == null) combatBridge = FindFirstObjectByType<NetworkCombatBridge>();
@@ -372,10 +447,12 @@ namespace Game.Networking.Connection
             EnsureBroadcastsRegistered();
             NetworkConnectionManager.Instance?.SetSyncedRoomMembers(clientIds);
             OnRoomMembersUpdated?.Invoke(clientIds);
-            InstanceFinder.ServerManager?.Broadcast(new RoomMembersBroadcast { ClientIds = clientIds }, false);
+
+            var msg = new RoomMembersBroadcast { ClientIds = clientIds };
+            CustomNetworkTransport.Instance?.ServerBroadcast(PacketType.RoomMembers, JsonUtility.ToJson(msg));
         }
 
-        private void OnClientRoomMembers(RoomMembersBroadcast msg, Channel channel)
+        private void OnClientRoomMembers(RoomMembersBroadcast msg)
         {
             if (IsHost) return;
             NetworkConnectionManager.Instance?.SetSyncedRoomMembers(msg.ClientIds);
@@ -397,18 +474,18 @@ namespace Game.Networking.Connection
             }
             else if (IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new DeckSelectionBroadcast { LeaderIndex = leaderIndex, IsReady = isReady });
+                var msg = new DeckSelectionBroadcast { LeaderIndex = leaderIndex, IsReady = isReady };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.DeckSelection, JsonUtility.ToJson(msg));
             }
         }
 
-        private void OnServerDeckSelection(NetworkConnection sender, DeckSelectionBroadcast msg, Channel channel)
+        private void OnServerDeckSelection(ulong senderClientId, DeckSelectionBroadcast msg)
         {
-            ulong senderId = (ulong)Mathf.Max(0, sender.ClientId);
             var manager = NetworkConnectionManager.Instance;
             if (manager != null)
             {
                 string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(msg.LeaderIndex);
-                manager.SetPlayerSelection(senderId, msg.LeaderIndex, lId, msg.IsReady);
+                manager.SetPlayerSelection(senderClientId, msg.LeaderIndex, lId, msg.IsReady);
                 BroadcastCurrentDeckSelections();
             }
         }
@@ -422,7 +499,8 @@ namespace Game.Networking.Connection
             }
             else if (IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new RequestStateBroadcast { RequestType = 1 });
+                var msg = new RequestStateBroadcast { RequestType = 1 };
+                CustomNetworkTransport.Instance?.ClientSend(PacketType.RequestState, JsonUtility.ToJson(msg));
             }
         }
 
@@ -458,15 +536,16 @@ namespace Game.Networking.Connection
             }
 
             OnDeckSelectionsUpdated?.Invoke(cIds, lIndices, rStates);
-            InstanceFinder.ServerManager?.Broadcast(new SyncDeckSelectionsBroadcast
+            var syncMsg = new SyncDeckSelectionsBroadcast
             {
                 ClientIds = cIds,
                 LeaderIndices = lIndices,
                 ReadyStates = rStates
-            }, false);
+            };
+            CustomNetworkTransport.Instance?.ServerBroadcast(PacketType.SyncDeckSelections, JsonUtility.ToJson(syncMsg));
         }
 
-        private void OnClientSyncDeckSelections(SyncDeckSelectionsBroadcast msg, Channel channel)
+        private void OnClientSyncDeckSelections(SyncDeckSelectionsBroadcast msg)
         {
             if (IsHost) return;
             var manager = NetworkConnectionManager.Instance;
@@ -484,23 +563,11 @@ namespace Game.Networking.Connection
 
         private void OnDestroy()
         {
-            if (_broadcastsRegistered)
+            if (_transportHooked && CustomNetworkTransport.Instance != null)
             {
-                var nm = InstanceFinder.NetworkManager;
-                if (nm != null && nm.Initialized)
-                {
-                    nm.ServerManager?.UnregisterBroadcast<RegisterHandBroadcast>(OnServerRegisterHand);
-                    nm.ServerManager?.UnregisterBroadcast<PlayCardBroadcast>(OnServerPlayCard);
-                    nm.ServerManager?.UnregisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection);
-                    nm.ServerManager?.UnregisterBroadcast<RequestStateBroadcast>(OnServerRequestState);
-
-                    nm.ClientManager?.UnregisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
-                    nm.ClientManager?.UnregisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
-                    nm.ClientManager?.UnregisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
-                    nm.ClientManager?.UnregisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
-                    nm.ClientManager?.UnregisterBroadcast<MapStateBroadcast>(OnClientMapState);
-                }
-                _broadcastsRegistered = false;
+                CustomNetworkTransport.Instance.OnServerPacketReceived -= HandleServerPacket;
+                CustomNetworkTransport.Instance.OnClientPacketReceived -= HandleClientPacket;
+                _transportHooked = false;
             }
 
             if (Instance == this)
