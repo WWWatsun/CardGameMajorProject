@@ -231,6 +231,13 @@ namespace Game.Networking.UI
                 LobbyLaunchConfig.LastErrorMessage = null;
                 _currentState = LobbyState.MainMenu;
             }
+            else if (NetworkConnectionManager.Instance != null && NetworkConnectionManager.Instance.IsConnected)
+            {
+                _currentState = LobbyState.InRoom;
+                _statusMessage = "<color=#55ff55>Đã quay lại phòng chờ.</color>";
+                StopRoomDiscovery();
+                RefreshRoomMembers();
+            }
             else if (_isClone)
             {
                 _statusMessage = "<color=#33ccff>Phát hiện ParrelSync Clone! Sẵn sàng kết nối vào Host.</color>";

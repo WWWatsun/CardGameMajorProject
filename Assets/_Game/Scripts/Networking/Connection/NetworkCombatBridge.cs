@@ -55,6 +55,11 @@ namespace Game.Networking.Connection
         private readonly Dictionary<string, float> _pendingPlayedCardIds = new Dictionary<string, float>();
         private const float PendingPlayCardWindowSeconds = 0.6f;
 
+        private bool _showVictoryDialog = false;
+        private GUIStyle _winTitleStyle;
+        private GUIStyle _winSubStyle;
+        private GUIStyle _winBtnStyle;
+
         public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
         public IReadOnlyDictionary<string, EnemyCombatEntity> Enemies => _enemies;
 
@@ -180,6 +185,11 @@ namespace Game.Networking.Connection
             if (bossEntity == null)
             {
                 bossEntity = FindFirstObjectByType<BossCombatEntity>(FindObjectsInactive.Include);
+                if (bossEntity != null)
+                {
+                    bossEntity.OnDeath -= HandleBossDefeated;
+                    bossEntity.OnDeath += HandleBossDefeated;
+                }
             }
             if (deckController == null)
             {
@@ -202,6 +212,16 @@ namespace Game.Networking.Connection
                 localPlayerEntity.OnHealthChanged += HandlePlayerHealthChanged;
                 localPlayerEntity.OnShieldChanged += HandlePlayerShieldChanged;
             }
+            if (bossEntity != null)
+            {
+                bossEntity.OnDeath -= HandleBossDefeated;
+                bossEntity.OnDeath += HandleBossDefeated;
+            }
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleBossDefeated;
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated += HandleBossDefeated;
+            }
         }
 
         public void UnhookSceneEvents()
@@ -211,6 +231,45 @@ namespace Game.Networking.Connection
                 localPlayerEntity.OnHealthChanged -= HandlePlayerHealthChanged;
                 localPlayerEntity.OnShieldChanged -= HandlePlayerShieldChanged;
             }
+            if (bossEntity != null)
+            {
+                bossEntity.OnDeath -= HandleBossDefeated;
+            }
+            if (EnemyWaveManager.Instance != null)
+            {
+                EnemyWaveManager.Instance.OnAllEnemiesDefeated -= HandleBossDefeated;
+            }
+        }
+
+        public static bool IsFinalMapBoss()
+        {
+            if (MapManager.Instance != null && MapManager.Instance.CurrentRoom != null)
+            {
+                var room = MapManager.Instance.CurrentRoom;
+                bool isBossRoom = room.roomType == Game.Core.Map.RoomType.Boss;
+                bool hasNoNextNodes = room.outNodeIds == null || room.outNodeIds.Count == 0;
+                return isBossRoom && hasNoNextNodes;
+            }
+
+            var currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (currentScene.Contains("BossWithBT"))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public void TriggerVictory()
+        {
+            if (!IsFinalMapBoss()) return;
+            _showVictoryDialog = true;
+        }
+
+        private void HandleBossDefeated()
+        {
+            if (!IsFinalMapBoss()) return;
+            _showVictoryDialog = true;
         }
 
         private void HandlePlayerHealthChanged(int currentHp, int maxHp)
@@ -299,7 +358,16 @@ namespace Game.Networking.Connection
         }
 
         public void SetLocalPlayer(PlayerCombatEntity player) => localPlayerEntity = player;
-        public void SetBoss(BossCombatEntity boss) => bossEntity = boss;
+        public void SetBoss(BossCombatEntity boss)
+        {
+            if (bossEntity != null) bossEntity.OnDeath -= HandleBossDefeated;
+            bossEntity = boss;
+            if (bossEntity != null)
+            {
+                bossEntity.OnDeath -= HandleBossDefeated;
+                bossEntity.OnDeath += HandleBossDefeated;
+            }
+        }
         public void SetDeckController(PlayerDeckController controller) => deckController = controller;
 
         /// <summary>
@@ -375,6 +443,7 @@ namespace Game.Networking.Connection
             HasSnapshot = false;
             LatestSnapshot = default;
             _pendingPlayedCardIds.Clear();
+            _showVictoryDialog = false;
 
             foreach (var kvp in _remotePlayers)
             {
@@ -515,6 +584,11 @@ namespace Game.Networking.Connection
 
             if (bossEntity != null)
             {
+                if (bossDto.MaxHp > 0 && bossDto.CurrentHp <= 0 && IsFinalMapBoss())
+                {
+                    _showVictoryDialog = true;
+                }
+
                 if (!isHost && bossDto.CurrentHp <= 0 && bossEntity.IsAlive)
                 {
                     bossEntity.SetHealthDirectly(0, forceNotify: true);
@@ -899,8 +973,76 @@ namespace Game.Networking.Connection
 
                 case CombatEventType.EntityDied:
                     Debug.Log($"<color=#ff0000><b>[CombatEvent] Entity {evt.TargetEntityId} has been slain!</b></color>");
+                    if (evt.MetaData == "Boss Defeated!" || 
+                        (bossEntity != null && string.Equals(bossEntity.EntityId, evt.TargetEntityId, StringComparison.OrdinalIgnoreCase)) || 
+                        (!string.IsNullOrEmpty(evt.TargetEntityId) && evt.TargetEntityId.IndexOf("boss", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        TriggerVictory();
+                    }
                     break;
             }
+        }
+
+        private void OnGUI()
+        {
+            if (!_showVictoryDialog) return;
+
+            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            float width = 440f;
+            float height = 240f;
+            float x = (Screen.width - width) * 0.5f;
+            float y = (Screen.height - height) * 0.5f;
+
+            if (_winTitleStyle == null)
+            {
+                _winTitleStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 42,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _winSubStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 16,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _winBtnStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold
+                };
+            }
+
+            GUI.Box(new Rect(x, y, width, height), GUIContent.none);
+            GUILayout.BeginArea(new Rect(x + 20, y + 20, width - 40, height - 40));
+
+            GUILayout.Label("<color=#ffd700>🏆 WIN 🏆</color>", _winTitleStyle);
+            GUILayout.Space(10);
+            GUILayout.Label("<color=#ffffff>ĐÃ TIÊU DIỆT BOSS THÀNH CÔNG!</color>", _winSubStyle);
+
+            GUILayout.FlexibleSpace();
+
+            GUI.backgroundColor = new Color(0.2f, 0.75f, 0.35f, 1f);
+            if (GUILayout.Button("QUAY LẠI PHÒNG CHỜ", _winBtnStyle, GUILayout.Height(50)))
+            {
+                _showVictoryDialog = false;
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null)
+                {
+                    manager.LoadNetworkScene("Lobby_Viet");
+                }
+                else
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                }
+            }
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.EndArea();
         }
     }
 }

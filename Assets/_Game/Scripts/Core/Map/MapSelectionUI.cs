@@ -718,6 +718,17 @@ namespace Game.Core.Map
         {
             if (!IsHostPlayer()) return;
 
+            // Nếu là Boss cuối và không còn node nào phía sau trong map -> Hiện WIN dialog, không mở map nữa
+            if (MapManager.Instance != null && MapManager.Instance.CurrentRoom != null)
+            {
+                var room = MapManager.Instance.CurrentRoom;
+                if (room.roomType == RoomType.Boss && (room.outNodeIds == null || room.outNodeIds.Count == 0))
+                {
+                    NetworkCombatBridge.Instance?.TriggerVictory();
+                    return;
+                }
+            }
+
             // Mở lại Map cho cả phòng với 30 giây đếm ngược sau khi diệt xong quái của phòng hiện tại
             OpenMapWithTimer(selectionTimeLimit);
         }
