@@ -20,6 +20,7 @@ MonoBehaviour:
   baseBonusHp: 200
   cooldownRecoveryRate: 1
   primaryElement: 3
+  secondaryElement: 5
   passiveSkill: {fileID: 11400000, guid: 60001fe4930d23f459e4e68d9b11d1ea, type: 2}
   ultimateAbilityCard: {fileID: 11400000, guid: 317b818a4707efd4b959555d626178ae, type: 2}
   ultimateChargeRequired: 100

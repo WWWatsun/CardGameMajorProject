@@ -468,29 +468,12 @@ namespace Game.Presentation.UI
 
         public static Color GetElementColor(ElementType element)
         {
-            return element switch
-            {
-                ElementType.Fire => new Color(1f, 0.35f, 0.15f, 1f),       // Fiery Orange/Red
-                ElementType.Water => new Color(0.15f, 0.65f, 1f, 1f),      // Ocean Blue
-                ElementType.Earth => new Color(0.35f, 0.75f, 0.35f, 1f),    // Forest Green
-                ElementType.Wind => new Color(0.2f, 0.85f, 0.75f, 1f),      // Teal / Breeze
-                ElementType.Light => new Color(1f, 0.88f, 0.3f, 1f),       // Holy Gold
-                ElementType.Dark => new Color(0.6f, 0.3f, 0.9f, 1f),        // Void Purple
-                _ => new Color(0.7f, 0.75f, 0.8f, 1f)                      // Neutral Silver
-            };
+            return CardColorUtility.GetElementColor(element);
         }
 
         public static Color GetRarityColor(CardRarity rarity)
         {
-            return rarity switch
-            {
-                CardRarity.Common => new Color(0.75f, 0.75f, 0.75f, 1f),
-                CardRarity.Uncommon => new Color(0.3f, 0.85f, 0.4f, 1f),
-                CardRarity.Rare => new Color(0.2f, 0.65f, 1f, 1f),
-                CardRarity.Epic => new Color(0.75f, 0.35f, 0.95f, 1f),
-                CardRarity.Legendary => new Color(1f, 0.72f, 0.1f, 1f),
-                _ => Color.white
-            };
+            return CardColorUtility.GetRarityColor(rarity);
         }
 
         #endregion

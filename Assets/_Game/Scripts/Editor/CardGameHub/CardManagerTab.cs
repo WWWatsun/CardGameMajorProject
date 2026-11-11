@@ -234,7 +234,7 @@ namespace Game.Editor.CardGameHub
             string[] rarities = { "All Rarities", "Common", "Uncommon", "Rare", "Epic", "Legendary" };
             _rarityFilterIndex = EditorGUILayout.Popup(_rarityFilterIndex, rarities);
 
-            string[] elements = { "All Elements", "Neutral", "Fire", "Water", "Earth", "Wind", "Light", "Dark" };
+            string[] elements = { "All Elements", "Neutral", "Fire", "Water", "Earth", "Air", "Light", "Dark" };
             _elementFilterIndex = EditorGUILayout.Popup(_elementFilterIndex, elements);
 
             string[] types = { "All Types", "Attack", "Skill", "Power", "Status", "Summon" };
@@ -681,6 +681,7 @@ namespace Game.Editor.CardGameHub
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("characterLore"), new GUIContent("Character Lore"));
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("leaderPortrait"), new GUIContent("Portrait Sprite"));
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("primaryElement"), new GUIContent("Primary Element"));
+                EditorGUILayout.PropertyField(_serializedLeader.FindProperty("secondaryElement"), new GUIContent("Secondary Element"));
                 EditorGUILayout.EndVertical();
 
                 EditorGUILayout.Space(6);

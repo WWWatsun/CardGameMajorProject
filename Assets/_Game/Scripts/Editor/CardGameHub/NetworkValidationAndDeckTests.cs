@@ -632,20 +632,21 @@ namespace Game.Editor.CardGameHub
 
         private static void Test_SelectedDeckHolder_20CardValidationAndFallback()
         {
-            var mockCards = CreateMockDeck(20, baseCooldown: 0.5f);
+            int req = SelectedDeckHolder.RequiredDeckSize;
+            var mockCards = CreateMockDeck(req, baseCooldown: 0.5f);
             
-            // Set 20 cards
+            // Set RequiredDeckSize cards
             SelectedDeckHolder.SetDeck(mockCards);
-            Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must report valid when exactly 20 cards are set.");
-            Assert(SelectedDeckHolder.SelectedCards.Count == 20, "SelectedDeckHolder must have 20 cards.");
+            Assert(SelectedDeckHolder.HasValidDeck, $"SelectedDeckHolder must report valid when exactly {req} cards are set.");
+            Assert(SelectedDeckHolder.SelectedCards.Count == req, $"SelectedDeckHolder must have {req} cards.");
 
             // Setting fewer cards must fail HasValidDeck
-            SelectedDeckHolder.SetDeck(mockCards.Take(15).ToList());
-            Assert(!SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must not be valid if less than 20 cards.");
+            SelectedDeckHolder.SetDeck(mockCards.Take(req - 5).ToList());
+            Assert(!SelectedDeckHolder.HasValidDeck, $"SelectedDeckHolder must not be valid if less than {req} cards.");
 
-            // Re-set 20 cards
+            // Re-set RequiredDeckSize cards
             SelectedDeckHolder.SetDeck(mockCards);
-            Assert(SelectedDeckHolder.HasValidDeck, "SelectedDeckHolder must be valid with 20 cards.");
+            Assert(SelectedDeckHolder.HasValidDeck, $"SelectedDeckHolder must be valid with {req} cards.");
         }
 
         private static void Test_CustomTransportPacketRoundtrip()

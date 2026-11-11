@@ -24,7 +24,7 @@ namespace Game.Core.Cards
         Fire,
         Water,
         Earth,
-        Wind,
+        Air,
         Light,
         Dark
     }

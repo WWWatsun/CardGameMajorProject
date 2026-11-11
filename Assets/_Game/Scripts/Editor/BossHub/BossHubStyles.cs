@@ -99,16 +99,7 @@ namespace Game.Editor.BossHub
         /// <summary>Returns the editor color associated with the given element type.</summary>
         public static Color GetElementColor(ElementType element)
         {
-            switch (element)
-            {
-                case ElementType.Fire:    return new Color(0.9f, 0.3f, 0.2f);
-                case ElementType.Water:   return new Color(0.2f, 0.6f, 0.9f);
-                case ElementType.Earth:   return new Color(0.6f, 0.45f, 0.3f);
-                case ElementType.Wind:    return new Color(0.3f, 0.8f, 0.6f);
-                case ElementType.Light:   return new Color(1.0f, 0.9f, 0.4f);
-                case ElementType.Dark:    return new Color(0.4f, 0.2f, 0.5f);
-                default:                  return new Color(0.6f, 0.6f, 0.6f);
-            }
+            return CardColorUtility.GetElementColor(element);
         }
     }
 }

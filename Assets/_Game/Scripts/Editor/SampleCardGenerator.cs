@@ -131,7 +131,7 @@ namespace Game.Editor
 
             var leaderValeria = CreateLeader("leader_valeria", "Leader_Valeria", "Valeria, the Iron Vanguard",
                 "A stalwart frontline commander who fortifies allies with impenetrable bulwarks and shields the fallen.",
-                200, 1.0f, ElementType.Earth, valeriaPassive, aegisUltimate, 100f);
+                200, 1.0f, ElementType.Earth, ElementType.Light, valeriaPassive, aegisUltimate, 100f);
             leaders.Add(leaderValeria);
 
             // --- LEADER 2: Ignis, the Spellreaver ---
@@ -151,7 +151,7 @@ namespace Game.Editor
 
             var leaderIgnis = CreateLeader("leader_ignis", "Leader_Ignis", "Ignis, the Spellreaver",
                 "A pyromancer who channels chaotic flame bursts whenever fire engulfs his adversaries.",
-                100, 1.05f, ElementType.Fire, ignisPassive, cataclysmUltimate, 100f);
+                100, 1.05f, ElementType.Fire, ElementType.Dark, ignisPassive, cataclysmUltimate, 100f);
             leaders.Add(leaderIgnis);
 
             // --- LEADER 3: Lyra, Weaver of Souls ---
@@ -171,7 +171,7 @@ namespace Game.Editor
 
             var leaderLyra = CreateLeader("leader_lyra", "Leader_Lyra", "Lyra, Weaver of Souls",
                 "A serene spiritualist who weaves restorative soul light into every cadence of combat.",
-                120, 1.0f, ElementType.Light, lyraPassive, resplendentUltimate, 100f);
+                120, 1.0f, ElementType.Light, ElementType.Water, lyraPassive, resplendentUltimate, 100f);
             leaders.Add(leaderLyra);
 
             // --- LEADER 4: Zephyr, the Windwalker ---
@@ -184,13 +184,13 @@ namespace Game.Editor
             var tempestCooldown = CreateApplyStatusEffect("Effect_Tempest_CooldownBuff", statuses["CooldownSpeedBuff"], 6f, 50f);
             var tempestUltimate = CreateCard("ult_tempest_lock", "Card_Ultimate_TempestLock", "Tempest Lock",
                 "Stuns all enemies for 3.5s and reduces ally draw-to-hand cooldowns by 50% for 6s.",
-                CardRarity.Legendary, ElementType.Wind, CardType.Skill, 0f, 0.8f, TargetType.AllEnemies, 15f, 0f,
+                CardRarity.Legendary, ElementType.Air, CardType.Skill, 0f, 0.8f, TargetType.AllEnemies, 15f, 0f,
                 new CardEffectSO[] { tempestStun, tempestCooldown }, AIIntentTag.CrowdControl, 95);
             ultimateCards.Add(tempestUltimate);
 
             var leaderZephyr = CreateLeader("leader_zephyr", "Leader_Zephyr", "Zephyr, the Windwalker",
                 "A tempest scout who quickens the party's reflexes and halts foes with crushing air currents.",
-                110, 1.20f, ElementType.Wind, zephyrPassive, tempestUltimate, 100f);
+                110, 1.20f, ElementType.Air, ElementType.Water, zephyrPassive, tempestUltimate, 100f);
             leaders.Add(leaderZephyr);
 
             return leaders;
@@ -340,10 +340,10 @@ namespace Game.Editor
                 new CardEffectSO[] { effVenomPoison, effVenomWeakness }, AIIntentTag.DirectDamage, 60));
 
             // 18. Chain Lightning | ICD: 2.8s — Deal 35 damage, leaping to up to 2 additional nearby targets.
-            var effChainLightning = CreateDamageEffect("Effect_ChainLightning_Damage", 35f, ElementType.Wind, 15f);
+            var effChainLightning = CreateDamageEffect("Effect_ChainLightning_Damage", 35f, ElementType.Air, 15f);
             cards.Add(CreateCard("atk_chain_lightning", "Card_ChainLightning", "Chain Lightning",
                 "Deal 35 damage, leaping to up to 2 additional nearby targets.",
-                CardRarity.Rare, ElementType.Wind, CardType.Attack, 2.8f, 0.4f, TargetType.SingleEnemy, 12f, 6f,
+                CardRarity.Rare, ElementType.Air, CardType.Attack, 2.8f, 0.4f, TargetType.SingleEnemy, 12f, 6f,
                 new CardEffectSO[] { effChainLightning }, AIIntentTag.DirectDamage, 75));
 
             // 19. Blood Offering | ICD: 1.0s — Sacrifice 15 HP to reduce the ICD of all remaining cards in hand by 1.5s.
@@ -355,10 +355,10 @@ namespace Game.Editor
                 new CardEffectSO[] { effBloodDmg, effBloodCooldown }, AIIntentTag.OffensiveBuff, 65));
 
             // 20. Whirlwind | ICD: 3.8s — Strike all active enemies for 35 damage.
-            var effWhirlwind = CreateDamageEffect("Effect_Whirlwind_Damage", 35f, ElementType.Wind, 15f);
+            var effWhirlwind = CreateDamageEffect("Effect_Whirlwind_Damage", 35f, ElementType.Air, 15f);
             cards.Add(CreateCard("atk_whirlwind", "Card_Whirlwind", "Whirlwind",
                 "Strike all active enemies for 35 damage.",
-                CardRarity.Rare, ElementType.Wind, CardType.Attack, 3.8f, 0.6f, TargetType.AllEnemies, 8f, 6f,
+                CardRarity.Rare, ElementType.Air, CardType.Attack, 3.8f, 0.6f, TargetType.AllEnemies, 8f, 6f,
                 new CardEffectSO[] { effWhirlwind }, AIIntentTag.DirectDamage, 80));
 
             // ==========================================
@@ -422,7 +422,7 @@ namespace Game.Editor
             var effStaticStatus = CreateApplyStatusEffect("Effect_StaticField_Status", statuses["StaticField"], 4f, 14f);
             cards.Add(CreateCard("skl_static_field", "Card_StaticField", "Static Field",
                 "Afflict target for 4s; whenever they act, they suffer 14 damage and a 0.5s micro-stun.",
-                CardRarity.Uncommon, ElementType.Wind, CardType.Skill, 2.5f, 0.4f, TargetType.SingleEnemy, 12f, 0f,
+                CardRarity.Uncommon, ElementType.Air, CardType.Skill, 2.5f, 0.4f, TargetType.SingleEnemy, 12f, 0f,
                 new CardEffectSO[] { effStaticStatus }, AIIntentTag.CrowdControl, 70));
 
             // 29. Disarm | ICD: 2.0s — Silence target enemy, preventing all special abilities and skill casts for 3s.
@@ -471,7 +471,7 @@ namespace Game.Editor
             var effAdrenalineCooldown = CreateCooldownEffect("Effect_AdrenalineRush_Cooldown", 0.5f, false);
             cards.Add(CreateCard("skl_adrenaline_rush", "Card_AdrenalineRush", "Adrenaline Rush",
                 "Increase ally attack/cast speed by 35% and reduce current ICDs by 0.5s for 4s.",
-                CardRarity.Rare, ElementType.Wind, CardType.Skill, 1.5f, 0.2f, TargetType.Self, 0f, 0f,
+                CardRarity.Rare, ElementType.Air, CardType.Skill, 1.5f, 0.2f, TargetType.Self, 0f, 0f,
                 new CardEffectSO[] { effAdrenalineSpeed, effAdrenalineCooldown }, AIIntentTag.OffensiveBuff, 75));
 
             // 35. Summon: Spirit Wolf | ICD: 3.5s — Summon a wolf (40 HP) that attacks targets for 12 damage every 1.5s.
@@ -514,7 +514,7 @@ namespace Game.Editor
             var effAccelerate = CreateCooldownEffect("Effect_Accelerate_Complete", 0f, true);
             cards.Add(CreateCard("skl_accelerate", "Card_Accelerate", "Accelerate",
                 "Instantly complete the ICD of all other cards currently held in your hand.",
-                CardRarity.Epic, ElementType.Wind, CardType.Skill, 2.0f, 0.3f, TargetType.Self, 0f, 0f,
+                CardRarity.Epic, ElementType.Air, CardType.Skill, 2.0f, 0.3f, TargetType.Self, 0f, 0f,
                 new CardEffectSO[] { effAccelerate }, AIIntentTag.OffensiveBuff, 85));
 
             return cards;
@@ -627,7 +627,7 @@ namespace Game.Editor
             return passive;
         }
 
-        private static LeaderCardSO CreateLeader(string id, string assetName, string displayName, string lore, int bonusHp, float cdRecovery, ElementType element, PassiveSkillSO passive, CardDataSO ultimate, float ultCharge)
+        private static LeaderCardSO CreateLeader(string id, string assetName, string displayName, string lore, int bonusHp, float cdRecovery, ElementType primaryElement, ElementType secondaryElement, PassiveSkillSO passive, CardDataSO ultimate, float ultCharge)
         {
             var leader = CreateOrLoadAsset<LeaderCardSO>(FolderLeaders, assetName);
             SetPrivateField(leader, "leaderId", id);
@@ -635,7 +635,8 @@ namespace Game.Editor
             SetPrivateField(leader, "characterLore", lore);
             SetPrivateField(leader, "baseBonusHp", bonusHp);
             SetPrivateField(leader, "cooldownRecoveryRate", cdRecovery);
-            SetPrivateField(leader, "primaryElement", element);
+            SetPrivateField(leader, "primaryElement", primaryElement);
+            SetPrivateField(leader, "secondaryElement", secondaryElement);
             SetPrivateField(leader, "passiveSkill", passive);
             SetPrivateField(leader, "ultimateAbilityCard", ultimate);
             SetPrivateField(leader, "ultimateChargeRequired", ultCharge);
