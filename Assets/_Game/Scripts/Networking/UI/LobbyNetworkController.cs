@@ -50,6 +50,10 @@ namespace Game.Networking.UI
         [SerializeField] private string combatSceneName = "WaveCombat_Viet";
         [SerializeField] private bool skipDeckSelectionSceneOnStart = true;
 
+        [Header("Card & Deck Data")]
+        [SerializeField] private CardDatabaseSO cardDatabase;
+        [SerializeField] private PlayerDeckDataSO[] prebuiltDecks;
+
         [Header("Default Connection Settings")]
         [SerializeField] private string targetIp = "127.0.0.1";
         [SerializeField] private ushort targetPort = 7777;
@@ -92,6 +96,19 @@ namespace Game.Networking.UI
         private float _nextHostCheckTime = 0f;
         private bool _activeHostDetected = false;
         private ushort _detectedHostPort = 7777;
+
+        private void Awake()
+        {
+            if (cardDatabase != null)
+            {
+                cardDatabase.Initialize();
+                SelectedDeckHolder.Database = cardDatabase;
+            }
+            if (prebuiltDecks != null && prebuiltDecks.Length > 0)
+            {
+                SelectedDeckHolder.SetPrebuiltDecks(prebuiltDecks);
+            }
+        }
 
         private void Start()
         {

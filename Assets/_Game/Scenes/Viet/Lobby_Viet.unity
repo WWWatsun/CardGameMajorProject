@@ -150,6 +150,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Networking.UI.LobbyNetworkController
   deckSelectionSceneName: DeckSelection_Viet
   combatSceneName: WaveCombat_Viet
+  skipDeckSelectionSceneOnStart: 1
+  cardDatabase: {fileID: 11400000, guid: 545fcab821cd907479bb104f71cdce68, type: 2}
+  prebuiltDecks:
+  - {fileID: 11400000, guid: 710b7a491e5312345840721c7b69b806, type: 2}
+  - {fileID: 11400000, guid: bea332e3175c58f4fa3dde360e393ffe, type: 2}
+  - {fileID: 11400000, guid: 2bca72ecc6fcf5547a8045c77a85df25, type: 2}
+  - {fileID: 11400000, guid: 8fa6f9e9aaba914428dee1222894e78e, type: 2}
   targetIp: 127.0.0.1
   targetPort: 7777
 --- !u!4 &162401943
