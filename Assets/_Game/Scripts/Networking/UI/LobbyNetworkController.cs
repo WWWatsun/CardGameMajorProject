@@ -710,6 +710,9 @@ namespace Game.Networking.UI
                 return;
             }
 
+            Game.Core.Map.MapSelectionUI.Instance?.ResetMapSession();
+            MapManager.Instance?.ResetProgress();
+
             SaveCurrentDeckFromEditor();
             SelectedDeckHolder.TargetCombatScene = combatSceneName;
 

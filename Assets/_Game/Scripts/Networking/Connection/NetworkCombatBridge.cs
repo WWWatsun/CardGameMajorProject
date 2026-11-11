@@ -1030,6 +1030,8 @@ namespace Game.Networking.Connection
             if (GUILayout.Button("QUAY LẠI PHÒNG CHỜ", _winBtnStyle, GUILayout.Height(50)))
             {
                 _showVictoryDialog = false;
+                Game.Core.Map.MapSelectionUI.Instance?.ResetMapSession();
+                MapManager.Instance?.ResetProgress();
                 var manager = NetworkConnectionManager.Instance;
                 if (manager != null)
                 {
