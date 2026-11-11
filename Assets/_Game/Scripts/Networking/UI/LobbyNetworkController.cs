@@ -28,7 +28,7 @@ namespace Game.Networking.UI
         public static bool HasConfig { get; set; } = false;
         public static NetworkRole DesiredRole { get; set; } = NetworkRole.None;
         public static string TargetIp { get; set; } = "127.0.0.1";
-        public static ushort TargetPort { get; set; } = 7777;
+        public static ushort TargetPort { get; set; } = 25303;
         public static string LastErrorMessage { get; set; } = null;
 
         public static void Reset()
@@ -36,7 +36,7 @@ namespace Game.Networking.UI
             HasConfig = false;
             DesiredRole = NetworkRole.None;
             TargetIp = "127.0.0.1";
-            TargetPort = 7777;
+            TargetPort = 25303;
         }
     }
 
@@ -56,7 +56,7 @@ namespace Game.Networking.UI
 
         [Header("Default Connection Settings")]
         [SerializeField] private string targetIp = "127.0.0.1";
-        [SerializeField] private ushort targetPort = 7777;
+        [SerializeField] private ushort targetPort = 25303;
 
         private const string PlayerNamePrefsKey = "Lobby_PlayerName";
         private const string VolumePrefsKey = "Lobby_MasterVolume";
@@ -65,7 +65,7 @@ namespace Game.Networking.UI
 
         private LobbyState _currentState = LobbyState.TitleScreen;
         private LobbyState _returnStateAfterSubMenu = LobbyState.TitleScreen;
-        private string _portInput = "7777";
+        private string _portInput = "25303";
         private string _statusMessage = "Sẵn sàng chiến đấu!";
         private bool _isClone = false;
         private float _connectionTimeoutAt;
@@ -95,10 +95,12 @@ namespace Game.Networking.UI
         private float _nextRoomSyncTime = 0f;
         private float _nextHostCheckTime = 0f;
         private bool _activeHostDetected = false;
-        private ushort _detectedHostPort = 7777;
+        private ushort _detectedHostPort = 25303;
 
         private void Awake()
         {
+            Application.runInBackground = true;
+
             if (cardDatabase != null)
             {
                 cardDatabase.Initialize();
@@ -1172,7 +1174,7 @@ namespace Game.Networking.UI
 
             if (GUILayout.Button("Auto Local", GUILayout.Height(26)))
             {
-                ushort detected = NetworkConnectionManager.GetLastActiveHostPort(7777);
+                ushort detected = NetworkConnectionManager.GetLastActiveHostPort(25303);
                 targetPort = detected;
                 _portInput = detected.ToString();
                 targetIp = "127.0.0.1";
