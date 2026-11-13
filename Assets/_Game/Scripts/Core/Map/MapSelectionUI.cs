@@ -145,19 +145,46 @@ namespace Game.Core.Map
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
-            if (scene.name == "WaveCombat_Viet" || scene.name.Contains("Wave"))
+            if (scene.name == "Lobby_Viet" || scene.name.Contains("Lobby"))
+            {
+                ResetMapSession();
+            }
+            else if (scene.name == "WaveCombat_Viet" || scene.name.Contains("Wave"))
             {
                 InitializeMapForCombatScene();
             }
         }
 
+        public void ResetMapSession()
+        {
+            if (scrollViewGO != null) Destroy(scrollViewGO);
+            if (rootCanvas != null) Destroy(rootCanvas.gameObject);
+            _dialogGO = null;
+            _timerBannerText = null;
+            rootCanvas = null;
+            scrollViewGO = null;
+            map = null;
+            nodeRects.Clear();
+            nodeImages.Clear();
+
+            if (mapGenerator != null)
+            {
+                mapGenerator.Seed = 0;
+            }
+
+            if (MapManager.Instance != null)
+            {
+                MapManager.Instance.ResetProgress();
+            }
+        }
+
         private void InitializeMapForCombatScene()
         {
-            if (mapGenerator == null)
+            if (mapGenerator == null || mapGenerator.gameObject == null)
+            {
                 mapGenerator = GetComponentInParent<MapGenerator>();
-
-            if (mapGenerator == null)
-                mapGenerator = FindFirstObjectByType<MapGenerator>();
+                if (mapGenerator == null) mapGenerator = FindFirstObjectByType<MapGenerator>();
+            }
 
             if (mapGenerator == null)
             {
@@ -173,6 +200,12 @@ namespace Game.Core.Map
 
             if (map == null || rootCanvas == null)
             {
+                if (IsHostPlayer())
+                {
+                    // Host luôn tạo Seed ngẫu nhiên mới để tạo Map mới hoàn toàn cho mỗi vòng chơi
+                    mapGenerator.Seed = UnityEngine.Random.Range(10000, 999999);
+                }
+
                 if (MapManager.Instance != null)
                 {
                     MapManager.Instance.ResetProgress();
@@ -718,6 +751,17 @@ namespace Game.Core.Map
         {
             if (!IsHostPlayer()) return;
 
+            // Nếu là Boss cuối và không còn node nào phía sau trong map -> Hiện WIN dialog, không mở map nữa
+            if (MapManager.Instance != null && MapManager.Instance.CurrentRoom != null)
+            {
+                var room = MapManager.Instance.CurrentRoom;
+                if (room.roomType == RoomType.Boss && (room.outNodeIds == null || room.outNodeIds.Count == 0))
+                {
+                    NetworkCombatBridge.Instance?.TriggerVictory();
+                    return;
+                }
+            }
+
             // Mở lại Map cho cả phòng với 30 giây đếm ngược sau khi diệt xong quái của phòng hiện tại
             OpenMapWithTimer(selectionTimeLimit);
         }
@@ -816,6 +860,10 @@ namespace Game.Core.Map
                     if (node != null)
                     {
                         MapManager.Instance.SetNode(node);
+                        if (node.roomType == RoomType.Rest)
+                        {
+                            MapManager.Instance.StartCoroutine(MapManager.Instance.RestNodeCoroutine());
+                        }
                     }
                 }
                 else

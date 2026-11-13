@@ -32,6 +32,20 @@ namespace Game.Core.Map
                 player.RestoreHealth(healAmount);
                 Debug.Log($"[RestingNode] Heal player {player.name} {healAmount} HP");
             }
+
+            // Đồng bộ Authoritative Session trên Host
+            var netManager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (netManager != null && netManager.IsHost && netManager.HostSession != null)
+            {
+                foreach (var pState in netManager.HostSession.Players.Values)
+                {
+                    int healAmount = (int)(pState.MaxHp * restRate);
+                    pState.CurrentHp = Mathf.Min(pState.MaxHp, pState.CurrentHp + healAmount);
+                }
+                var snap = netManager.HostSession.GenerateSnapshot();
+                Game.Networking.Connection.NetworkCombatBridge.Instance?.ApplySnapshot(snap);
+                Game.Networking.Connection.NetworkActionDispatcher.Instance?.HandleServerSnapshotGenerated(snap);
+            }
         }
     }
 }
