@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Game.Core.Cards;
+using Game.Core.Inventory;
 
 namespace Game.Core.Deck
 {
@@ -100,6 +101,34 @@ namespace Game.Core.Deck
         {
             if (index >= 0 && index < PrebuiltLeaderColors.Length) return PrebuiltLeaderColors[index];
             return Color.white;
+        }
+
+        private static readonly string[] PrebuiltLeaderIds = new string[]
+        {
+            "leader_valeria",
+            "leader_ignis",
+            "leader_lyra",
+            "leader_zephyr"
+        };
+
+        public static string GetLeaderId(int index)
+        {
+            var prebuilt = GetPrebuiltDeck(index);
+            if (prebuilt != null && prebuilt.LeaderCard != null && !string.IsNullOrEmpty(prebuilt.LeaderCard.LeaderId))
+            {
+                return prebuilt.LeaderCard.LeaderId;
+            }
+
+            if (index >= 0 && index < PrebuiltLeaderIds.Length) return PrebuiltLeaderIds[index];
+            return string.Empty;
+        }
+
+        public static bool IsLeaderUnlocked(int index)
+        {
+            string id = GetLeaderId(index);
+            Debug.Log($"[SelectedDeckHolder] {id}");
+            if (string.IsNullOrEmpty(id)) return false;
+            return PlayerInventoryManager.IsLeaderOwned(id);
         }
 
         public static CardDatabaseSO GetDatabase()

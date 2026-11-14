@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Deck_Ignis
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PlayerDeckDataSO
   deckName: Ignis - Spellreaver Chaos Burst
-  leaderCard: {fileID: 11400000, guid: 719b5d0ab42796148982627ac151b51c, type: 2}
+  leaderCard: {fileID: 11400000, guid: 4f706dfb03791634fbb3f9c1e5c463c2, type: 2}
   cards:
   - {fileID: 11400000, guid: ddf0ff45b190fbe41a504bd7031847a3, type: 2}
   - {fileID: 11400000, guid: ddf0ff45b190fbe41a504bd7031847a3, type: 2}

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Deck_Lyra
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.PlayerDeckDataSO
   deckName: Lyra - Soul Weaver Sanctuary
-  leaderCard: {fileID: 11400000, guid: 4f706dfb03791634fbb3f9c1e5c463c2, type: 2}
+  leaderCard: {fileID: 11400000, guid: 719b5d0ab42796148982627ac151b51c, type: 2}
   cards:
   - {fileID: 11400000, guid: 7df3a5e07e8d4284d9d8bf86dc151caf, type: 2}
   - {fileID: 11400000, guid: 7df3a5e07e8d4284d9d8bf86dc151caf, type: 2}

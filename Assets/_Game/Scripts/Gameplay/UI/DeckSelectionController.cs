@@ -159,6 +159,7 @@ namespace Game.Gameplay.UI
         public void SelectLeader(int index)
         {
             if (prebuiltDecks == null || index < 0 || index >= prebuiltDecks.Length) return;
+            if (!SelectedDeckHolder.IsLeaderUnlocked(index)) return;
 
             _selectedLeaderIndex = index;
             var deck = prebuiltDecks[index];
@@ -399,7 +400,14 @@ namespace Game.Gameplay.UI
                 }
                 else
                 {
-                    if (GUILayout.Button("CHỌN THỦ LĨNH NÀY", GUILayout.Height(30)))
+                    bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                    if (!isUnlocked)
+                    {
+                        GUI.backgroundColor = new Color(0.4f, 0.4f, 0.45f, 0.6f);
+                        GUILayout.Button("🔒 CHƯA MỞ KHÓA", GUILayout.Height(30));
+                        GUI.backgroundColor = Color.white;
+                    }
+                    else if (GUILayout.Button("CHỌN THỦ LĨNH NÀY", GUILayout.Height(30)))
                     {
                         SelectLeader(i);
                     }

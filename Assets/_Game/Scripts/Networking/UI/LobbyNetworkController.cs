@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Game.Core.Cards;
 using Game.Core.Deck;
+using Game.Core.Inventory;
 using Game.Networking.Connection;
 using Game.Networking.Discovery;
 using Game.Networking.Shared.DTOs;
@@ -48,6 +49,7 @@ namespace Game.Networking.UI
         [Header("Scene Configuration")]
         [SerializeField] private string deckSelectionSceneName = "DeckSelection_Viet";
         [SerializeField] private string combatSceneName = "WaveCombat_Viet";
+        [SerializeField] private string deckShopSceneName = "DeckShop";
         [SerializeField] private bool skipDeckSelectionSceneOnStart = true;
 
         [Header("Card & Deck Data")]
@@ -261,6 +263,10 @@ namespace Game.Networking.UI
             _masterVolume = PlayerPrefs.GetFloat(VolumePrefsKey, 0.85f);
             _targetFps = PlayerPrefs.GetInt(FpsPrefsKey, 60);
             _selectedLeaderIndex = Mathf.Clamp(PlayerPrefs.GetInt(LeaderIdxPrefsKey, 0), 0, 3);
+            if (!SelectedDeckHolder.IsLeaderUnlocked(_selectedLeaderIndex))
+            {
+                _selectedLeaderIndex = 0;
+            }
 
             AudioListener.volume = _masterVolume;
             Application.targetFrameRate = _targetFps;
@@ -320,6 +326,8 @@ namespace Game.Networking.UI
 
         private void LoadPrebuiltDeckForLeader(int leaderIndex, bool saveImmediately)
         {
+            if (!SelectedDeckHolder.IsLeaderUnlocked(leaderIndex)) return;
+
             _selectedLeaderIndex = Mathf.Clamp(leaderIndex, 0, 3);
             var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(_selectedLeaderIndex);
             _editingCards.Clear();
@@ -606,6 +614,12 @@ namespace Game.Networking.UI
             }
         }
 
+        public void OpenDeckShop()
+        {
+            SelectedDeckHolder.SaveToPrefs();
+            SceneManager.LoadScene(deckShopSceneName);
+        }
+
         public void HostGame()
         {
             if (_currentState == LobbyState.Connecting || _currentState == LobbyState.InRoom) return;
@@ -755,7 +769,7 @@ namespace Game.Networking.UI
         private void DrawTitleScreen()
         {
             float boxWidth = Mathf.Min(880f, Screen.width - 24f);
-            float boxHeight = Mathf.Min(540f, Screen.height - 24f);
+            float boxHeight = Mathf.Min(560f, Screen.height - 24f);
             float xPos = (Screen.width - boxWidth) * 0.5f;
             float yPos = (Screen.height - boxHeight) * 0.5f;
 
@@ -765,39 +779,46 @@ namespace Game.Networking.UI
             GUILayout.Space(6);
             GUILayout.Label("<color=#ffcc00>⚔ CARD BATTLE OVERLORD ⚔</color>", _titleStyle);
             GUILayout.Label("<color=#aaccff>REAL-TIME CO-OP DECKBUILDER • LAN / VPN / WAN MULTIPLAYER</color>", _subStyle);
-            GUILayout.Space(22);
+            GUILayout.Space(18);
 
             GUILayout.BeginHorizontal();
 
-            // Cột Trái: 4 Nút Điều Hướng Chính
+            // Cột Trái: 5 Nút Điều Hướng Chính
             GUILayout.BeginVertical(GUILayout.Width(boxWidth * 0.52f));
 
             GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f, 1f);
-            if (GUILayout.Button("▶  PLAY / VÀO SẢNH MULTIPLAYER", _mainBtnStyle, GUILayout.Height(58)))
+            if (GUILayout.Button("▶  PLAY / VÀO SẢNH MULTIPLAYER", _mainBtnStyle, GUILayout.Height(52)))
             {
                 _currentState = LobbyState.MainMenu;
             }
 
-            GUILayout.Space(10);
+            GUILayout.Space(8);
             GUI.backgroundColor = new Color(0.25f, 0.6f, 1.0f, 1f);
             string leaderName = SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex);
-            if (GUILayout.Button($"🃏  BỘ BÀI & THỦ LĨNH ({leaderName} • {_editingCards.Count}/20)", _mainBtnStyle, GUILayout.Height(52)))
+            if (GUILayout.Button($"🃏  BỘ BÀI & THỦ LĨNH ({leaderName} • {_editingCards.Count}/20)", _mainBtnStyle, GUILayout.Height(46)))
             {
                 _returnStateAfterSubMenu = LobbyState.TitleScreen;
                 _currentState = LobbyState.DeckEditor;
             }
 
-            GUILayout.Space(10);
+            GUILayout.Space(8);
+            GUI.backgroundColor = new Color(1.0f, 0.75f, 0.2f, 1f);
+            if (GUILayout.Button("🛒  CỬA HÀNG (DECK SHOP)", _mainBtnStyle, GUILayout.Height(46)))
+            {
+                OpenDeckShop();
+            }
+
+            GUILayout.Space(8);
             GUI.backgroundColor = new Color(0.75f, 0.78f, 0.85f, 1f);
-            if (GUILayout.Button("⚙  CÀI ĐẶT (SETTINGS)", _mainBtnStyle, GUILayout.Height(48)))
+            if (GUILayout.Button("⚙  CÀI ĐẶT (SETTINGS)", _mainBtnStyle, GUILayout.Height(42)))
             {
                 _returnStateAfterSubMenu = LobbyState.TitleScreen;
                 _currentState = LobbyState.Settings;
             }
 
-            GUILayout.Space(10);
+            GUILayout.Space(8);
             GUI.backgroundColor = new Color(0.9f, 0.3f, 0.3f, 1f);
-            if (GUILayout.Button("✖  THOÁT GAME (QUIT)", _mainBtnStyle, GUILayout.Height(44)))
+            if (GUILayout.Button("✖  THOÁT GAME (QUIT)", _mainBtnStyle, GUILayout.Height(38)))
             {
 #if UNITY_EDITOR
                 UnityEditor.EditorApplication.isPlaying = false;
@@ -807,7 +828,7 @@ namespace Game.Networking.UI
             }
             GUI.backgroundColor = Color.white;
 
-            GUILayout.Space(12);
+            GUILayout.Space(10);
             GUILayout.Label(_statusMessage, _subStyle);
             GUILayout.EndVertical();
 
@@ -824,6 +845,8 @@ namespace Game.Networking.UI
             string leaderHex = ColorUtility.ToHtmlStringRGB(leaderCol);
 
             GUILayout.Label($"👤 <b>Tên người chơi:</b> <color=#ffffff>{_playerName}</color>");
+            GUILayout.Space(4);
+            GUILayout.Label($"🪙 <b>Số dư Coin:</b> <color=#ffcc00><b>{PlayerInventoryManager.Coins:N0}</b></color>");
             GUILayout.Space(4);
             GUILayout.Label($"👑 <b>Thủ lĩnh:</b> <color=#{leaderHex}><b>{leaderName}</b></color>");
             GUILayout.Space(4);
@@ -844,11 +867,16 @@ namespace Game.Networking.UI
             for (int i = 0; i < 4; i++)
             {
                 bool isSel = (_selectedLeaderIndex == i);
-                GUI.backgroundColor = isSel ? SelectedDeckHolder.GetLeaderColor(i) : new Color(0.35f, 0.35f, 0.4f, 1f);
+                bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                GUI.backgroundColor = isSel ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.35f, 0.35f, 0.4f, 1f) : new Color(0.2f, 0.2f, 0.22f, 0.6f));
                 string tabName = SelectedDeckHolder.GetLeaderName(i);
-                if (GUILayout.Button(isSel ? $"★ {tabName}" : tabName, GUILayout.Height(32)))
+                string btnLabel = isSel ? $"★ {tabName}" : (isUnlocked ? tabName : $"🔒 {tabName}");
+                if (GUILayout.Button(btnLabel, GUILayout.Height(32)))
                 {
-                    LoadPrebuiltDeckForLeader(i, saveImmediately: true);
+                    if (isUnlocked)
+                    {
+                        LoadPrebuiltDeckForLeader(i, saveImmediately: true);
+                    }
                 }
             }
             GUI.backgroundColor = Color.white;
@@ -891,11 +919,17 @@ namespace Game.Networking.UI
             for (int i = 0; i < 4; i++)
             {
                 bool active = (_selectedLeaderIndex == i);
-                GUI.backgroundColor = active ? SelectedDeckHolder.GetLeaderColor(i) : new Color(0.4f, 0.4f, 0.45f, 1f);
+                bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                GUI.backgroundColor = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.4f, 0.4f, 0.45f, 1f) : new Color(0.2f, 0.2f, 0.22f, 0.6f));
                 string lName = SelectedDeckHolder.GetLeaderName(i);
-                if (GUILayout.Button(active ? $"👑 {lName}" : lName, GUILayout.Height(34), GUILayout.Width(105)))
+                Debug.Log($"[LobbyNetworkController] {lName} {i} {isUnlocked}");
+                string btnLabel = active ? $"👑 {lName}" : (isUnlocked ? lName : $"🔒 {lName}");
+                if (GUILayout.Button(btnLabel, GUILayout.Height(34), GUILayout.Width(105)))
                 {
-                    _selectedLeaderIndex = i;
+                    if (isUnlocked)
+                    {
+                        _selectedLeaderIndex = i;
+                    }
                 }
             }
             GUI.backgroundColor = Color.white;
@@ -1426,12 +1460,17 @@ namespace Game.Networking.UI
             for (int i = 0; i < 4; i++)
             {
                 bool active = (_selectedLeaderIndex == i);
-                GUI.backgroundColor = active ? SelectedDeckHolder.GetLeaderColor(i) : new Color(0.4f, 0.4f, 0.45f, 1f);
+                bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                GUI.backgroundColor = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.4f, 0.4f, 0.45f, 1f) : new Color(0.2f, 0.2f, 0.22f, 0.6f));
                 string lName = SelectedDeckHolder.GetLeaderName(i);
-                if (GUILayout.Button(active ? $"★ {lName}" : lName, GUILayout.Height(32)))
+                string btnLabel = active ? $"★ {lName}" : (isUnlocked ? lName : $"🔒 {lName}");
+                if (GUILayout.Button(btnLabel, GUILayout.Height(32)))
                 {
-                    LoadPrebuiltDeckForLeader(i, saveImmediately: true);
-                    SyncLocalLeaderSelectionToRoom(isReady: true);
+                    if (isUnlocked)
+                    {
+                        LoadPrebuiltDeckForLeader(i, saveImmediately: true);
+                        SyncLocalLeaderSelectionToRoom(isReady: true);
+                    }
                 }
             }
             GUI.backgroundColor = Color.white;
