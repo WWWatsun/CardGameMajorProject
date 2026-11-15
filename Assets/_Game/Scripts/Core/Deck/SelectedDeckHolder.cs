@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Game.Core.Cards;
+using Game.Core.Inventory;
 
 namespace Game.Core.Deck
 {
@@ -14,7 +15,7 @@ namespace Game.Core.Deck
         private const string PrefsKey = "PlayerSelectedDeck_CardIds";
         private const string LeaderPrefsKey = "PlayerSelectedDeck_LeaderId";
         private const string DeckNamePrefsKey = "PlayerSelectedDeck_DeckName";
-        public const int RequiredDeckSize = 25;
+        public const int RequiredDeckSize = 20;
 
         private static readonly List<CardDataSO> _selectedCards = new List<CardDataSO>();
         public static CardDatabaseSO Database { get; set; }
@@ -75,6 +76,15 @@ namespace Game.Core.Deck
                 {
                     deck = UnityEditor.AssetDatabase.LoadAssetAtPath<PlayerDeckDataSO>($"Assets/_Game/ScriptableObjects/Decks/{name}.asset");
                 }
+                if (deck == null)
+                {
+                    string[] guids = UnityEditor.AssetDatabase.FindAssets($"{name} t:PlayerDeckDataSO");
+                    if (guids != null && guids.Length > 0)
+                    {
+                        string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[0]);
+                        deck = UnityEditor.AssetDatabase.LoadAssetAtPath<PlayerDeckDataSO>(path);
+                    }
+                }
 #endif
                 if (deck != null) list.Add(deck);
             }
@@ -90,6 +100,40 @@ namespace Game.Core.Deck
             return (decks != null && decks.Length > 0) ? decks[0] : null;
         }
 
+        public static PlayerDeckDataSO GetPrebuiltDeckForLeader(LeaderCardSO leader)
+        {
+            if (leader == null) return GetPrebuiltDeck(0);
+            var decks = GetPrebuiltDecks();
+            if (decks != null)
+            {
+                for (int i = 0; i < decks.Length; i++)
+                {
+                    if (decks[i] != null && decks[i].LeaderCard == leader)
+                        return decks[i];
+                    if (decks[i] != null && leader.LeaderName != null && decks[i].name.IndexOf(leader.LeaderName, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return decks[i];
+                }
+            }
+            return GetPrebuiltDeck(0);
+        }
+
+        public static PlayerDeckDataSO GetPrebuiltDeckForLeaderId(string leaderId)
+        {
+            if (string.IsNullOrEmpty(leaderId)) return GetPrebuiltDeck(0);
+            var decks = GetPrebuiltDecks();
+            if (decks != null)
+            {
+                for (int i = 0; i < decks.Length; i++)
+                {
+                    if (decks[i] != null && decks[i].LeaderCard != null && string.Equals(decks[i].LeaderCard.LeaderId, leaderId, StringComparison.OrdinalIgnoreCase))
+                        return decks[i];
+                    if (decks[i] != null && decks[i].name.IndexOf(leaderId, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return decks[i];
+                }
+            }
+            return GetPrebuiltDeck(0);
+        }
+
         public static string GetLeaderName(int index)
         {
             if (index >= 0 && index < PrebuiltLeaderNames.Length) return PrebuiltLeaderNames[index];
@@ -100,6 +144,34 @@ namespace Game.Core.Deck
         {
             if (index >= 0 && index < PrebuiltLeaderColors.Length) return PrebuiltLeaderColors[index];
             return Color.white;
+        }
+
+        private static readonly string[] PrebuiltLeaderIds = new string[]
+        {
+            "leader_valeria",
+            "leader_ignis",
+            "leader_lyra",
+            "leader_zephyr"
+        };
+
+        public static string GetLeaderId(int index)
+        {
+            var prebuilt = GetPrebuiltDeck(index);
+            if (prebuilt != null && prebuilt.LeaderCard != null && !string.IsNullOrEmpty(prebuilt.LeaderCard.LeaderId))
+            {
+                return prebuilt.LeaderCard.LeaderId;
+            }
+
+            if (index >= 0 && index < PrebuiltLeaderIds.Length) return PrebuiltLeaderIds[index];
+            return string.Empty;
+        }
+
+        public static bool IsLeaderUnlocked(int index)
+        {
+            string id = GetLeaderId(index);
+            Debug.Log($"[SelectedDeckHolder] {id}");
+            if (string.IsNullOrEmpty(id)) return false;
+            return PlayerInventoryManager.IsLeaderOwned(id);
         }
 
         public static CardDatabaseSO GetDatabase()
@@ -121,6 +193,15 @@ namespace Game.Core.Deck
 #if UNITY_EDITOR
             // 2. Thử load asset trực tiếp trong Editor (fallback)
             Database = UnityEditor.AssetDatabase.LoadAssetAtPath<CardDatabaseSO>("Assets/_Game/ScriptableObjects/CardDatabase.asset");
+            if (Database == null)
+            {
+                string[] guids = UnityEditor.AssetDatabase.FindAssets("t:CardDatabaseSO");
+                if (guids != null && guids.Length > 0)
+                {
+                    string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[0]);
+                    Database = UnityEditor.AssetDatabase.LoadAssetAtPath<CardDatabaseSO>(path);
+                }
+            }
             if (Database != null)
             {
                 Database.Initialize();
@@ -202,6 +283,21 @@ namespace Game.Core.Deck
                 {
                     SelectedLeader = leader;
                 }
+            }
+
+            if (SelectedLeader == null && PlayerPrefs.HasKey("Lobby_SelectedLeaderIndex"))
+            {
+                int idx = PlayerPrefs.GetInt("Lobby_SelectedLeaderIndex", 0);
+                var prebuilt = GetPrebuiltDeck(idx);
+                if (prebuilt != null && prebuilt.LeaderCard != null)
+                {
+                    SelectedLeader = prebuilt.LeaderCard;
+                }
+            }
+
+            if (SelectedLeader != null && SelectedDeckData == null)
+            {
+                SelectedDeckData = GetPrebuiltDeckForLeader(SelectedLeader);
             }
 
             if (!PlayerPrefs.HasKey(PrefsKey)) return false;

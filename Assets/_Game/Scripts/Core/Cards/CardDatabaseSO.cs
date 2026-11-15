@@ -65,7 +65,37 @@ namespace Game.Core.Cards
                 Initialize();
             }
 
-            return _leaderCache.TryGetValue(leaderId, out leader);
+            if (string.IsNullOrEmpty(leaderId))
+            {
+                leader = null;
+                return false;
+            }
+
+            if (_leaderCache.TryGetValue(leaderId, out leader))
+            {
+                return true;
+            }
+
+            // Case-insensitive / partial match fallback
+            if (allLeaders != null)
+            {
+                for (int i = 0; i < allLeaders.Count; i++)
+                {
+                    var l = allLeaders[i];
+                    if (l == null) continue;
+                    if (string.Equals(l.LeaderId, leaderId, System.StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(l.name, leaderId, System.StringComparison.OrdinalIgnoreCase) ||
+                        l.name.IndexOf(leaderId, System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        (!string.IsNullOrEmpty(l.LeaderName) && l.LeaderName.IndexOf(leaderId, System.StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        leader = l;
+                        return true;
+                    }
+                }
+            }
+
+            leader = null;
+            return false;
         }
 
         /// <summary>

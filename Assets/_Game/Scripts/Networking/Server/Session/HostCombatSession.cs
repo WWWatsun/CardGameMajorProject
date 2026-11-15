@@ -138,14 +138,20 @@ namespace Game.Networking.Server.Session
             {
                 deck = new CardDeckSystem();
                 var cardsToUse = deckCards;
-                if (cardsToUse == null)
+                bool isCardsEmpty = cardsToUse == null;
+                if (!isCardsEmpty && cardsToUse is System.Collections.ICollection col)
+                {
+                    isCardsEmpty = col.Count == 0;
+                }
+
+                if (isCardsEmpty)
                 {
                     var manager = NetworkConnectionManager.Instance;
                     if (manager != null && manager.CachedStarterCards != null && manager.CachedStarterCards.Count > 0)
                     {
                         cardsToUse = manager.CachedStarterCards;
                     }
-                    if (cardsToUse == null)
+                    if (cardsToUse == null || (cardsToUse is System.Collections.ICollection c1 && c1.Count == 0))
                     {
                         var defaultPrebuilt = SelectedDeckHolder.GetPrebuiltDeck(0);
                         if (defaultPrebuilt != null && defaultPrebuilt.Cards != null && defaultPrebuilt.Cards.Count > 0)
@@ -154,7 +160,7 @@ namespace Game.Networking.Server.Session
                         }
                     }
 #if UNITY_EDITOR
-                    if (cardsToUse == null)
+                    if (cardsToUse == null || (cardsToUse is System.Collections.ICollection c2 && c2.Count == 0))
                     {
                         var testDeckAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<PlayerDeckDataSO>("Assets/_Game/ScriptableObjects/TestPlayerDeck.asset");
                         if (testDeckAsset != null && testDeckAsset.Cards != null && testDeckAsset.Cards.Count > 0)

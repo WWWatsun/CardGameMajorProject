@@ -213,7 +213,7 @@ namespace Game.DeckBuilder.UI
             if (emptyDeckHintText != null && grouped.Count == 0)
             {
                 emptyDeckHintText.text = _model.HasLeader
-                    ? "Your deck is empty.\n\nClick or drag cards from the Card Database here to add up to 3 copies of each card until you reach 25 cards."
+                    ? $"Your deck is empty.\n\nClick or drag cards from the Card Database here to add up to {DeckBuilderModel.MaxCopiesPerCard} copies of each card until you reach {DeckBuilderModel.MaxDeckSize} cards."
                     : "No Leader chosen yet.\n\nPick a Leader card from the left window first to choose your deck's 2 colors.";
             }
 

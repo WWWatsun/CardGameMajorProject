@@ -53,24 +53,213 @@ namespace Game.DeckBuilder
         private DeckBuilderModel _model;
         private Action _pendingConfirmAction;
         private Coroutine _statusResetCoroutine;
+        private bool _isInitialized = false;
+        private bool _canChangeLeader = true;
 
         public DeckBuilderModel Model => _model;
 
+        public bool CanChangeLeader
+        {
+            get => _canChangeLeader;
+            set
+            {
+                _canChangeLeader = value;
+                if (cardPoolPanel != null)
+                {
+                    cardPoolPanel.CanSelectLeader = value;
+                }
+                if (changeLeaderButton != null)
+                {
+                    changeLeaderButton.gameObject.SetActive(_model != null && _model.HasLeader && _canChangeLeader);
+                }
+            }
+        }
+
+        public Button SaveDeckButton => saveDeckButton;
+        public Button LoadSavedButton => loadSavedButton;
+        public Button ClearDeckButton => clearDeckButton;
+        public Button ChangeLeaderButton => changeLeaderButton;
+
+        public event Action OnBottomBarRefreshed;
+
         private void Awake()
         {
-            _model = new DeckBuilderModel();
+            if (_model == null) _model = new DeckBuilderModel();
             EnsureDragController();
             BindEvents();
         }
 
         private void Start()
         {
+            EnsureInitialized();
+        }
+
+        public void AutoWireReferences()
+        {
+            Transform searchRoot = transform;
+            if (searchRoot.Find("HeaderBar") == null)
+            {
+                var canvas = GetComponentInParent<Canvas>(true);
+                if (canvas != null) searchRoot = canvas.transform;
+            }
+
+            if (cardPoolPanel == null) cardPoolPanel = searchRoot.GetComponentInChildren<CardPoolPanelUI>(true);
+            if (cardPoolPanel != null) cardPoolPanel.CanSelectLeader = _canChangeLeader;
+            if (deckListPanel == null) deckListPanel = searchRoot.GetComponentInChildren<DeckListPanelUI>(true);
+            if (cardInspectorPanel == null) cardInspectorPanel = searchRoot.GetComponentInChildren<CardInspectorPanelUI>(true);
+            EnsureDragController();
             EnsureDatabaseLoaded();
+
+            // Header controls
+            var headerBar = searchRoot.Find("HeaderBar");
+            if (headerBar != null)
+            {
+                if (deckNameInput == null) deckNameInput = headerBar.GetComponentInChildren<TMP_InputField>(true);
+                var pill = headerBar.Find("LeaderPill");
+                if (pill != null)
+                {
+                    if (headerLeaderHoverRelay == null) headerLeaderHoverRelay = pill.GetComponent<PointerHoverRelay>();
+                    if (headerLeaderNameText == null) headerLeaderNameText = pill.Find("LeaderNameText")?.GetComponent<TextMeshProUGUI>();
+
+                    var pBadge = pill.Find("PrimaryBadge");
+                    if (pBadge != null)
+                    {
+                        if (headerPrimaryColorBadge == null) headerPrimaryColorBadge = pBadge.GetComponent<Image>();
+                        if (headerPrimaryColorText == null) headerPrimaryColorText = pBadge.GetComponentInChildren<TextMeshProUGUI>(true);
+                    }
+
+                    var sBadge = pill.Find("SecondaryBadge");
+                    if (sBadge != null)
+                    {
+                        if (headerSecondaryColorBadge == null) headerSecondaryColorBadge = sBadge.GetComponent<Image>();
+                        if (headerSecondaryColorText == null) headerSecondaryColorText = sBadge.GetComponentInChildren<TextMeshProUGUI>(true);
+                    }
+                }
+
+                if (changeLeaderButton == null)
+                {
+                    var clTf = headerBar.Find("ChangeLeaderButton");
+                    if (clTf != null) changeLeaderButton = clTf.GetComponent<Button>();
+                }
+                if (headerDeckCountText == null)
+                {
+                    var dcTf = headerBar.Find("HeaderDeckCount");
+                    if (dcTf != null) headerDeckCountText = dcTf.GetComponent<TextMeshProUGUI>();
+                }
+            }
+
+            // Bottom bar controls
+            var bottomBar = searchRoot.Find("BottomBar");
+            if (bottomBar != null)
+            {
+                if (statusMessageText == null)
+                {
+                    statusMessageText = bottomBar.Find("StatusMessage")?.GetComponent<TextMeshProUGUI>()
+                                     ?? bottomBar.Find("StatusText")?.GetComponent<TextMeshProUGUI>();
+                }
+                if (loadSavedButton == null)
+                {
+                    loadSavedButton = bottomBar.Find("LoadSavedButton")?.GetComponent<Button>();
+                }
+                if (clearDeckButton == null)
+                {
+                    clearDeckButton = bottomBar.Find("ClearDeckButton")?.GetComponent<Button>()
+                                   ?? bottomBar.Find("ClearButton")?.GetComponent<Button>();
+                }
+                if (saveDeckButton == null)
+                {
+                    saveDeckButton = bottomBar.Find("SaveDeckButton")?.GetComponent<Button>()
+                                  ?? bottomBar.Find("SaveButton")?.GetComponent<Button>();
+                }
+            }
+
+            // Confirm modal
+            var cModal = searchRoot.Find("ConfirmModal");
+            if (cModal != null)
+            {
+                if (confirmModal == null) confirmModal = cModal.gameObject;
+                Transform dialog = cModal.Find("Dialog") ?? cModal.Find("DialogBox");
+                if (dialog != null)
+                {
+                    if (confirmTitleText == null)
+                        confirmTitleText = dialog.Find("Title")?.GetComponent<TextMeshProUGUI>()
+                                        ?? dialog.Find("TitleText")?.GetComponent<TextMeshProUGUI>();
+                    if (confirmMessageText == null)
+                        confirmMessageText = dialog.Find("Message")?.GetComponent<TextMeshProUGUI>()
+                                          ?? dialog.Find("MessageText")?.GetComponent<TextMeshProUGUI>();
+
+                    Transform btnRow = dialog.Find("Buttons") ?? dialog.Find("ButtonRow");
+                    if (btnRow != null)
+                    {
+                        if (confirmYesButton == null) confirmYesButton = btnRow.Find("YesButton")?.GetComponent<Button>();
+                        if (confirmNoButton == null) confirmNoButton = btnRow.Find("NoButton")?.GetComponent<Button>();
+                    }
+                }
+                else
+                {
+                    if (confirmTitleText == null) confirmTitleText = cModal.Find("DialogBox/TitleText")?.GetComponent<TextMeshProUGUI>();
+                    if (confirmMessageText == null) confirmMessageText = cModal.Find("DialogBox/MessageText")?.GetComponent<TextMeshProUGUI>();
+                    if (confirmYesButton == null) confirmYesButton = cModal.Find("DialogBox/ButtonRow/YesButton")?.GetComponent<Button>();
+                    if (confirmNoButton == null) confirmNoButton = cModal.Find("DialogBox/ButtonRow/NoButton")?.GetComponent<Button>();
+                }
+            }
+        }
+
+        public void EnsureInitialized()
+        {
+            if (_isInitialized) return;
+            AutoWireReferences();
+            if (_model == null) _model = new DeckBuilderModel();
+            EnsureDragController();
+            BindEvents();
+            EnsureDatabaseLoaded();
+
+            // Auto-load player's current deck / starter deck if model has no leader
+            if (_model.Leader == null)
+            {
+                bool loaded = false;
+                if (SelectedDeckHolder.HasValidDeck && SelectedDeckHolder.SelectedLeader != null)
+                {
+                    _model.LoadDeck(SelectedDeckHolder.SelectedLeader, SelectedDeckHolder.SelectedCards, SelectedDeckHolder.SelectedDeckName);
+                    loaded = true;
+                }
+                else if (SelectedDeckHolder.LoadFromPrefs(cardDatabase) && SelectedDeckHolder.SelectedLeader != null)
+                {
+                    _model.LoadDeck(SelectedDeckHolder.SelectedLeader, SelectedDeckHolder.SelectedCards, SelectedDeckHolder.SelectedDeckName);
+                    loaded = true;
+                }
+
+                if (!loaded)
+                {
+                    int leaderIdx = PlayerPrefs.GetInt("Lobby_SelectedLeaderIndex", 0);
+                    string savedLeaderId = PlayerPrefs.GetString("PlayerSelectedDeck_LeaderId", string.Empty);
+                    PlayerDeckDataSO chosenDeck = null;
+                    if (!string.IsNullOrEmpty(savedLeaderId))
+                    {
+                        chosenDeck = SelectedDeckHolder.GetPrebuiltDeckForLeaderId(savedLeaderId);
+                    }
+                    if (chosenDeck == null)
+                    {
+                        chosenDeck = SelectedDeckHolder.GetPrebuiltDeck(leaderIdx);
+                    }
+                    if (chosenDeck != null && chosenDeck.LeaderCard != null && chosenDeck.Cards != null && chosenDeck.Cards.Count > 0)
+                    {
+                        _model.LoadDeck(chosenDeck.LeaderCard, chosenDeck.Cards, chosenDeck.DeckName);
+                        SelectedDeckHolder.SetLeaderAndDeck(chosenDeck.LeaderCard, chosenDeck.Cards, chosenDeck);
+                        SelectedDeckHolder.SaveToPrefs();
+                    }
+                }
+            }
+
+            if (PlayerRunInventory.Instance != null && PlayerRunInventory.Instance.IsActive && _model.Cards != null)
+            {
+                PlayerRunInventory.Instance.EnsureDeckCardsOwned(_model.Cards);
+            }
 
             cardPoolPanel?.Initialize(cardDatabase, _model);
             deckListPanel?.Initialize(_model);
             dragController?.Initialize(_model, deckListPanel, cardInspectorPanel, cardPoolPanel != null ? cardPoolPanel.CardThumbnailPrefab : null);
-            cardInspectorPanel?.Clear(null);
+            cardInspectorPanel?.Clear(_model != null ? _model.Leader : null);
 
             if (confirmModal != null)
             {
@@ -83,6 +272,7 @@ namespace Game.DeckBuilder
             }
 
             RefreshAllUI();
+            _isInitialized = true;
         }
 
         private void OnDisable()
@@ -131,8 +321,12 @@ namespace Game.DeckBuilder
 
         private void BindEvents()
         {
-            _model.OnLeaderChanged += HandleModelLeaderChanged;
-            _model.OnDeckChanged += HandleModelDeckChanged;
+            UnbindEvents();
+            if (_model != null)
+            {
+                _model.OnLeaderChanged += HandleModelLeaderChanged;
+                _model.OnDeckChanged += HandleModelDeckChanged;
+            }
 
             if (cardPoolPanel != null)
             {
@@ -242,13 +436,26 @@ namespace Game.DeckBuilder
         {
             if (leader == null) return;
 
-            _model.SetLeader(leader);
+            var prebuilt = SelectedDeckHolder.GetPrebuiltDeckForLeader(leader);
+            if (prebuilt != null && prebuilt.Cards != null && prebuilt.Cards.Count > 0)
+            {
+                if (PlayerRunInventory.Instance != null && PlayerRunInventory.Instance.IsActive)
+                {
+                    PlayerRunInventory.Instance.EnsureDeckCardsOwned(prebuilt.Cards);
+                }
+                _model.LoadDeck(leader, prebuilt.Cards, prebuilt.DeckName);
+            }
+            else
+            {
+                _model.SetLeader(leader);
+            }
+
             cardPoolPanel?.ResetFiltersToDefault();
             cardInspectorPanel?.Clear(leader);
 
             string pName = CardColorUtility.GetElementDisplayName(leader.PrimaryElement);
             string sName = CardColorUtility.GetElementDisplayName(leader.SecondaryElement);
-            ShowTemporaryStatus($"<color=#55FF88>Leader selected: <b>{leader.LeaderName}</b> ({pName} + {sName}). Add 25 cards to finish your deck.</color>");
+            ShowTemporaryStatus($"<color=#55FF88>Đã chọn Thủ lĩnh: <b>{leader.LeaderName}</b> ({pName} + {sName}) & nạp bộ bài khởi đầu {_model.CardCount} lá!</color>");
         }
 
         private void HandleLoadSavedDeckRequested()
@@ -266,7 +473,7 @@ namespace Game.DeckBuilder
             }
             else
             {
-                ShowTemporaryStatus("<color=#FF6666>Could not load a valid 25-card saved deck.</color>");
+                ShowTemporaryStatus($"<color=#FF6666>Could not load a valid {DeckBuilderModel.MaxDeckSize}-card saved deck.</color>");
             }
         }
 
@@ -391,6 +598,7 @@ namespace Game.DeckBuilder
 
         private void HandleChangeLeaderButtonClicked()
         {
+            if (!CanChangeLeader) return;
             if (!_model.HasLeader) return;
 
             if (_model.CardCount == 0)
@@ -407,10 +615,11 @@ namespace Game.DeckBuilder
 
         private void ReturnToLeaderSelection()
         {
+            if (!CanChangeLeader) return;
             dragController?.CancelActiveDrag();
             _model.ClearDeck(keepLeader: false);
             cardPoolPanel?.ResetFiltersToDefault();
-            cardInspectorPanel?.Clear(null);
+            cardInspectorPanel?.Clear(_model != null ? _model.Leader : null);
             ShowTemporaryStatus("<color=#FFD166>Pick a new Leader card from the database window.</color>");
         }
 
@@ -422,13 +631,14 @@ namespace Game.DeckBuilder
                 return;
             }
 
+            string leaderName = _model.Leader != null ? _model.Leader.LeaderName : "Selected Leader";
             ShowConfirmModal(
                 "Clear Current Deck?",
-                $"Remove all {_model.CardCount} card(s) from your current deck?",
+                $"Remove all {_model.CardCount} card(s) from your current deck?\n(Leader <b>{leaderName}</b> will be kept)",
                 () =>
                 {
                     _model.ClearDeck(keepLeader: true);
-                    ShowTemporaryStatus("<color=#FFD166>Deck cleared. Add 25 cards to complete your deck.</color>");
+                    ShowTemporaryStatus($"<color=#FFD166>Deck cleared ({leaderName} kept). Add {DeckBuilderModel.MaxDeckSize} cards to complete your deck.</color>");
                 });
         }
 
@@ -451,6 +661,12 @@ namespace Game.DeckBuilder
             SelectedDeckHolder.SetLeaderAndDeck(_model.Leader, _model.Cards);
             SelectedDeckHolder.SaveToPrefs();
 
+            var combatDeckCtrl = FindFirstObjectByType<Game.Gameplay.Combat.PlayerDeckController>();
+            if (combatDeckCtrl != null)
+            {
+                combatDeckCtrl.InitializeCombatDeck();
+            }
+
             RefreshBottomBar();
             ShowTemporaryStatus($"<color=#55FF88><b>SAVED '{finalName}'</b> ({_model.CardCount}/{DeckBuilderModel.MaxDeckSize} cards with {_model.Leader.LeaderName})!</color>");
         }
@@ -465,7 +681,7 @@ namespace Game.DeckBuilder
             RefreshAllUI();
         }
 
-        private void RefreshAllUI()
+        public void RefreshAllUI()
         {
             RefreshHeader();
             cardPoolPanel?.RefreshView();
@@ -486,7 +702,7 @@ namespace Game.DeckBuilder
 
             if (changeLeaderButton != null)
             {
-                changeLeaderButton.gameObject.SetActive(hasLeader);
+                changeLeaderButton.gameObject.SetActive(hasLeader && CanChangeLeader);
             }
 
             if (hasLeader)
@@ -514,12 +730,16 @@ namespace Game.DeckBuilder
 
             if (loadSavedButton != null)
             {
-                loadSavedButton.gameObject.SetActive(HasSavedDeckInPrefs());
+                loadSavedButton.gameObject.SetActive(HasSavedDeckInPrefs() && CanChangeLeader);
             }
 
             if (saveDeckButton != null)
             {
                 saveDeckButton.interactable = complete;
+                if (!CanChangeLeader)
+                {
+                    saveDeckButton.gameObject.SetActive(false);
+                }
             }
 
             if (clearDeckButton != null)
@@ -529,10 +749,19 @@ namespace Game.DeckBuilder
 
             if (_statusResetCoroutine == null && statusMessageText != null)
             {
-                statusMessageText.text = complete
-                    ? $"<color=#55FF88><b>{validationMsg}</b></color>"
-                    : $"<color=#FFD166>{validationMsg}</color>";
+                if (!CanChangeLeader && !_model.HasLeader)
+                {
+                    statusMessageText.text = "<color=#FFD166>Thủ lĩnh đã được cố định cho lượt chạy này.</color>";
+                }
+                else
+                {
+                    statusMessageText.text = complete
+                        ? $"<color=#55FF88><b>{validationMsg}</b></color>"
+                        : $"<color=#FFD166>{validationMsg}</color>";
+                }
             }
+
+            OnBottomBarRefreshed?.Invoke();
         }
 
         private void ShowTemporaryStatus(string message)
@@ -558,9 +787,16 @@ namespace Game.DeckBuilder
         {
             dragController?.CancelActiveDrag();
             _pendingConfirmAction = onConfirm;
-            if (confirmTitleText != null) confirmTitleText.text = title;
-            if (confirmMessageText != null) confirmMessageText.text = message;
-            if (confirmModal != null) confirmModal.SetActive(true);
+            if (confirmModal != null)
+            {
+                if (confirmTitleText != null) confirmTitleText.text = title;
+                if (confirmMessageText != null) confirmMessageText.text = message;
+                confirmModal.SetActive(true);
+            }
+            else
+            {
+                HandleConfirmYes();
+            }
         }
 
         private void HandleConfirmYes()

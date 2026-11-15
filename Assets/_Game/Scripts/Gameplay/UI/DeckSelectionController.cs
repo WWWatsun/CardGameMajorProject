@@ -2,15 +2,17 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
-using Game.Core.UI;
 using Game.Networking.Connection;
 
 namespace Game.Gameplay.UI
 {
     /// <summary>
-    /// Điều khiển phòng chọn Thủ lĩnh và Bộ bài (DeckSelection_Viet).
+    /// Điều khiển phòng chọn Thủ lĩnh và Bộ bài (DeckSelection_Viet.unity).
+    /// Toàn bộ giao diện được dựng sẵn bằng uGUI Canvas trong Scene Hierarchy.
     /// Cho phép người chơi chọn 1 trong 4 Thủ lĩnh (Valeria, Ignis, Lyra, Zephyr),
     /// mỗi Thủ lĩnh sở hữu một bộ bài 20 lá được build sẵn phù hợp với thuộc tính/lối chơi.
     /// Khi Host bấm "PLAY", toàn bộ người chơi trong phòng sẽ được đưa vào WaveCombat_Viet.
@@ -23,18 +25,49 @@ namespace Game.Gameplay.UI
         [SerializeField] private string targetCombatScene = "WaveCombat_Viet";
         [SerializeField] private string lobbyScene = "Lobby_Viet";
 
+        [Header("uGUI - Scene Hierarchy References")]
+        [SerializeField] private Canvas canvas;
+        [SerializeField] private TextMeshProUGUI headerTitleText;
+        [SerializeField] private Button backToLobbyButton;
+        [SerializeField] private TextMeshProUGUI[] playerSlotTexts = new TextMeshProUGUI[4];
+
+        [Header("uGUI - Leader Selection Cards")]
+        [SerializeField] private Image[] leaderCardOutlines = new Image[4];
+        [SerializeField] private TextMeshProUGUI[] leaderNameTexts = new TextMeshProUGUI[4];
+        [SerializeField] private TextMeshProUGUI[] leaderRoleTexts = new TextMeshProUGUI[4];
+        [SerializeField] private TextMeshProUGUI[] leaderStatsTexts = new TextMeshProUGUI[4];
+        [SerializeField] private Button[] leaderSelectButtons = new Button[4];
+        [SerializeField] private TextMeshProUGUI[] leaderSelectButtonTexts = new TextMeshProUGUI[4];
+        [SerializeField] private Image[] leaderSelectButtonBgs = new Image[4];
+
+        [Header("uGUI - Deck List Section")]
+        [SerializeField] private TextMeshProUGUI deckHeaderTitleText;
+        [SerializeField] private TextMeshProUGUI deckCompositionSummaryText;
+        [SerializeField] private RectTransform deckListContainer;
+        [SerializeField] private GameObject[] cardRowObjects = new GameObject[20];
+        [SerializeField] private TextMeshProUGUI[] cardRowTypeTexts = new TextMeshProUGUI[20];
+        [SerializeField] private TextMeshProUGUI[] cardRowNameTexts = new TextMeshProUGUI[20];
+        [SerializeField] private TextMeshProUGUI[] cardRowCountTexts = new TextMeshProUGUI[20];
+        [SerializeField] private Button[] cardRowButtons = new Button[20];
+
+        [Header("uGUI - Card Preview Section")]
+        [SerializeField] private Image cardPreviewArtwork;
+        [SerializeField] private TextMeshProUGUI cardPreviewNameText;
+        [SerializeField] private TextMeshProUGUI cardPreviewTypeText;
+        [SerializeField] private TextMeshProUGUI cardPreviewStatsText;
+        [SerializeField] private TextMeshProUGUI cardPreviewDescriptionText;
+
+        [Header("uGUI - Bottom Action Bar")]
+        [SerializeField] private TextMeshProUGUI bottomStatusText;
+        [SerializeField] private Button actionButton;
+        [SerializeField] private TextMeshProUGUI actionButtonText;
+        [SerializeField] private Image actionButtonBg;
+
         private int _selectedLeaderIndex = 0;
         private CardDataSO _previewCard;
-        private Vector2 _deckScroll;
         private bool _isClientReady = false;
         private string _statusFeedback = "";
-
-        // Cached GUIStyles to avoid per-frame GC allocations in OnGUI
-        private GUIStyle _leaderNameStyle;
-        private GUIStyle _previewTitleStyle;
-        private GUIStyle _statusLabelStyle;
-        private GUIStyle _slotBoxStyle;
-        private GUIStyle _cardNameBtnStyle;
+        private readonly List<CardDataSO> _currentGroupedCards = new List<CardDataSO>();
 
         private static readonly string[] LeaderAssetNames = new string[]
         {
@@ -52,14 +85,6 @@ namespace Game.Gameplay.UI
             "TỐC ĐỘ / KHỐNG CHẾ: Hồi chiêu nhanh 1.2x, combo liên hoàn và làm choáng."
         };
 
-        private static readonly string[] LeaderIconNames = new string[]
-        {
-            "shield",
-            "fire",
-            "sparkles",
-            "lightning-trio"
-        };
-
         private static readonly Color[] LeaderColors = new Color[]
         {
             new Color(0.85f, 0.65f, 0.3f, 1f), // Valeria (Earth/Gold)
@@ -67,6 +92,16 @@ namespace Game.Gameplay.UI
             new Color(0.4f, 0.9f, 0.7f, 1f),   // Lyra (Holy/Soul Teal)
             new Color(0.3f, 0.75f, 1.0f, 1f)   // Zephyr (Wind/Lightning Cyan)
         };
+
+        private void Awake()
+        {
+            // Đảm bảo EventSystem và GraphicRaycaster hoạt động tốt
+            var eventSystem = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
+            if (eventSystem != null && !eventSystem.gameObject.activeSelf)
+            {
+                eventSystem.gameObject.SetActive(true);
+            }
+        }
 
         private void Start()
         {
@@ -86,11 +121,63 @@ namespace Game.Gameplay.UI
                 }
             }
 
+            SetupButtonListeners();
             SelectLeader(_selectedLeaderIndex);
 
             NetworkActionDispatcher.OnDeckSelectionsUpdated += HandleDeckSelectionsUpdated;
-
             StartCoroutine(SyncDeckSelectionCoroutine());
+        }
+
+        private void Update()
+        {
+            RefreshTopBarSlots();
+            RefreshBottomBar();
+        }
+
+        private void OnDestroy()
+        {
+            NetworkActionDispatcher.OnDeckSelectionsUpdated -= HandleDeckSelectionsUpdated;
+        }
+
+        private void SetupButtonListeners()
+        {
+            if (backToLobbyButton != null)
+            {
+                backToLobbyButton.onClick.RemoveAllListeners();
+                backToLobbyButton.onClick.AddListener(BackToLobby);
+            }
+
+            if (actionButton != null)
+            {
+                actionButton.onClick.RemoveAllListeners();
+                actionButton.onClick.AddListener(OnActionButtonClicked);
+            }
+
+            if (leaderSelectButtons != null)
+            {
+                for (int i = 0; i < leaderSelectButtons.Length; i++)
+                {
+                    int leaderIdx = i;
+                    if (leaderSelectButtons[i] != null)
+                    {
+                        leaderSelectButtons[i].onClick.RemoveAllListeners();
+                        leaderSelectButtons[i].onClick.AddListener(() => SelectLeader(leaderIdx));
+                    }
+                }
+            }
+
+            if (cardRowButtons != null)
+            {
+                for (int i = 0; i < cardRowButtons.Length; i++)
+                {
+                    int rowIdx = i;
+                    if (cardRowButtons[i] != null)
+                    {
+                        cardRowButtons[i].onClick.RemoveAllListeners();
+                        cardRowButtons[i].onClick.AddListener(() => OnCardRowClicked(rowIdx));
+                    }
+                }
+            }
         }
 
         private System.Collections.IEnumerator SyncDeckSelectionCoroutine()
@@ -107,6 +194,7 @@ namespace Game.Gameplay.UI
                     _isClientReady = isHost;
                     dispatcher.SubmitDeckSelection(myId, _selectedLeaderIndex, _isClientReady);
                     dispatcher.RequestDeckSelections();
+                    RefreshUI();
                     yield break;
                 }
                 timeout -= 0.1f;
@@ -114,14 +202,10 @@ namespace Game.Gameplay.UI
             }
         }
 
-        private void OnDestroy()
-        {
-            NetworkActionDispatcher.OnDeckSelectionsUpdated -= HandleDeckSelectionsUpdated;
-        }
-
         private void HandleDeckSelectionsUpdated(ulong[] clientIds, int[] leaderIndices, bool[] readyStates)
         {
-            // Tự động repaint giao diện OnGUI
+            RefreshTopBarSlots();
+            RefreshBottomBar();
         }
 
         private void EnsureDatabaseAndDecksLoaded()
@@ -144,7 +228,6 @@ namespace Game.Gameplay.UI
                 SelectedDeckHolder.Database = cardDatabase;
             }
 
-            // Nạp 4 bộ bài build sẵn nếu chưa gán trong Inspector
             if (prebuiltDecks == null || prebuiltDecks.Length == 0)
             {
                 var list = new List<PlayerDeckDataSO>();
@@ -175,6 +258,7 @@ namespace Game.Gameplay.UI
         public void SelectLeader(int index)
         {
             if (prebuiltDecks == null || index < 0 || index >= prebuiltDecks.Length) return;
+            if (!SelectedDeckHolder.IsLeaderUnlocked(index)) return;
 
             _selectedLeaderIndex = index;
             var deck = prebuiltDecks[index];
@@ -183,6 +267,8 @@ namespace Game.Gameplay.UI
                 var leader = deck.LeaderCard;
                 SelectedDeckHolder.SetLeaderAndDeck(leader, deck.Cards, deck);
                 SelectedDeckHolder.SaveToPrefs();
+                PlayerPrefs.SetInt("Lobby_SelectedLeaderIndex", _selectedLeaderIndex);
+                PlayerPrefs.Save();
 
                 if (deck.Cards != null && deck.Cards.Count > 0)
                 {
@@ -190,7 +276,7 @@ namespace Game.Gameplay.UI
                 }
 
                 string leaderName = leader != null ? leader.LeaderName : deck.DeckName;
-                _statusFeedback = $"<color=#55ff55>Đã chọn: <b>{leaderName}</b> (Bộ bài {SelectedDeckHolder.RequiredDeckSize} lá sẵn sàng)</color>";
+                _statusFeedback = $"<color=#55ff55>Đã chọn: <b>{leaderName}</b> (Bộ bài 20 lá sẵn sàng)</color>";
 
                 var manager = NetworkConnectionManager.Instance;
                 if (manager != null && manager.IsNetworkActive)
@@ -200,6 +286,45 @@ namespace Game.Gameplay.UI
                     NetworkActionDispatcher.Instance?.SubmitDeckSelection(myId, _selectedLeaderIndex, isHost ? true : _isClientReady);
                 }
             }
+
+            RefreshUI();
+        }
+
+        private void OnCardRowClicked(int rowIndex)
+        {
+            if (rowIndex >= 0 && rowIndex < _currentGroupedCards.Count)
+            {
+                _previewCard = _currentGroupedCards[rowIndex];
+                RefreshPreview();
+            }
+        }
+
+        private void OnActionButtonClicked()
+        {
+            var manager = NetworkConnectionManager.Instance;
+            bool isConnected = manager != null && manager.IsNetworkActive;
+            bool isHost = !isConnected || manager.IsHost;
+
+            if (isHost)
+            {
+                StartBattle();
+            }
+            else
+            {
+                if (!_isClientReady)
+                {
+                    ClientConfirmReady();
+                }
+                else
+                {
+                    _isClientReady = false;
+                    if (manager != null && manager.IsNetworkActive)
+                    {
+                        NetworkActionDispatcher.Instance?.SubmitDeckSelection(manager.LocalClientId, _selectedLeaderIndex, false);
+                    }
+                    RefreshBottomBar();
+                }
+            }
         }
 
         public void StartBattle()
@@ -207,11 +332,11 @@ namespace Game.Gameplay.UI
             var currentDeck = GetCurrentDeck();
             if (currentDeck == null || currentDeck.CardCount != SelectedDeckHolder.RequiredDeckSize)
             {
-                _statusFeedback = $"<color=#ff4444>Bộ bài chưa đủ {SelectedDeckHolder.RequiredDeckSize} lá!</color>";
+                _statusFeedback = "<color=#ff4444>Bộ bài chưa đủ 20 lá!</color>";
+                RefreshBottomBar();
                 return;
             }
 
-            // Lưu bộ bài và Thủ lĩnh vào Holder
             SelectedDeckHolder.SetLeaderAndDeck(currentDeck.LeaderCard, currentDeck.Cards, currentDeck);
             SelectedDeckHolder.SaveToPrefs();
 
@@ -242,7 +367,7 @@ namespace Game.Gameplay.UI
 
             _isClientReady = true;
             string lName = currentDeck.LeaderCard != null ? currentDeck.LeaderCard.LeaderName : "Thủ lĩnh";
-            _statusFeedback = $"<color=#55ff55><b>✔ ĐÃ CHỌN {lName}! ĐANG CHỜ HOST BẤM PLAY...</b></color>";
+            _statusFeedback = $"<color=#55ff55><b>[OK] ĐÃ CHỌN {lName}! ĐANG CHỜ HOST BẤM PLAY...</b></color>";
 
             var manager = NetworkConnectionManager.Instance;
             if (manager != null && manager.IsNetworkActive)
@@ -250,11 +375,13 @@ namespace Game.Gameplay.UI
                 ulong myId = manager.LocalClientId;
                 NetworkActionDispatcher.Instance?.SubmitDeckSelection(myId, _selectedLeaderIndex, true);
             }
+
+            RefreshBottomBar();
         }
 
         public void BackToLobby()
         {
-            var netManager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            var netManager = NetworkConnectionManager.Instance;
             if (netManager != null)
             {
                 netManager.Disconnect();
@@ -271,250 +398,156 @@ namespace Game.Gameplay.UI
             return null;
         }
 
-        private void EnsureStyles()
+        // =========================================================================
+        // uGUI Refresh Functions
+        // =========================================================================
+        public void RefreshUI()
         {
-            DarkFantasyGuiTheme.EnsureInitialized();
-
-            if (_leaderNameStyle == null)
-            {
-                _leaderNameStyle = new GUIStyle(GUI.skin.label)
-                {
-                    font = DarkFantasyGuiTheme.TitleFont,
-                    fontSize = 17,
-                    fontStyle = DarkFantasyGuiTheme.TitleFont != null ? FontStyle.Normal : FontStyle.Bold,
-                    alignment = TextAnchor.MiddleLeft,
-                    richText = true
-                };
-            }
-
-            if (_previewTitleStyle == null)
-            {
-                _previewTitleStyle = new GUIStyle(GUI.skin.label)
-                {
-                    font = DarkFantasyGuiTheme.TitleFont,
-                    fontSize = 19,
-                    fontStyle = DarkFantasyGuiTheme.TitleFont != null ? FontStyle.Normal : FontStyle.Bold,
-                    richText = true
-                };
-            }
-
-            if (_statusLabelStyle == null)
-            {
-                _statusLabelStyle = new GUIStyle(GUI.skin.label)
-                {
-                    font = DarkFantasyGuiTheme.UiFont,
-                    fontSize = 14,
-                    alignment = TextAnchor.MiddleLeft,
-                    richText = true
-                };
-            }
-
-            if (_slotBoxStyle == null)
-            {
-                _slotBoxStyle = new GUIStyle(DarkFantasyGuiTheme.SubPanelStyle)
-                {
-                    font = DarkFantasyGuiTheme.UiFont,
-                    fontSize = 12,
-                    alignment = TextAnchor.MiddleCenter,
-                    richText = true,
-                    padding = new RectOffset(8, 8, 4, 4)
-                };
-            }
-
-            if (_cardNameBtnStyle == null)
-            {
-                _cardNameBtnStyle = new GUIStyle(GUI.skin.label)
-                {
-                    font = DarkFantasyGuiTheme.UiFont,
-                    fontSize = 13,
-                    alignment = TextAnchor.MiddleLeft,
-                    richText = true
-                };
-            }
+            RefreshTopBarSlots();
+            RefreshLeaderCards();
+            RefreshDeckList();
+            RefreshPreview();
+            RefreshBottomBar();
         }
 
-        private void OnGUI()
+        private void RefreshTopBarSlots()
         {
-            EnsureStyles();
-
-            DarkFantasyGuiTheme.DrawBackdrop(Screen.width, Screen.height);
+            if (playerSlotTexts == null || playerSlotTexts.Length == 0) return;
 
             var manager = NetworkConnectionManager.Instance;
-            bool isConnected = manager != null && manager.IsNetworkActive;
-            bool isHost = !isConnected || manager.IsHost;
-
-            float pad = 16f;
-            float gap = 10f;
-            float topBarHeight = 58f;
-            float bottomBarHeight = 66f;
-
-            // 1. TOP HEADER BAR
-            DrawTopBar(pad, pad, Screen.width - (pad * 2), topBarHeight, isConnected, isHost);
-
-            // 2. LEADER CARDS ROW (Phần trên - 4 Thủ Lĩnh)
-            float upperY = pad + topBarHeight + gap;
-            float upperHeight = Mathf.Floor((Screen.height - topBarHeight - bottomBarHeight - (pad * 2) - (gap * 3)) * 0.45f);
-            DrawLeaderSelectionRow(pad, upperY, Screen.width - (pad * 2), upperHeight);
-
-            // 3. DECK & PREVIEW SECTION (Phần dưới - 2 Cột: 20 Thẻ đã build sẵn & Chi tiết Thẻ)
-            float lowerY = upperY + upperHeight + gap;
-            float lowerHeight = Screen.height - lowerY - bottomBarHeight - pad - gap;
-            DrawDeckAndPreviewSection(pad, lowerY, Screen.width - (pad * 2), lowerHeight);
-
-            // 4. BOTTOM ACTION BAR
-            float bottomY = Screen.height - bottomBarHeight - pad;
-            DrawBottomBar(pad, bottomY, Screen.width - (pad * 2), bottomBarHeight, isConnected, isHost);
-        }
-
-        private void DrawTopBar(float x, float y, float w, float h, bool isConnected, bool isHost)
-        {
-            GUI.Box(new Rect(x, y, w, h), GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
-            GUILayout.BeginArea(new Rect(x + 14f, y + 9f, w - 28f, h - 18f));
-            GUILayout.BeginHorizontal();
-
-            DarkFantasyGuiTheme.IconLabel("crown", "<color=#ffcc44>CHỌN THỦ LĨNH</color>", DarkFantasyGuiTheme.TitleLabelStyle, new Color(1f, 0.82f, 0.30f), 22f, GUILayout.Width(240), GUILayout.Height(40));
-
-            // Hiển thị trạng thái của 4 slots
-            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
             var connectedList = manager != null ? manager.GetConnectedClientIds() : new List<ulong> { 0 };
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < playerSlotTexts.Length; i++)
             {
+                if (playerSlotTexts[i] == null) continue;
+
                 bool isOccupied = i < connectedList.Count;
                 ulong cid = isOccupied ? connectedList[i] : (ulong)i;
 
-                var sel = manager != null ? manager.GetPlayerSelection(cid) : new Game.Networking.Connection.PlayerDeckSelection(cid, 0, "Valeria", i == 0);
-                string leaderName = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(sel.LeaderIndex);
-                Color leaderColor = Game.Core.Deck.SelectedDeckHolder.GetLeaderColor(sel.LeaderIndex);
+                var sel = manager != null ? manager.GetPlayerSelection(cid) : new PlayerDeckSelection(cid, _selectedLeaderIndex, "Valeria", i == 0);
+                string leaderName = SelectedDeckHolder.GetLeaderName(sel.LeaderIndex);
+                Color leaderColor = SelectedDeckHolder.GetLeaderColor(sel.LeaderIndex);
                 string hexColor = ColorUtility.ToHtmlStringRGB(leaderColor);
 
                 string tag = (i == 0) ? "[HOST]" : $"[P{i + 1}]";
-                string statusText = isOccupied ? (sel.IsReady ? "<color=#55ff88>READY</color>" : "<color=#ffdd55>CHOOSING</color>") : "<color=#6e7b8f>EMPTY</color>";
+                string statusText = isOccupied ? (sel.IsReady ? "<color=#55ff55>READY</color>" : "<color=#ffff00>CHOOSING</color>") : "<color=#666666>EMPTY</color>";
 
-                string boxContent = isOccupied
-                    ? $"<b>{tag}</b> <color=#{hexColor}>{leaderName}</color> • {statusText}"
-                    : $"<color=#6e7b8f>{tag} Trống</color>";
-
-                GUILayout.Label(boxContent, _slotBoxStyle, GUILayout.Width(180), GUILayout.Height(40));
-                if (i < 3) GUILayout.Space(6);
-            }
-
-            GUILayout.FlexibleSpace();
-
-            if (DarkFantasyGuiTheme.IconButton("exit-door", "Về Lobby", DarkFantasyGuiTheme.ButtonStyle, new Color(0.95f, 0.85f, 0.65f), 16f, GUILayout.Width(134), GUILayout.Height(40)))
-            {
-                BackToLobby();
-            }
-
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
-        }
-
-        private void DrawLeaderSelectionRow(float x, float y, float w, float h)
-        {
-            GUI.Box(new Rect(x, y, w, h), GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
-            GUILayout.BeginArea(new Rect(x + 14f, y + 10f, w - 28f, h - 20f));
-
-            DarkFantasyGuiTheme.IconLabel("crown", "<color=#ffd866>BƯỚC 1: CHỌN THỦ LĨNH</color>", DarkFantasyGuiTheme.SectionHeaderStyle, new Color(1f, 0.84f, 0.35f), 16f, GUILayout.Height(22));
-            DarkFantasyGuiTheme.DrawGoldDivider();
-            GUILayout.Space(6);
-
-            int deckCount = prebuiltDecks != null ? prebuiltDecks.Length : 0;
-            if (deckCount == 0)
-            {
-                GUILayout.Label("<color=#ff5555>Chưa nạp được 4 bộ bài pre-built! Vui lòng kiểm tra thư mục Decks.</color>", DarkFantasyGuiTheme.BodyLabelStyle);
-                GUILayout.EndArea();
-                return;
-            }
-
-            GUILayout.BeginHorizontal();
-            float colWidth = (w - 28f - ((deckCount - 1) * 10f)) / deckCount;
-
-            for (int i = 0; i < deckCount; i++)
-            {
-                var deck = prebuiltDecks[i];
-                var leader = deck != null ? deck.LeaderCard : null;
-                bool isSelected = _selectedLeaderIndex == i;
-
-                Color themeColor = (i < LeaderColors.Length) ? LeaderColors[i] : Color.white;
-                string hexColor = ColorUtility.ToHtmlStringRGB(themeColor);
-                string iconName = (i < LeaderIconNames.Length) ? LeaderIconNames[i] : "crown";
-
-                GUIStyle cardStyle = isSelected ? DarkFantasyGuiTheme.SelectedPanelStyle : DarkFantasyGuiTheme.SubPanelStyle;
-                GUILayout.BeginVertical(cardStyle, GUILayout.Width(colWidth), GUILayout.ExpandHeight(true));
-
-                // Tên Thủ lĩnh + Icon thật
-                string leaderName = leader != null ? leader.LeaderName : (deck != null ? deck.DeckName : $"Thủ lĩnh {i + 1}");
-                DarkFantasyGuiTheme.IconLabel(iconName, $"<color=#{hexColor}>{leaderName.ToUpper()}</color>", _leaderNameStyle, themeColor, 20f, GUILayout.Height(26));
-
-                // Role & Nguyên tố
-                string roleDesc = (i < LeaderRoleDescriptions.Length) ? LeaderRoleDescriptions[i] : "";
-                GUILayout.Label($"<color=#d7e0ed><size=12>{roleDesc}</size></color>", DarkFantasyGuiTheme.BodyLabelStyle, GUILayout.ExpandHeight(true));
-
-                // Thông số cơ bản
-                if (leader != null)
+                if (isOccupied)
                 {
-                    GUILayout.Label($"<size=12>Máu thưởng: <color=#55ff88><b>+{leader.BaseBonusHp} HP</b></color>  |  Hồi chiêu: <color=#55ddff><b>{leader.CooldownRecoveryRate:F2}x</b></color></size>", DarkFantasyGuiTheme.BodyLabelStyle);
-                    if (leader.UltimateAbilityCard != null)
-                    {
-                        GUILayout.Label($"<size=12>Chiêu Cuối: <color=#ffdd55><b>{leader.UltimateAbilityCard.CardName}</b></color></size>", DarkFantasyGuiTheme.BodyLabelStyle);
-                    }
-                }
-
-                GUILayout.Space(6);
-
-                // Nút Chọn (min 40px hit area)
-                if (isSelected)
-                {
-                    GUI.backgroundColor = new Color(0.55f, 1.0f, 0.70f, 1f);
-                    DarkFantasyGuiTheme.IconButton("check-mark", "ĐANG CHỌN", DarkFantasyGuiTheme.PrimaryButtonStyle, new Color(0.75f, 1f, 0.78f), 16f, GUILayout.Height(40));
-                    GUI.backgroundColor = Color.white;
+                    playerSlotTexts[i].text = $"<b>{tag}</b> <color=#{hexColor}>{leaderName}</color> [{statusText}]";
                 }
                 else
                 {
-                    if (GUILayout.Button("CHỌN THỦ LĨNH NÀY", DarkFantasyGuiTheme.ButtonStyle, GUILayout.Height(40)))
+                    playerSlotTexts[i].text = $"<color=#666666>{tag} Trống</color>";
+                }
+            }
+        }
+
+        private void RefreshLeaderCards()
+        {
+            int count = prebuiltDecks != null ? prebuiltDecks.Length : 0;
+            for (int i = 0; i < 4; i++)
+            {
+                bool hasDeck = i < count;
+                var deck = hasDeck ? prebuiltDecks[i] : null;
+                var leader = deck != null ? deck.LeaderCard : null;
+                bool isSelected = (_selectedLeaderIndex == i);
+
+                Color themeColor = (i < LeaderColors.Length) ? LeaderColors[i] : Color.white;
+                string hexColor = ColorUtility.ToHtmlStringRGB(themeColor);
+
+                if (leaderNameTexts != null && i < leaderNameTexts.Length && leaderNameTexts[i] != null)
+                {
+                    string leaderName = leader != null ? leader.LeaderName : (deck != null ? deck.DeckName : $"Thủ lĩnh {i + 1}");
+                    leaderNameTexts[i].text = $"<color=#{hexColor}><b>{leaderName}</b></color>";
+                }
+
+                if (leaderRoleTexts != null && i < leaderRoleTexts.Length && leaderRoleTexts[i] != null)
+                {
+                    leaderRoleTexts[i].text = (i < LeaderRoleDescriptions.Length) ? LeaderRoleDescriptions[i] : "";
+                }
+
+                if (leaderStatsTexts != null && i < leaderStatsTexts.Length && leaderStatsTexts[i] != null)
+                {
+                    if (leader != null)
                     {
-                        SelectLeader(i);
+                        string ultiName = leader.UltimateAbilityCard != null ? leader.UltimateAbilityCard.CardName : "Chưa có";
+                        leaderStatsTexts[i].text = $"Máu thưởng: <color=#55ff55><b>+{leader.BaseBonusHp} HP</b></color> | Tốc độ hồi: <color=#55ffff><b>{leader.CooldownRecoveryRate:F2}x</b></color>\nChiêu cuối (Ulti): <color=#ffdd44><b>{ultiName}</b></color>";
+                    }
+                    else
+                    {
+                        leaderStatsTexts[i].text = "";
                     }
                 }
 
-                GUILayout.EndVertical();
-                if (i < deckCount - 1) GUILayout.Space(10);
-            }
+                if (leaderCardOutlines != null && i < leaderCardOutlines.Length && leaderCardOutlines[i] != null)
+                {
+                    leaderCardOutlines[i].color = isSelected ? new Color(1f, 0.85f, 0.2f, 1f) : new Color(0.2f, 0.25f, 0.35f, 0.8f);
+                }
 
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
+                bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+
+                if (leaderSelectButtonTexts != null && i < leaderSelectButtonTexts.Length && leaderSelectButtonTexts[i] != null)
+                {
+                    if (isSelected)
+                    {
+                        leaderSelectButtonTexts[i].text = "[OK] ĐANG CHỌN";
+                    }
+                    else if (!isUnlocked)
+                    {
+                        leaderSelectButtonTexts[i].text = "🔒 CHƯA MỞ KHÓA";
+                    }
+                    else
+                    {
+                        leaderSelectButtonTexts[i].text = "CHỌN THỦ LĨNH NÀY";
+                    }
+                }
+
+                if (leaderSelectButtonBgs != null && i < leaderSelectButtonBgs.Length && leaderSelectButtonBgs[i] != null)
+                {
+                    if (isSelected)
+                    {
+                        leaderSelectButtonBgs[i].color = new Color(0.15f, 0.75f, 0.25f, 1f);
+                    }
+                    else if (!isUnlocked)
+                    {
+                        leaderSelectButtonBgs[i].color = new Color(0.35f, 0.35f, 0.4f, 1f);
+                    }
+                    else
+                    {
+                        leaderSelectButtonBgs[i].color = new Color(0.25f, 0.35f, 0.5f, 1f);
+                    }
+                }
+
+                if (leaderSelectButtons != null && i < leaderSelectButtons.Length && leaderSelectButtons[i] != null)
+                {
+                    leaderSelectButtons[i].interactable = isUnlocked;
+                }
+            }
         }
 
-        private void DrawDeckAndPreviewSection(float x, float y, float w, float h)
+        private void RefreshDeckList()
         {
             var currentDeck = GetCurrentDeck();
             var leader = currentDeck != null ? currentDeck.LeaderCard : null;
-
-            float col1Width = Mathf.Floor(w * 0.58f);
-            float col2Width = w - col1Width - 10f;
-
-            // Cột 1: Danh sách 20 thẻ bài build sẵn của Leader hiện tại
-            GUI.Box(new Rect(x, y, col1Width, h), GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
-            GUILayout.BeginArea(new Rect(x + 14f, y + 10f, col1Width - 28f, h - 20f));
-
             string lName = leader != null ? leader.LeaderName : "Thủ lĩnh";
             int cardCount = currentDeck != null ? currentDeck.CardCount : 0;
-            DarkFantasyGuiTheme.IconLabel("card-draw", $"<color=#ffd866>BỘ BÀI CỦA {lName.ToUpper()}</color>  (<color=#55ff88><b>{cardCount} / {SelectedDeckHolder.RequiredDeckSize} LÁ</b></color>)", DarkFantasyGuiTheme.SectionHeaderStyle, new Color(1f, 0.84f, 0.35f), 16f, GUILayout.Height(22));
-            DarkFantasyGuiTheme.DrawGoldDivider();
-            GUILayout.Space(4);
+
+            if (deckHeaderTitleText != null)
+            {
+                deckHeaderTitleText.text = $"<b>BỘ BÀI 20 LÁ CỦA {lName.ToUpper()} (<color=#55ff55>{cardCount} / 20 LÁ</color>)</b>";
+            }
+
+            if (deckCompositionSummaryText != null && currentDeck != null)
+            {
+                deckCompositionSummaryText.text = $"Thành phần: Tấn công: <color=#ff6666><b>{currentDeck.AttackCount}</b></color> | Kỹ năng: <color=#66bbff><b>{currentDeck.SkillCount}</b></color> | Sức mạnh: <color=#ffcc33><b>{currentDeck.PowerCount}</b></color> | ICD TB: <b>{currentDeck.AverageCooldown:F1}s</b>";
+            }
+
+            _currentGroupedCards.Clear();
+            var grouped = new Dictionary<string, (CardDataSO Card, int Count)>();
 
             if (currentDeck != null && currentDeck.Cards != null)
             {
-                // Thống kê thành phần deck
-                int atks = currentDeck.AttackCount;
-                int skls = currentDeck.SkillCount;
-                int pwrs = currentDeck.PowerCount;
-                GUILayout.Label($"<size=12><color=#b5c2d6>Thành phần:</color> Tấn công <color=#ff6b6b><b>{atks}</b></color>  •  Kỹ năng <color=#66bbff><b>{skls}</b></color>  •  Sức mạnh <color=#ffcc33><b>{pwrs}</b></color>  •  ICD TB <color=#55ddff><b>{currentDeck.AverageCooldown:F1}s</b></color></size>", DarkFantasyGuiTheme.BodyLabelStyle);
-                GUILayout.Space(6);
-
-                // Nhóm bài để hiển thị gọn gàng (x1, x2)
-                var grouped = new Dictionary<string, (CardDataSO Card, int Count)>();
                 for (int i = 0; i < currentDeck.Cards.Count; i++)
                 {
                     var c = currentDeck.Cards[i];
@@ -530,176 +563,176 @@ namespace Game.Gameplay.UI
                         grouped[key] = (c, 1);
                     }
                 }
+            }
 
-                _deckScroll = GUILayout.BeginScrollView(_deckScroll);
-                foreach (var kvp in grouped)
+            var entries = new List<(CardDataSO Card, int Count)>(grouped.Values);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                _currentGroupedCards.Add(entries[i].Card);
+            }
+
+            if (cardRowObjects != null)
+            {
+                for (int i = 0; i < cardRowObjects.Length; i++)
                 {
-                    var card = kvp.Value.Card;
-                    int count = kvp.Value.Count;
+                    if (cardRowObjects[i] == null) continue;
 
-                    bool isPreviewed = _previewCard == card;
-                    GUI.backgroundColor = isPreviewed ? new Color(1.0f, 0.90f, 0.55f, 1f) : Color.white;
-                    GUILayout.BeginHorizontal(isPreviewed ? DarkFantasyGuiTheme.SelectedPanelStyle : DarkFantasyGuiTheme.CardRowStyle, GUILayout.Height(36));
-                    GUI.backgroundColor = Color.white;
-
-                    string typeColor = GetCardTypeColor(card.Type);
-                    GUILayout.Label($"<color={typeColor}><b>[{card.Type}]</b></color>", _cardNameBtnStyle, GUILayout.Width(72), GUILayout.Height(24));
-
-                    string label = $"<b>{card.CardName}</b>  <color=#8fa0b8>(ICD: {card.InitialCooldown:F1}s)</color>";
-                    if (GUILayout.Button(label, _cardNameBtnStyle, GUILayout.ExpandWidth(true), GUILayout.Height(24)))
+                    if (i < entries.Count)
                     {
-                        _previewCard = card;
+                        cardRowObjects[i].SetActive(true);
+                        var entry = entries[i];
+                        var card = entry.Card;
+
+                        if (cardRowTypeTexts != null && i < cardRowTypeTexts.Length && cardRowTypeTexts[i] != null)
+                        {
+                            string typeColor = GetCardTypeColor(card.Type);
+                            cardRowTypeTexts[i].text = $"<color={typeColor}>[{card.Type}]</color>";
+                        }
+
+                        if (cardRowNameTexts != null && i < cardRowNameTexts.Length && cardRowNameTexts[i] != null)
+                        {
+                            cardRowNameTexts[i].text = $"<b>{card.CardName}</b> <color=#aaaaaa>(ICD: {card.InitialCooldown:F1}s)</color>";
+                        }
+
+                        if (cardRowCountTexts != null && i < cardRowCountTexts.Length && cardRowCountTexts[i] != null)
+                        {
+                            cardRowCountTexts[i].text = $"<color=#ffdd44><b>x{entry.Count}</b></color>";
+                        }
                     }
-
-                    GUILayout.Label($"<color=#ffdd55><b>x{count}</b></color>", _cardNameBtnStyle, GUILayout.Width(36), GUILayout.Height(24));
-
-                    if (GUILayout.Button(isPreviewed ? "Đang xem" : "Xem", DarkFantasyGuiTheme.ButtonStyle, GUILayout.Width(82), GUILayout.Height(28)))
+                    else
                     {
-                        _previewCard = card;
+                        cardRowObjects[i].SetActive(false);
                     }
-
-                    GUILayout.EndHorizontal();
-                    GUILayout.Space(4);
                 }
-                GUILayout.EndScrollView();
             }
-            else
-            {
-                GUILayout.Label("<color=#8fa0b8>Chưa có thẻ bài trong deck này.</color>", DarkFantasyGuiTheme.BodyLabelStyle);
-            }
-
-            GUILayout.EndArea();
-
-            // Cột 2: Chi tiết lá bài được chọn (Preview)
-            float col2X = x + col1Width + 10f;
-            GUI.Box(new Rect(col2X, y, col2Width, h), GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
-            GUILayout.BeginArea(new Rect(col2X + 14f, y + 10f, col2Width - 28f, h - 20f));
-
-            GUILayout.Label("<color=#ffd866>CHI TIẾT LÁ BÀI</color>", DarkFantasyGuiTheme.SectionHeaderStyle, GUILayout.Height(22));
-            DarkFantasyGuiTheme.DrawGoldDivider();
-            GUILayout.Space(6);
-
-            if (_previewCard != null)
-            {
-                if (_previewCard.CardArtwork != null && _previewCard.CardArtwork.texture != null)
-                {
-                    var tex = _previewCard.CardArtwork.texture;
-                    float imgSize = Mathf.Min(col2Width - 40f, 128f);
-                    GUILayout.BeginHorizontal();
-                    GUILayout.FlexibleSpace();
-                    GUILayout.BeginVertical(DarkFantasyGuiTheme.SubPanelStyle, GUILayout.Width(imgSize + 12f), GUILayout.Height(imgSize + 12f));
-                    Rect imgRect = GUILayoutUtility.GetRect(imgSize, imgSize);
-                    GUI.DrawTexture(imgRect, tex, ScaleMode.ScaleToFit);
-                    GUILayout.EndVertical();
-                    GUILayout.FlexibleSpace();
-                    GUILayout.EndHorizontal();
-                    GUILayout.Space(6);
-                }
-
-                GUILayout.Label($"<color=#ffdd55>{_previewCard.CardName}</color>", _previewTitleStyle);
-                GUILayout.Space(2);
-
-                string typeColor = GetCardTypeColor(_previewCard.Type);
-                GUILayout.Label($"Loại: <color={typeColor}><b>{_previewCard.Type}</b></color>  |  Phẩm cấp: <color=#e2e8f0><b>{_previewCard.Rarity}</b></color>", DarkFantasyGuiTheme.BodyLabelStyle);
-                GUILayout.Label($"Hồi chiêu (ICD): <color=#55ddff><b>{_previewCard.InitialCooldown:F1}s</b></color>  |  Tầm đánh: <color=#e2e8f0><b>{_previewCard.CastRange}m</b></color>", DarkFantasyGuiTheme.BodyLabelStyle);
-
-                GUILayout.Space(8);
-                GUILayout.Label("<color=#cbd5e1><b>Mô tả hiệu ứng:</b></color>", DarkFantasyGuiTheme.BodyLabelStyle);
-                GUILayout.Space(4);
-                string desc = !string.IsNullOrEmpty(_previewCard.Description) ? _previewCard.Description : "Không có mô tả chi tiết.";
-                GUILayout.Label(desc, DarkFantasyGuiTheme.InsetBoxStyle, GUILayout.ExpandHeight(true));
-            }
-            else
-            {
-                GUILayout.Label("<color=#8fa0b8>Bấm vào một lá bài ở danh sách bên cạnh để xem chi tiết.</color>", DarkFantasyGuiTheme.BodyLabelStyle);
-            }
-
-            GUILayout.EndArea();
         }
 
-        private void DrawBottomBar(float x, float y, float w, float h, bool isConnected, bool isHost)
+        private void RefreshPreview()
         {
-            GUI.Box(new Rect(x, y, w, h), GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
-            GUILayout.BeginArea(new Rect(x + 16f, y + 10f, w - 32f, h - 20f));
-            GUILayout.BeginHorizontal();
+            if (_previewCard != null)
+            {
+                if (cardPreviewArtwork != null)
+                {
+                    if (_previewCard.CardArtwork != null)
+                    {
+                        cardPreviewArtwork.gameObject.SetActive(true);
+                        cardPreviewArtwork.sprite = _previewCard.CardArtwork;
+                    }
+                    else
+                    {
+                        cardPreviewArtwork.gameObject.SetActive(false);
+                    }
+                }
 
+                if (cardPreviewNameText != null)
+                {
+                    cardPreviewNameText.text = $"<color=#ffdd44><b>{_previewCard.CardName}</b></color>";
+                }
+
+                if (cardPreviewTypeText != null)
+                {
+                    string typeColor = GetCardTypeColor(_previewCard.Type);
+                    cardPreviewTypeText.text = $"Loại: <color={typeColor}><b>{_previewCard.Type}</b></color> | Phẩm cấp: <b>{_previewCard.Rarity}</b>";
+                }
+
+                if (cardPreviewStatsText != null)
+                {
+                    cardPreviewStatsText.text = $"Hồi chiêu (ICD): <color=#55ffff><b>{_previewCard.InitialCooldown:F1}s</b></color> | Tầm đánh: <b>{_previewCard.CastRange}m</b>";
+                }
+
+                if (cardPreviewDescriptionText != null)
+                {
+                    string desc = !string.IsNullOrEmpty(_previewCard.Description) ? _previewCard.Description : "Không có mô tả chi tiết.";
+                    cardPreviewDescriptionText.text = desc;
+                }
+            }
+            else
+            {
+                if (cardPreviewArtwork != null) cardPreviewArtwork.gameObject.SetActive(false);
+                if (cardPreviewNameText != null) cardPreviewNameText.text = "<color=#888888>Chưa chọn thẻ bài</color>";
+                if (cardPreviewTypeText != null) cardPreviewTypeText.text = "";
+                if (cardPreviewStatsText != null) cardPreviewStatsText.text = "";
+                if (cardPreviewDescriptionText != null) cardPreviewDescriptionText.text = "Bấm vào một thẻ bài ở danh sách bên cạnh để xem chi tiết.";
+            }
+        }
+
+        private void RefreshBottomBar()
+        {
             var currentDeck = GetCurrentDeck();
             var leader = currentDeck != null ? currentDeck.LeaderCard : null;
             string lName = leader != null ? leader.LeaderName : "Chưa chọn";
             int count = currentDeck != null ? currentDeck.CardCount : 0;
 
-            string statusMsg = count == SelectedDeckHolder.RequiredDeckSize
-                ? $"<color=#55ff88><b>Đã chọn: {lName} ({count}/{SelectedDeckHolder.RequiredDeckSize} lá). Sẵn sàng vào trận!</b></color>"
-                : $"<color=#ffaa33><b>Cần đủ {SelectedDeckHolder.RequiredDeckSize} lá để vào trận (Hiện có: {count}/{SelectedDeckHolder.RequiredDeckSize}).</b></color>";
-
-            GUILayout.Label(statusMsg, _statusLabelStyle, GUILayout.ExpandWidth(true), GUILayout.Height(46));
-
-            GUILayout.Space(16);
-
-            if (isHost)
+            if (bottomStatusText != null)
             {
-                // Kiểm tra xem tất cả Client kết nối đã Ready chưa
-                bool allClientsReady = true;
-                var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
-                if (manager != null && isConnected)
+                if (!string.IsNullOrEmpty(_statusFeedback))
                 {
-                    var clientIds = manager.GetConnectedClientIds();
-                    foreach (var cid in clientIds)
+                    bottomStatusText.text = _statusFeedback;
+                }
+                else
+                {
+                    bottomStatusText.text = count == SelectedDeckHolder.RequiredDeckSize
+                        ? $"<color=#55ff55><b>[OK] Đã chọn: {lName} ({count}/20 lá bài chuẩn). Sẵn sàng vào trận!</b></color>"
+                        : $"<color=#ffaa00><b>[!] Cần đủ 20 lá để vào trận (Hiện có: {count}/20).</b></color>";
+                }
+            }
+
+            var manager = NetworkConnectionManager.Instance;
+            bool isConnected = manager != null && manager.IsNetworkActive;
+            bool isHost = !isConnected || manager.IsHost;
+
+            if (actionButton != null && actionButtonText != null)
+            {
+                if (isHost)
+                {
+                    bool allClientsReady = true;
+                    if (manager != null && isConnected)
                     {
-                        if (cid == 0) continue;
-                        var sel = manager.GetPlayerSelection(cid);
-                        if (!sel.IsReady)
+                        var clientIds = manager.GetConnectedClientIds();
+                        foreach (var cid in clientIds)
                         {
-                            allClientsReady = false;
-                            break;
+                            if (cid == 0) continue;
+                            var sel = manager.GetPlayerSelection(cid);
+                            if (!sel.IsReady)
+                            {
+                                allClientsReady = false;
+                                break;
+                            }
                         }
                     }
-                }
 
-                bool canStart = count == SelectedDeckHolder.RequiredDeckSize;
-                GUI.enabled = canStart;
-                GUI.backgroundColor = allClientsReady ? Color.white : new Color(1.0f, 0.80f, 0.45f, 1f);
-                string btnLabel = allClientsReady
-                    ? "VÀO TRẬN"
-                    : "VÀO TRẬN (CHỜ ĐỒNG ĐỘI)";
+                    bool canStart = count == SelectedDeckHolder.RequiredDeckSize;
+                    actionButton.interactable = canStart;
+                    actionButtonText.text = allClientsReady
+                        ? "PLAY (TẤT CẢ SẴN SÀNG - VÀO TRẬN)"
+                        : "PLAY (VÀO TRẬN - CHỜ THÊM BẠN HOẶC START)";
 
-                if (DarkFantasyGuiTheme.IconButton("crossed-swords", btnLabel, DarkFantasyGuiTheme.PrimaryButtonStyle, new Color(1f, 0.90f, 0.45f), 20f, GUILayout.Width(320), GUILayout.Height(46)))
-                {
-                    StartBattle();
-                }
-                GUI.backgroundColor = Color.white;
-                GUI.enabled = true;
-            }
-            else
-            {
-                // Client: Nút Confirm Ready
-                if (!_isClientReady)
-                {
-                    string rdyLabel = $"XÁC NHẬN {lName.ToUpper()} (READY)";
-                    if (DarkFantasyGuiTheme.IconButton("check-mark", rdyLabel, DarkFantasyGuiTheme.PrimaryButtonStyle, new Color(0.6f, 1f, 0.7f), 18f, GUILayout.Width(320), GUILayout.Height(46)))
+                    if (actionButtonBg != null)
                     {
-                        ClientConfirmReady();
+                        actionButtonBg.color = allClientsReady ? new Color(0.2f, 0.85f, 0.3f, 1f) : new Color(1.0f, 0.65f, 0.2f, 1f);
                     }
                 }
                 else
                 {
-                    GUI.backgroundColor = new Color(0.70f, 0.90f, 1.0f, 1f);
-                    string waitLabel = $"ĐÃ READY ({lName}) - ĐỔI THỦ LĨNH";
-                    if (DarkFantasyGuiTheme.IconButton("check-mark", waitLabel, DarkFantasyGuiTheme.ButtonStyle, new Color(0.4f, 0.9f, 1f), 18f, GUILayout.Width(340), GUILayout.Height(46)))
+                    actionButton.interactable = true;
+                    if (!_isClientReady)
                     {
-                        _isClientReady = false;
-                        var manager = NetworkConnectionManager.Instance;
-                        if (manager != null && manager.IsNetworkActive)
+                        actionButtonText.text = $"XÁC NHẬN CHỌN {lName.ToUpper()} (READY)";
+                        if (actionButtonBg != null)
                         {
-                            NetworkActionDispatcher.Instance?.SubmitDeckSelection(manager.LocalClientId, _selectedLeaderIndex, false);
+                            actionButtonBg.color = new Color(0.2f, 0.6f, 1.0f, 1f);
                         }
                     }
-                    GUI.backgroundColor = Color.white;
+                    else
+                    {
+                        actionButtonText.text = $"ĐÃ READY ({lName}) - BẤM ĐỂ ĐỔI THỦ LĨNH";
+                        if (actionButtonBg != null)
+                        {
+                            actionButtonBg.color = new Color(0.25f, 0.75f, 0.35f, 1f);
+                        }
+                    }
                 }
             }
-
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
         }
 
         private static string GetCardTypeColor(CardType type)

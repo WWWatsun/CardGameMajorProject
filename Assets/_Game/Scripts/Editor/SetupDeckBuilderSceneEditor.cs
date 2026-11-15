@@ -721,7 +721,7 @@ namespace Game.Editor
             dniLe.preferredWidth = 280;
             dniLe.preferredHeight = 40;
 
-            TextMeshProUGUI deckCountTxt = CreateText("HeaderDeckCount", bar.transform, "0 / 25", 20, FontStyles.Bold, AccentGold);
+            TextMeshProUGUI deckCountTxt = CreateText("HeaderDeckCount", bar.transform, "0 / 20", 20, FontStyles.Bold, AccentGold);
             deckCountTxt.alignment = TextAlignmentOptions.Right;
             deckCountTxt.gameObject.AddComponent<LayoutElement>().preferredWidth = 110;
 
@@ -771,7 +771,7 @@ namespace Game.Editor
             bannerBg.color = new Color(0.14f, 0.19f, 0.29f, 0.95f);
             bannerBg.raycastTarget = false;
             TextMeshProUGUI bannerTxt = CreateText("BannerText", leaderBanner.transform,
-                "Pick a Leader card below first. Only cards matching your Leader's 2 colors (+ Neutral) can enter your 25-card deck.",
+                "Pick a Leader card below first. Only cards matching your Leader's 2 colors (+ Neutral) can enter your 20-card deck.",
                 13, FontStyles.Normal, new Color(0.85f, 0.92f, 1f, 1f));
             SetStretchMargin(bannerTxt.rectTransform, 8);
             bannerTxt.alignment = TextAlignmentOptions.Left;
@@ -945,7 +945,7 @@ namespace Game.Editor
             titleTxt.alignment = TextAlignmentOptions.Left;
             titleTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
-            TextMeshProUGUI countTxt = CreateText("DeckCount", headerRow.transform, "0 / 25 Cards", 16, FontStyles.Bold, AccentGold);
+            TextMeshProUGUI countTxt = CreateText("DeckCount", headerRow.transform, "0 / 20 Cards", 16, FontStyles.Bold, AccentGold);
             countTxt.alignment = TextAlignmentOptions.Right;
             countTxt.gameObject.AddComponent<LayoutElement>().preferredWidth = 135;
 
@@ -993,7 +993,7 @@ namespace Game.Editor
             SetStretchMargin(emptyHintObj.GetComponent<RectTransform>(), 18);
             TextMeshProUGUI emptyHintTxt = emptyHintObj.AddComponent<TextMeshProUGUI>();
             if (_font != null) emptyHintTxt.font = _font;
-            emptyHintTxt.text = "Your deck is empty.\n\nClick or drag cards from the Card Database here to add up to 3 copies of each card until you reach 25 cards.";
+            emptyHintTxt.text = "Your deck is empty.\n\nClick or drag cards from the Card Database here to add up to 3 copies of each card until you reach 20 cards.";
             emptyHintTxt.fontSize = 15;
             emptyHintTxt.color = new Color(0.60f, 0.68f, 0.78f, 1f);
             emptyHintTxt.alignment = TextAlignmentOptions.Center;
@@ -1314,7 +1314,7 @@ namespace Game.Editor
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
 
-            TextMeshProUGUI statusTxt = CreateText("StatusMessage", bar.transform, "Pick a Leader card first.", 16, FontStyles.Normal, AccentGold);
+            TextMeshProUGUI statusTxt = CreateText("StatusMessage", bar.transform, "", 16, FontStyles.Normal, AccentGold);
             statusTxt.alignment = TextAlignmentOptions.Left;
             statusTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
@@ -1328,7 +1328,7 @@ namespace Game.Editor
             cLe.preferredWidth = 150;
             cLe.preferredHeight = 40;
 
-            Button saveBtn = CreateButton("SaveDeckButton", bar.transform, "Save Deck (25/25)", new Vector2(210, 40), AccentGreen, 15);
+            Button saveBtn = CreateButton("SaveDeckButton", bar.transform, "Save Deck (20/20)", new Vector2(210, 40), AccentGreen, 15);
             LayoutElement sLe = saveBtn.gameObject.AddComponent<LayoutElement>();
             sLe.preferredWidth = 210;
             sLe.preferredHeight = 40;

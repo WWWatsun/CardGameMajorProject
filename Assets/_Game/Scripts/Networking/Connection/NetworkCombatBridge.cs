@@ -12,6 +12,7 @@ using Game.Networking.Server.Validation;
 using Game.Networking.Shared.Contracts;
 using Game.Networking.Shared.DTOs;
 using Game.Core.Interfaces;
+using Game.Core.Inventory;
 
 namespace Game.Networking.Connection
 {
@@ -54,6 +55,7 @@ namespace Game.Networking.Connection
         private readonly Dictionary<string, EnemyCombatEntity> _enemies = new Dictionary<string, EnemyCombatEntity>();
         private readonly Dictionary<string, float> _pendingPlayedCardIds = new Dictionary<string, float>();
         private const float PendingPlayCardWindowSeconds = 0.6f;
+        private const int BossVictoryRewardCoins = 100;
 
         private bool _showVictoryDialog = false;
         private GUIStyle _winTitleStyle;
@@ -263,13 +265,15 @@ namespace Game.Networking.Connection
         public void TriggerVictory()
         {
             if (!IsFinalMapBoss()) return;
+            if (_showVictoryDialog) return;
+
             _showVictoryDialog = true;
+            PlayerInventoryManager.AddCoins(BossVictoryRewardCoins);
         }
 
         private void HandleBossDefeated()
         {
-            if (!IsFinalMapBoss()) return;
-            _showVictoryDialog = true;
+            TriggerVictory();
         }
 
         private void HandlePlayerHealthChanged(int currentHp, int maxHp)
@@ -586,7 +590,7 @@ namespace Game.Networking.Connection
             {
                 if (bossDto.MaxHp > 0 && bossDto.CurrentHp <= 0 && IsFinalMapBoss())
                 {
-                    _showVictoryDialog = true;
+                    TriggerVictory();
                 }
 
                 if (!isHost && bossDto.CurrentHp <= 0 && bossEntity.IsAlive)
@@ -979,7 +983,21 @@ namespace Game.Networking.Connection
                     {
                         TriggerVictory();
                     }
+                    else
+                    {
+                        StartCoroutine(CheckCombatEnemiesDefeatedDelayed(0.3f));
+                    }
                     break;
+            }
+        }
+
+        private System.Collections.IEnumerator CheckCombatEnemiesDefeatedDelayed(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (!Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
+            {
+                Debug.Log("<color=#ffff00><b>[NetworkCombatBridge] All enemies defeated from combat event! Triggering reward flow...</b></color>");
+                Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance?.TriggerRewardPackFlow();
             }
         }
 
@@ -1022,7 +1040,7 @@ namespace Game.Networking.Connection
 
             GUILayout.Label("<color=#ffd700>🏆 WIN 🏆</color>", _winTitleStyle);
             GUILayout.Space(10);
-            GUILayout.Label("<color=#ffffff>ĐÃ TIÊU DIỆT BOSS THÀNH CÔNG!</color>", _winSubStyle);
+            GUILayout.Label("<color=#ffffff>ĐÃ TIÊU DIỆT BOSS THÀNH CÔNG! <color=#ffcc00>+100 coin</color></color>", _winSubStyle);
 
             GUILayout.FlexibleSpace();
 

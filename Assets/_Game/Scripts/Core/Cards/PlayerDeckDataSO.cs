@@ -145,6 +145,55 @@ namespace Game.Core.Cards
         }
 
         /// <summary>
+        /// Validates deck size, non-null slots, per-card copy limit, and optional leader color rules.
+        /// </summary>
+        public bool IsValid(int expectedSize, int maxCopiesPerCard, bool validateLeaderColors, out string validationMessage)
+        {
+            if (!IsValid(expectedSize, out validationMessage))
+            {
+                return false;
+            }
+
+            if (validateLeaderColors)
+            {
+                if (leaderCard == null)
+                {
+                    validationMessage = "No LeaderCardSO assigned to deck.";
+                    return false;
+                }
+
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    if (!leaderCard.SupportsElement(cards[i].Element))
+                    {
+                        validationMessage = $"Slot #{i + 1} ({cards[i].CardName} - {cards[i].Element}) does not match Leader {leaderCard.LeaderName}'s colors ({leaderCard.PrimaryElement}/{leaderCard.SecondaryElement} or Neutral).";
+                        return false;
+                    }
+                }
+            }
+
+            if (maxCopiesPerCard > 0)
+            {
+                var counts = new Dictionary<string, int>();
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    var card = cards[i];
+                    string key = !string.IsNullOrEmpty(card.CardId) ? card.CardId : card.name;
+                    int next = counts.TryGetValue(key, out int cur) ? cur + 1 : 1;
+                    counts[key] = next;
+                    if (next > maxCopiesPerCard)
+                    {
+                        validationMessage = $"Card '{card.CardName}' exceeds max {maxCopiesPerCard} copies per deck ({next}/{maxCopiesPerCard}).";
+                        return false;
+                    }
+                }
+            }
+
+            validationMessage = $"Valid Deck ({expectedSize}/{expectedSize} cards, max {maxCopiesPerCard} copies, leader colors matched).";
+            return true;
+        }
+
+        /// <summary>
         /// Clears all cards in the deck.
         /// </summary>
         public void Clear()

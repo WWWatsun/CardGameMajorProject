@@ -18,12 +18,30 @@ public class MapManager : MonoBehaviour
         if (Instance == null)
         {
             Instance = this;
-            DontDestroyOnLoad(gameObject);
+            if (Application.isPlaying)
+            {
+                DontDestroyOnLoad(gameObject);
+            }
         }
         else if (Instance != this)
         {
-            Destroy(gameObject);
+            if (Application.isPlaying)
+            {
+                Destroy(gameObject);
+            }
+            else
+            {
+                DestroyImmediate(gameObject);
+            }
             return;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
         }
     }
 
@@ -93,10 +111,28 @@ public class MapManager : MonoBehaviour
             StartCoroutine(RestNodeCoroutine());
             StartCoroutine(DelayOpenMap());
         }
+        else if (node.roomType == RoomType.Shop)
+        {
+            // Link to Pack Opener
+            HandleShopNodeSelection();
+        }
         else
         {
             StartCoroutine(DelayOpenMap());
         }
+    }
+
+    public void HandleShopNodeSelection()
+    {
+        Debug.Log("<color=#ffd700><b>[MapManager] Entered Shop Node! Linking to Pack Opener...</b></color>");
+        Game.Core.Deck.PlayerRunInventory.Instance?.EnsureInitializedWithStartingDeck();
+        Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance?.ResetRewardFlowFlag();
+
+        Game.Presentation.UI.ViewSystem.UIEventBus.ShowView("PackOpeningView", new Game.Presentation.UI.ViewSystem.Views.PackOpeningPayload
+        {
+            IsShop = true,
+            Title = "CỬA HÀNG THẺ BÀI: MỞ GÓI BÀI!"
+        });
     }
 
     public IEnumerator RestNodeCoroutine()

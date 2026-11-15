@@ -29,6 +29,9 @@ namespace Game.Gameplay.Combat
         [Tooltip("Active player deck asset configured from the Core Settings Test Player Deck tab")]
         [SerializeField] private PlayerDeckDataSO playerDeckData;
 
+        public PlayerDeckDataSO PlayerDeckData => playerDeckData;
+        public LeaderCardSO LeaderCard => (playerDeckData != null && playerDeckData.LeaderCard != null) ? playerDeckData.LeaderCard : SelectedDeckHolder.SelectedLeader;
+
         [BoxGroup("Deck Data")]
         [Tooltip("Optional custom card list (used if PlayerDeckDataSO is not assigned)")]
         [SerializeField] private List<CardDataSO> customStartingDeck = new List<CardDataSO>();
@@ -120,6 +123,11 @@ namespace Game.Gameplay.Combat
             }
 
             HookDeckEvents();
+
+            if (autoInitializeOnStart && (_deckSystem == null || _deckSystem.HandCount == 0))
+            {
+                InitializeCombatDeck();
+            }
         }
 
         private void Start()
@@ -329,25 +337,76 @@ namespace Game.Gameplay.Combat
             return _deckSystem != null && _deckSystem.DiscardCard(card, drawReplacement);
         }
 
+        public List<CardDataSO> GetCurrentCombatCards()
+        {
+            var list = new List<CardDataSO>();
+            if (playerDeckData != null && playerDeckData.Cards != null && playerDeckData.Cards.Count > 0)
+            {
+                list.AddRange(playerDeckData.Cards);
+                return list;
+            }
+            if (_deckSystem != null)
+            {
+                if (_deckSystem.Hand != null) foreach (var c in _deckSystem.Hand) { if (c?.Data != null) list.Add(c.Data); }
+                if (_deckSystem.DrawPile != null) foreach (var c in _deckSystem.DrawPile) { if (c?.Data != null) list.Add(c.Data); }
+                if (_deckSystem.DiscardPile != null) foreach (var c in _deckSystem.DiscardPile) { if (c?.Data != null) list.Add(c.Data); }
+            }
+            return list;
+        }
+
         public List<CardDataSO> ResolveDeckCards()
         {
-            // 0. From Deck Selection Room (DeckSelection_Viet)
+            // 0. Ensure SelectedDeckHolder is loaded from prefs if not already in memory
+            if (!SelectedDeckHolder.HasValidDeck)
+            {
+                SelectedDeckHolder.LoadFromPrefs();
+            }
+
+            // 1. If still invalid, resolve the starter deck of the leader chosen by the player
+            if (!SelectedDeckHolder.HasValidDeck)
+            {
+                int leaderIdx = PlayerPrefs.GetInt("Lobby_SelectedLeaderIndex", 0);
+                string savedLeaderId = PlayerPrefs.GetString("PlayerSelectedDeck_LeaderId", string.Empty);
+                PlayerDeckDataSO chosenLeaderDeck = null;
+                if (!string.IsNullOrEmpty(savedLeaderId))
+                {
+                    chosenLeaderDeck = SelectedDeckHolder.GetPrebuiltDeckForLeaderId(savedLeaderId);
+                }
+                if (chosenLeaderDeck == null)
+                {
+                    chosenLeaderDeck = SelectedDeckHolder.GetPrebuiltDeck(leaderIdx);
+                }
+
+                if (chosenLeaderDeck != null && chosenLeaderDeck.Cards != null && chosenLeaderDeck.Cards.Count > 0)
+                {
+                    SelectedDeckHolder.SetLeaderAndDeck(chosenLeaderDeck.LeaderCard, chosenLeaderDeck.Cards, chosenLeaderDeck);
+                    SelectedDeckHolder.SaveToPrefs();
+                }
+            }
+
+            // 2. Return the 20-card starter/active deck of the chosen Leader
             if (SelectedDeckHolder.HasValidDeck)
             {
                 if (SelectedDeckHolder.SelectedDeckData != null)
                 {
                     playerDeckData = SelectedDeckHolder.SelectedDeckData;
                 }
+                else if (SelectedDeckHolder.SelectedLeader != null)
+                {
+                    playerDeckData = SelectedDeckHolder.GetPrebuiltDeckForLeader(SelectedDeckHolder.SelectedLeader);
+                }
                 string leaderName = SelectedDeckHolder.SelectedLeader != null ? SelectedDeckHolder.SelectedLeader.LeaderName : "Custom";
-                Debug.Log($"<color=#55ff55>[PlayerDeckController] Using Leader '{leaderName}' deck ({SelectedDeckHolder.SelectedCards.Count} cards) selected from Deck Selection Room.</color>");
+                Debug.Log($"<color=#55ff55>[PlayerDeckController] Using Leader '{leaderName}' deck ({SelectedDeckHolder.SelectedCards.Count} cards) for combat.</color>");
                 return SelectedDeckHolder.GetSelectedCards();
             }
 
             var result = new List<CardDataSO>();
 
-            // 1. From assigned PlayerDeckDataSO
+            // 3. Fallback: From assigned PlayerDeckDataSO in inspector
             if (playerDeckData != null && playerDeckData.Cards != null && playerDeckData.Cards.Count > 0)
             {
+                SelectedDeckHolder.SetLeaderAndDeck(playerDeckData.LeaderCard, playerDeckData.Cards, playerDeckData);
+                SelectedDeckHolder.SaveToPrefs();
                 foreach (var card in playerDeckData.Cards)
                 {
                     if (card != null) result.Add(card);
@@ -355,7 +414,7 @@ namespace Game.Gameplay.Combat
                 if (result.Count > 0) return result;
             }
 
-            // 2. From custom starting deck inspector list
+            // 4. Fallback: From custom starting deck inspector list
             if (customStartingDeck != null && customStartingDeck.Count > 0)
             {
                 foreach (var card in customStartingDeck)
@@ -365,21 +424,7 @@ namespace Game.Gameplay.Combat
                 if (result.Count > 0) return result;
             }
 
-#if UNITY_EDITOR
-            // 3. Fallback in Editor: Load TestPlayerDeck.asset
-            var testDeckAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<PlayerDeckDataSO>("Assets/_Game/ScriptableObjects/TestPlayerDeck.asset");
-            if (testDeckAsset != null && testDeckAsset.Cards.Count > 0)
-            {
-                playerDeckData = testDeckAsset;
-                foreach (var card in testDeckAsset.Cards)
-                {
-                    if (card != null) result.Add(card);
-                }
-                if (result.Count > 0) return result;
-            }
-#endif
-
-            // 4. Fallback from CardDatabaseSO (e.g. pick first 20 cards)
+            // 5. Fallback from CardDatabaseSO (pick first 20 cards)
             if (cardDatabase != null)
             {
                 if (cardDatabase.AllCards.Count == 0) cardDatabase.Initialize();
@@ -387,6 +432,29 @@ namespace Game.Gameplay.Combat
                 for (int i = 0; i < Mathf.Min(targetSize, cardDatabase.AllCards.Count); i++)
                 {
                     result.Add(cardDatabase.AllCards[i]);
+                }
+            }
+
+            // 6. Absolute fallback: Load default prebuilt deck or database
+            if (result.Count == 0)
+            {
+                var fallbackPrebuilt = SelectedDeckHolder.GetPrebuiltDeck(0);
+                if (fallbackPrebuilt != null && fallbackPrebuilt.Cards != null && fallbackPrebuilt.Cards.Count > 0)
+                {
+                    SelectedDeckHolder.SetLeaderAndDeck(fallbackPrebuilt.LeaderCard, fallbackPrebuilt.Cards, fallbackPrebuilt);
+                    SelectedDeckHolder.SaveToPrefs();
+                    return SelectedDeckHolder.GetSelectedCards();
+                }
+
+                var db = SelectedDeckHolder.GetDatabase();
+                if (db != null)
+                {
+                    db.Initialize();
+                    int targetSize = coreSettings != null ? coreSettings.DeckSize : 20;
+                    for (int i = 0; i < Mathf.Min(targetSize, db.AllCards.Count); i++)
+                    {
+                        result.Add(db.AllCards[i]);
+                    }
                 }
             }
 

@@ -197,7 +197,7 @@ namespace Game.Editor.CardGameHub
         private void DrawMVPValidationBanner()
         {
             int expectedSize = _settings != null ? _settings.DeckSize : 20;
-            bool isValid = _deckData.IsValid(expectedSize, out string statusMessage);
+            bool isValid = _deckData.IsValid(expectedSize, 3, true, out string statusMessage);
 
             if (isValid)
             {
@@ -460,12 +460,25 @@ namespace Game.Editor.CardGameHub
                 return;
             }
 
+            // Ensure a Leader is assigned before filtering eligible colors
+            if (_deckData.LeaderCard == null && _cardDatabase.AllLeaders.Count > 0)
+            {
+                _deckData.LeaderCard = _cardDatabase.AllLeaders[0];
+            }
+
+            int targetSize = _settings != null ? _settings.DeckSize : 20;
+            const int maxCopies = 3;
+
+            var eligible = _deckData.LeaderCard != null
+                ? _cardDatabase.GetCardsForLeader(_deckData.LeaderCard)
+                : new List<CardDataSO>(_cardDatabase.AllCards);
+
             var attacks = new List<CardDataSO>();
             var skills = new List<CardDataSO>();
             var powers = new List<CardDataSO>();
             var summons = new List<CardDataSO>();
 
-            foreach (var card in _cardDatabase.AllCards)
+            foreach (var card in eligible)
             {
                 if (card == null) continue;
                 switch (card.Type)
@@ -478,44 +491,27 @@ namespace Game.Editor.CardGameHub
             }
 
             var newDeck = new List<CardDataSO>();
+            var copyCounts = new Dictionary<string, int>();
 
-            // 10 Attacks
-            for (int i = 0; i < 10 && attacks.Count > 0; i++)
-            {
-                newDeck.Add(attacks[i % attacks.Count]);
-            }
+            int targetAttacks = Mathf.RoundToInt(targetSize * 0.5f);
+            int targetSkills = Mathf.RoundToInt(targetSize * 0.4f);
+            int targetUtility = Mathf.Max(0, targetSize - targetAttacks - targetSkills);
 
-            // 8 Skills
-            for (int i = 0; i < 8 && skills.Count > 0; i++)
-            {
-                newDeck.Add(skills[i % skills.Count]);
-            }
+            AddFromPoolWithLimit(newDeck, copyCounts, attacks, targetAttacks, targetSize, maxCopies);
+            AddFromPoolWithLimit(newDeck, copyCounts, skills, targetSkills, targetSize, maxCopies);
 
-            // 2 Summons/Powers
             var utilityList = summons.Count > 0 ? summons : (powers.Count > 0 ? powers : skills);
-            for (int i = 0; i < 2 && utilityList.Count > 0; i++)
-            {
-                newDeck.Add(utilityList[i % utilityList.Count]);
-            }
+            AddFromPoolWithLimit(newDeck, copyCounts, utilityList, targetUtility, targetSize, maxCopies);
 
-            // Fallback fill to 20 if needed
-            while (newDeck.Count < 20 && _cardDatabase.AllCards.Count > 0)
-            {
-                newDeck.Add(_cardDatabase.AllCards[newDeck.Count % _cardDatabase.AllCards.Count]);
-            }
+            // Fallback fill up to targetSize from eligible leader-compatible cards respecting 3-copy cap
+            AddFromPoolWithLimit(newDeck, copyCounts, eligible, targetSize - newDeck.Count, targetSize, maxCopies);
 
             _deckData.SetCards(newDeck);
-
-            // Also set default Leader if null
-            if (_deckData.LeaderCard == null && _cardDatabase.AllLeaders.Count > 0)
-            {
-                _deckData.LeaderCard = _cardDatabase.AllLeaders[0];
-            }
 
             EditorUtility.SetDirty(_deckData);
             AssetDatabase.SaveAssets();
 
-            Debug.Log($"[TestPlayerDeckTab] Auto-filled 20-card balanced MVP deck! (Attacks: {_deckData.AttackCount}, Skills: {_deckData.SkillCount}, Powers/Summons: {_deckData.PowerCount + _deckData.SummonCount})");
+            Debug.Log($"[TestPlayerDeckTab] Auto-filled {newDeck.Count}-card balanced deck! (Attacks: {_deckData.AttackCount}, Skills: {_deckData.SkillCount}, Powers/Summons: {_deckData.PowerCount + _deckData.SummonCount})");
         }
 
         private void FillRemainingCards()
@@ -523,17 +519,58 @@ namespace Game.Editor.CardGameHub
             if (_cardDatabase == null) LoadDatabase();
             if (_cardDatabase == null || _cardDatabase.AllCards.Count == 0) return;
 
-            int targetSize = _settings != null ? _settings.DeckSize : 20;
-            int cardIdx = 0;
-
-            while (_deckData.CardCount < targetSize)
+            if (_deckData.LeaderCard == null && _cardDatabase.AllLeaders.Count > 0)
             {
-                _deckData.Cards.Add(_cardDatabase.AllCards[cardIdx % _cardDatabase.AllCards.Count]);
-                cardIdx++;
+                _deckData.LeaderCard = _cardDatabase.AllLeaders[0];
             }
+
+            int targetSize = _settings != null ? _settings.DeckSize : 20;
+            const int maxCopies = 3;
+
+            var eligible = _deckData.LeaderCard != null
+                ? _cardDatabase.GetCardsForLeader(_deckData.LeaderCard)
+                : new List<CardDataSO>(_cardDatabase.AllCards);
+
+            var copyCounts = new Dictionary<string, int>();
+            foreach (var existing in _deckData.Cards)
+            {
+                if (existing == null) continue;
+                string key = !string.IsNullOrEmpty(existing.CardId) ? existing.CardId : existing.name;
+                copyCounts[key] = copyCounts.TryGetValue(key, out int c) ? c + 1 : 1;
+            }
+
+            AddFromPoolWithLimit(_deckData.Cards, copyCounts, eligible, targetSize - _deckData.CardCount, targetSize, maxCopies);
 
             EditorUtility.SetDirty(_deckData);
             AssetDatabase.SaveAssets();
+        }
+
+        private static void AddFromPoolWithLimit(
+            List<CardDataSO> deck,
+            Dictionary<string, int> copyCounts,
+            List<CardDataSO> pool,
+            int maxToAdd,
+            int maxDeckSize,
+            int maxCopies)
+        {
+            if (pool == null || pool.Count == 0 || maxToAdd <= 0) return;
+
+            int added = 0;
+            for (int round = 0; round < maxCopies && added < maxToAdd && deck.Count < maxDeckSize; round++)
+            {
+                for (int i = 0; i < pool.Count && added < maxToAdd && deck.Count < maxDeckSize; i++)
+                {
+                    var card = pool[i];
+                    if (card == null) continue;
+                    string key = !string.IsNullOrEmpty(card.CardId) ? card.CardId : card.name;
+                    int cur = copyCounts.TryGetValue(key, out int c) ? c : 0;
+                    if (cur >= maxCopies) continue;
+
+                    deck.Add(card);
+                    copyCounts[key] = cur + 1;
+                    added++;
+                }
+            }
         }
     }
 }
