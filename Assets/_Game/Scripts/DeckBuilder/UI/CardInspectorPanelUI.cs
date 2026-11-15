@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using Game.Core.Cards;
+using Game.Core.Deck;
 
 namespace Game.DeckBuilder.UI
 {
@@ -243,6 +244,15 @@ namespace Game.DeckBuilder.UI
 
         public void Clear(LeaderCardSO activeLeader = null)
         {
+            if (activeLeader == null && _model != null && _model.Leader != null)
+            {
+                activeLeader = _model.Leader;
+            }
+            if (activeLeader == null && SelectedDeckHolder.SelectedLeader != null)
+            {
+                activeLeader = SelectedDeckHolder.SelectedLeader;
+            }
+
             _inspectedCard = null;
             if (cardContentGroup != null) cardContentGroup.SetActive(false);
             if (emptyStateGroup != null) emptyStateGroup.SetActive(true);
@@ -276,15 +286,16 @@ namespace Game.DeckBuilder.UI
         {
             if (deckStatusText == null || deckStatusBanner == null) return;
 
-            if (model == null || !model.HasLeader)
+            var leader = (model != null && model.HasLeader) ? model.Leader : SelectedDeckHolder.SelectedLeader;
+            if (leader == null)
             {
                 deckStatusBanner.color = new Color(0.22f, 0.22f, 0.28f, 1f);
-                deckStatusText.text = "Pick a Leader card first";
+                deckStatusText.text = "No leader selected";
                 return;
             }
 
-            int copies = model.GetCopyCount(card);
-            bool allowed = model.IsCardElementAllowed(card);
+            int copies = model != null ? model.GetCopyCount(card) : 0;
+            bool allowed = leader.SupportsElement(card.Element);
 
             if (!allowed)
             {

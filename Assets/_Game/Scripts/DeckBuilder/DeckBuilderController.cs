@@ -152,10 +152,25 @@ namespace Game.DeckBuilder
             var bottomBar = searchRoot.Find("BottomBar");
             if (bottomBar != null)
             {
-                if (statusMessageText == null) statusMessageText = bottomBar.Find("StatusText")?.GetComponent<TextMeshProUGUI>();
-                if (loadSavedButton == null) loadSavedButton = bottomBar.Find("LoadSavedButton")?.GetComponent<Button>();
-                if (clearDeckButton == null) clearDeckButton = bottomBar.Find("ClearButton")?.GetComponent<Button>();
-                if (saveDeckButton == null) saveDeckButton = bottomBar.Find("SaveButton")?.GetComponent<Button>();
+                if (statusMessageText == null)
+                {
+                    statusMessageText = bottomBar.Find("StatusMessage")?.GetComponent<TextMeshProUGUI>()
+                                     ?? bottomBar.Find("StatusText")?.GetComponent<TextMeshProUGUI>();
+                }
+                if (loadSavedButton == null)
+                {
+                    loadSavedButton = bottomBar.Find("LoadSavedButton")?.GetComponent<Button>();
+                }
+                if (clearDeckButton == null)
+                {
+                    clearDeckButton = bottomBar.Find("ClearDeckButton")?.GetComponent<Button>()
+                                   ?? bottomBar.Find("ClearButton")?.GetComponent<Button>();
+                }
+                if (saveDeckButton == null)
+                {
+                    saveDeckButton = bottomBar.Find("SaveDeckButton")?.GetComponent<Button>()
+                                  ?? bottomBar.Find("SaveButton")?.GetComponent<Button>();
+                }
             }
 
             // Confirm modal
@@ -163,10 +178,30 @@ namespace Game.DeckBuilder
             if (cModal != null)
             {
                 if (confirmModal == null) confirmModal = cModal.gameObject;
-                if (confirmTitleText == null) confirmTitleText = cModal.Find("DialogBox/TitleText")?.GetComponent<TextMeshProUGUI>();
-                if (confirmMessageText == null) confirmMessageText = cModal.Find("DialogBox/MessageText")?.GetComponent<TextMeshProUGUI>();
-                if (confirmYesButton == null) confirmYesButton = cModal.Find("DialogBox/ButtonRow/YesButton")?.GetComponent<Button>();
-                if (confirmNoButton == null) confirmNoButton = cModal.Find("DialogBox/ButtonRow/NoButton")?.GetComponent<Button>();
+                Transform dialog = cModal.Find("Dialog") ?? cModal.Find("DialogBox");
+                if (dialog != null)
+                {
+                    if (confirmTitleText == null)
+                        confirmTitleText = dialog.Find("Title")?.GetComponent<TextMeshProUGUI>()
+                                        ?? dialog.Find("TitleText")?.GetComponent<TextMeshProUGUI>();
+                    if (confirmMessageText == null)
+                        confirmMessageText = dialog.Find("Message")?.GetComponent<TextMeshProUGUI>()
+                                          ?? dialog.Find("MessageText")?.GetComponent<TextMeshProUGUI>();
+
+                    Transform btnRow = dialog.Find("Buttons") ?? dialog.Find("ButtonRow");
+                    if (btnRow != null)
+                    {
+                        if (confirmYesButton == null) confirmYesButton = btnRow.Find("YesButton")?.GetComponent<Button>();
+                        if (confirmNoButton == null) confirmNoButton = btnRow.Find("NoButton")?.GetComponent<Button>();
+                    }
+                }
+                else
+                {
+                    if (confirmTitleText == null) confirmTitleText = cModal.Find("DialogBox/TitleText")?.GetComponent<TextMeshProUGUI>();
+                    if (confirmMessageText == null) confirmMessageText = cModal.Find("DialogBox/MessageText")?.GetComponent<TextMeshProUGUI>();
+                    if (confirmYesButton == null) confirmYesButton = cModal.Find("DialogBox/ButtonRow/YesButton")?.GetComponent<Button>();
+                    if (confirmNoButton == null) confirmNoButton = cModal.Find("DialogBox/ButtonRow/NoButton")?.GetComponent<Button>();
+                }
             }
         }
 
@@ -224,7 +259,7 @@ namespace Game.DeckBuilder
             cardPoolPanel?.Initialize(cardDatabase, _model);
             deckListPanel?.Initialize(_model);
             dragController?.Initialize(_model, deckListPanel, cardInspectorPanel, cardPoolPanel != null ? cardPoolPanel.CardThumbnailPrefab : null);
-            cardInspectorPanel?.Clear(null);
+            cardInspectorPanel?.Clear(_model != null ? _model.Leader : null);
 
             if (confirmModal != null)
             {
@@ -584,7 +619,7 @@ namespace Game.DeckBuilder
             dragController?.CancelActiveDrag();
             _model.ClearDeck(keepLeader: false);
             cardPoolPanel?.ResetFiltersToDefault();
-            cardInspectorPanel?.Clear(null);
+            cardInspectorPanel?.Clear(_model != null ? _model.Leader : null);
             ShowTemporaryStatus("<color=#FFD166>Pick a new Leader card from the database window.</color>");
         }
 
@@ -596,13 +631,14 @@ namespace Game.DeckBuilder
                 return;
             }
 
+            string leaderName = _model.Leader != null ? _model.Leader.LeaderName : "Selected Leader";
             ShowConfirmModal(
                 "Clear Current Deck?",
-                $"Remove all {_model.CardCount} card(s) from your current deck?",
+                $"Remove all {_model.CardCount} card(s) from your current deck?\n(Leader <b>{leaderName}</b> will be kept)",
                 () =>
                 {
                     _model.ClearDeck(keepLeader: true);
-                    ShowTemporaryStatus($"<color=#FFD166>Deck cleared. Add {DeckBuilderModel.MaxDeckSize} cards to complete your deck.</color>");
+                    ShowTemporaryStatus($"<color=#FFD166>Deck cleared ({leaderName} kept). Add {DeckBuilderModel.MaxDeckSize} cards to complete your deck.</color>");
                 });
         }
 
@@ -700,6 +736,10 @@ namespace Game.DeckBuilder
             if (saveDeckButton != null)
             {
                 saveDeckButton.interactable = complete;
+                if (!CanChangeLeader)
+                {
+                    saveDeckButton.gameObject.SetActive(false);
+                }
             }
 
             if (clearDeckButton != null)
@@ -709,9 +749,16 @@ namespace Game.DeckBuilder
 
             if (_statusResetCoroutine == null && statusMessageText != null)
             {
-                statusMessageText.text = complete
-                    ? $"<color=#55FF88><b>{validationMsg}</b></color>"
-                    : $"<color=#FFD166>{validationMsg}</color>";
+                if (!CanChangeLeader && !_model.HasLeader)
+                {
+                    statusMessageText.text = "<color=#FFD166>Thủ lĩnh đã được cố định cho lượt chạy này.</color>";
+                }
+                else
+                {
+                    statusMessageText.text = complete
+                        ? $"<color=#55FF88><b>{validationMsg}</b></color>"
+                        : $"<color=#FFD166>{validationMsg}</color>";
+                }
             }
 
             OnBottomBarRefreshed?.Invoke();
@@ -740,9 +787,16 @@ namespace Game.DeckBuilder
         {
             dragController?.CancelActiveDrag();
             _pendingConfirmAction = onConfirm;
-            if (confirmTitleText != null) confirmTitleText.text = title;
-            if (confirmMessageText != null) confirmMessageText.text = message;
-            if (confirmModal != null) confirmModal.SetActive(true);
+            if (confirmModal != null)
+            {
+                if (confirmTitleText != null) confirmTitleText.text = title;
+                if (confirmMessageText != null) confirmMessageText.text = message;
+                confirmModal.SetActive(true);
+            }
+            else
+            {
+                HandleConfirmYes();
+            }
         }
 
         private void HandleConfirmYes()

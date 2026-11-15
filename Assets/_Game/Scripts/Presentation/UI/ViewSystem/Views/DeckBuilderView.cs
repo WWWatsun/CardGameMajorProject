@@ -242,9 +242,16 @@ namespace Game.Presentation.UI.ViewSystem.Views
             }
 
             // Sync back to SelectedDeckHolder so all systems stay aligned
-            if (currentLeader != null && currentCards != null && currentCards.Count > 0)
+            if (currentLeader != null)
             {
-                SelectedDeckHolder.SetLeaderAndDeck(currentLeader, currentCards);
+                if (currentCards != null && currentCards.Count > 0)
+                {
+                    SelectedDeckHolder.SetLeaderAndDeck(currentLeader, currentCards);
+                }
+                else
+                {
+                    SelectedDeckHolder.SelectedLeader = currentLeader;
+                }
             }
 
             // 4. Ensure inventory owns at least the cards currently in the active deck

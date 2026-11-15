@@ -1314,7 +1314,7 @@ namespace Game.Editor
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
 
-            TextMeshProUGUI statusTxt = CreateText("StatusMessage", bar.transform, "Pick a Leader card first.", 16, FontStyles.Normal, AccentGold);
+            TextMeshProUGUI statusTxt = CreateText("StatusMessage", bar.transform, "", 16, FontStyles.Normal, AccentGold);
             statusTxt.alignment = TextAlignmentOptions.Left;
             statusTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
