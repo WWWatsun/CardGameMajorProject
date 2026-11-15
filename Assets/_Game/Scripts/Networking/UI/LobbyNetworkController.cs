@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
+using Game.Core.Inventory;
 using Game.Networking.Connection;
 using Game.Networking.Discovery;
 using Game.Networking.Shared.DTOs;
@@ -51,6 +52,7 @@ namespace Game.Networking.UI
         [Header("Scene Configuration")]
         [SerializeField] private string deckSelectionSceneName = "DeckSelection_Viet";
         [SerializeField] private string combatSceneName = "WaveCombat_Viet";
+        [SerializeField] private string deckShopSceneName = "DeckShop";
         [SerializeField] private bool skipDeckSelectionSceneOnStart = true;
 
         [Header("Card & Deck Data")]
@@ -73,10 +75,12 @@ namespace Game.Networking.UI
         [SerializeField] private Button titlePlayButton;
         [SerializeField] private Button titleDeckButton;
         [SerializeField] private TextMeshProUGUI titleDeckButtonText;
+        [SerializeField] private Button titleShopButton;
         [SerializeField] private Button titleSettingsButton;
         [SerializeField] private Button titleQuitButton;
         [SerializeField] private TextMeshProUGUI titleStatusText;
         [SerializeField] private TextMeshProUGUI profilePlayerNameText;
+        [SerializeField] private TextMeshProUGUI profileCoinsText;
         [SerializeField] private TextMeshProUGUI profileLeaderText;
         [SerializeField] private TextMeshProUGUI profileDeckStatusText;
         [SerializeField] private TextMeshProUGUI profileIpText;
@@ -292,6 +296,7 @@ namespace Game.Networking.UI
             // Title Screen
             if (titlePlayButton != null) titlePlayButton.onClick.AddListener(() => SetState(LobbyState.MainMenu));
             if (titleDeckButton != null) titleDeckButton.onClick.AddListener(() => { _returnStateAfterSubMenu = LobbyState.TitleScreen; SetState(LobbyState.DeckEditor); });
+            if (titleShopButton != null) titleShopButton.onClick.AddListener(OpenDeckShop);
             if (titleSettingsButton != null) titleSettingsButton.onClick.AddListener(() => { _returnStateAfterSubMenu = LobbyState.TitleScreen; SetState(LobbyState.Settings); });
             if (titleQuitButton != null) titleQuitButton.onClick.AddListener(QuitGame);
             if (titleSoloHostButton != null) titleSoloHostButton.onClick.AddListener(HostGame);
@@ -518,6 +523,10 @@ namespace Game.Networking.UI
             _masterVolume = PlayerPrefs.GetFloat(VolumePrefsKey, 0.85f);
             _targetFps = PlayerPrefs.GetInt(FpsPrefsKey, 60);
             _selectedLeaderIndex = Mathf.Clamp(PlayerPrefs.GetInt(LeaderIdxPrefsKey, 0), 0, 3);
+            if (!SelectedDeckHolder.IsLeaderUnlocked(_selectedLeaderIndex))
+            {
+                _selectedLeaderIndex = 0;
+            }
 
             AudioListener.volume = _masterVolume;
             Application.targetFrameRate = _targetFps;
@@ -584,6 +593,8 @@ namespace Game.Networking.UI
 
         private void LoadPrebuiltDeckForLeader(int leaderIndex, bool saveImmediately)
         {
+            if (!SelectedDeckHolder.IsLeaderUnlocked(leaderIndex)) return;
+
             _selectedLeaderIndex = Mathf.Clamp(leaderIndex, 0, 3);
             var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(_selectedLeaderIndex);
             _editingCards.Clear();
@@ -879,6 +890,12 @@ namespace Game.Networking.UI
             }
         }
 
+        public void OpenDeckShop()
+        {
+            SelectedDeckHolder.SaveToPrefs();
+            SceneManager.LoadScene(deckShopSceneName);
+        }
+
         public void HostGame()
         {
             if (_currentState == LobbyState.Connecting || _currentState == LobbyState.InRoom) return;
@@ -1025,6 +1042,7 @@ namespace Game.Networking.UI
             }
 
             if (profilePlayerNameText != null) profilePlayerNameText.text = $"<b>Tên người chơi:</b> <color=#ffffff>{_playerName}</color>";
+            if (profileCoinsText != null) profileCoinsText.text = $"<b>Số dư Coin:</b> <color=#ffcc00><b>{PlayerInventoryManager.Coins:N0}</b></color>";
             if (profileLeaderText != null)
             {
                 Color lCol = SelectedDeckHolder.GetLeaderColor(_selectedLeaderIndex);
@@ -1051,10 +1069,15 @@ namespace Game.Networking.UI
             {
                 for (int i = 0; i < titleQuickLeaderBgs.Length; i++)
                 {
+                    bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
                     if (titleQuickLeaderBgs[i] != null)
                     {
                         bool isSel = (_selectedLeaderIndex == i);
-                        titleQuickLeaderBgs[i].color = isSel ? SelectedDeckHolder.GetLeaderColor(i) : new Color(0.25f, 0.3f, 0.4f, 1f);
+                        titleQuickLeaderBgs[i].color = isSel ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.25f, 0.3f, 0.4f, 1f) : new Color(0.15f, 0.15f, 0.18f, 0.6f));
+                    }
+                    if (titleQuickLeaderButtons != null && i < titleQuickLeaderButtons.Length && titleQuickLeaderButtons[i] != null)
+                    {
+                        titleQuickLeaderButtons[i].interactable = isUnlocked;
                     }
                 }
             }
@@ -1143,10 +1166,15 @@ namespace Game.Networking.UI
             {
                 for (int i = 0; i < deckEditorLeaderTabBgs.Length; i++)
                 {
+                    bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
                     if (deckEditorLeaderTabBgs[i] != null)
                     {
                         bool active = (_selectedLeaderIndex == i);
-                        deckEditorLeaderTabBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : new Color(0.3f, 0.35f, 0.45f, 1f);
+                        deckEditorLeaderTabBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.3f, 0.35f, 0.45f, 1f) : new Color(0.18f, 0.18f, 0.2f, 0.6f));
+                    }
+                    if (deckEditorLeaderTabs != null && i < deckEditorLeaderTabs.Length && deckEditorLeaderTabs[i] != null)
+                    {
+                        deckEditorLeaderTabs[i].interactable = isUnlocked;
                     }
                 }
             }
@@ -1320,10 +1348,15 @@ namespace Game.Networking.UI
             {
                 for (int i = 0; i < roomQuickLeaderBgs.Length; i++)
                 {
+                    bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
                     if (roomQuickLeaderBgs[i] != null)
                     {
                         bool active = (_selectedLeaderIndex == i);
-                        roomQuickLeaderBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : new Color(0.3f, 0.35f, 0.45f, 1f);
+                        roomQuickLeaderBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.3f, 0.35f, 0.45f, 1f) : new Color(0.18f, 0.18f, 0.2f, 0.6f));
+                    }
+                    if (roomQuickLeaderButtons != null && i < roomQuickLeaderButtons.Length && roomQuickLeaderButtons[i] != null)
+                    {
+                        roomQuickLeaderButtons[i].interactable = isUnlocked;
                     }
                 }
             }

@@ -258,6 +258,7 @@ namespace Game.Gameplay.UI
         public void SelectLeader(int index)
         {
             if (prebuiltDecks == null || index < 0 || index >= prebuiltDecks.Length) return;
+            if (!SelectedDeckHolder.IsLeaderUnlocked(index)) return;
 
             _selectedLeaderIndex = index;
             var deck = prebuiltDecks[index];
@@ -484,14 +485,43 @@ namespace Game.Gameplay.UI
                     leaderCardOutlines[i].color = isSelected ? new Color(1f, 0.85f, 0.2f, 1f) : new Color(0.2f, 0.25f, 0.35f, 0.8f);
                 }
 
+                bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+
                 if (leaderSelectButtonTexts != null && i < leaderSelectButtonTexts.Length && leaderSelectButtonTexts[i] != null)
                 {
-                    leaderSelectButtonTexts[i].text = isSelected ? "[OK] ĐANG CHỌN" : "CHỌN THỦ LĨNH NÀY";
+                    if (isSelected)
+                    {
+                        leaderSelectButtonTexts[i].text = "[OK] ĐANG CHỌN";
+                    }
+                    else if (!isUnlocked)
+                    {
+                        leaderSelectButtonTexts[i].text = "🔒 CHƯA MỞ KHÓA";
+                    }
+                    else
+                    {
+                        leaderSelectButtonTexts[i].text = "CHỌN THỦ LĨNH NÀY";
+                    }
                 }
 
                 if (leaderSelectButtonBgs != null && i < leaderSelectButtonBgs.Length && leaderSelectButtonBgs[i] != null)
                 {
-                    leaderSelectButtonBgs[i].color = isSelected ? new Color(0.15f, 0.75f, 0.25f, 1f) : new Color(0.25f, 0.35f, 0.5f, 1f);
+                    if (isSelected)
+                    {
+                        leaderSelectButtonBgs[i].color = new Color(0.15f, 0.75f, 0.25f, 1f);
+                    }
+                    else if (!isUnlocked)
+                    {
+                        leaderSelectButtonBgs[i].color = new Color(0.35f, 0.35f, 0.4f, 1f);
+                    }
+                    else
+                    {
+                        leaderSelectButtonBgs[i].color = new Color(0.25f, 0.35f, 0.5f, 1f);
+                    }
+                }
+
+                if (leaderSelectButtons != null && i < leaderSelectButtons.Length && leaderSelectButtons[i] != null)
+                {
+                    leaderSelectButtons[i].interactable = isUnlocked;
                 }
             }
         }
