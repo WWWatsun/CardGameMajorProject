@@ -880,6 +880,7 @@ namespace Game.Networking.Connection
                 HostSession?.RemovePlayer(clientId);
                 var connectedList = GetConnectedClientIds();
                 NetworkActionDispatcher.Instance?.BroadcastRoomMembers(connectedList.ToArray());
+                NetworkActionDispatcher.Instance?.HandleClientDisconnectedFromRoom(clientId);
                 RefreshRoomAdvertisement();
                 OnClientDisconnected?.Invoke(clientId);
             }

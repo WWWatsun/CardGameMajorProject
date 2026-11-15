@@ -15,23 +15,23 @@ MonoBehaviour:
   deckName: Lyra - Soul Weaver Sanctuary
   leaderCard: {fileID: 11400000, guid: 719b5d0ab42796148982627ac151b51c, type: 2}
   cards:
-  - {fileID: 11400000, guid: 7df3a5e07e8d4284d9d8bf86dc151caf, type: 2}
-  - {fileID: 11400000, guid: 7df3a5e07e8d4284d9d8bf86dc151caf, type: 2}
-  - {fileID: 11400000, guid: 0d447738680451c4ebf72e94500c0de3, type: 2}
-  - {fileID: 11400000, guid: 0d447738680451c4ebf72e94500c0de3, type: 2}
   - {fileID: 11400000, guid: 7dc92e0a4f9239349986c52411d8513f, type: 2}
-  - {fileID: 11400000, guid: 3946ecfdfff3d984a8dcf1ea68ce19b5, type: 2}
+  - {fileID: 11400000, guid: 7dc92e0a4f9239349986c52411d8513f, type: 2}
+  - {fileID: 11400000, guid: 7dc92e0a4f9239349986c52411d8513f, type: 2}
+  - {fileID: 11400000, guid: 0d447738680451c4ebf72e94500c0de3, type: 2}
+  - {fileID: 11400000, guid: 0d447738680451c4ebf72e94500c0de3, type: 2}
+  - {fileID: 11400000, guid: 0d447738680451c4ebf72e94500c0de3, type: 2}
   - {fileID: 11400000, guid: e35b6f4d4ab8d7e4891862b38a47a5c8, type: 2}
-  - {fileID: 11400000, guid: 17c0cbb626a397e4a9d5120e69ae8be1, type: 2}
-  - {fileID: 11400000, guid: 17c0cbb626a397e4a9d5120e69ae8be1, type: 2}
+  - {fileID: 11400000, guid: e35b6f4d4ab8d7e4891862b38a47a5c8, type: 2}
+  - {fileID: 11400000, guid: 3946ecfdfff3d984a8dcf1ea68ce19b5, type: 2}
+  - {fileID: 11400000, guid: 3946ecfdfff3d984a8dcf1ea68ce19b5, type: 2}
   - {fileID: 11400000, guid: ebbb0e7aa0d018b4ca7c1d8c2eac7a67, type: 2}
+  - {fileID: 11400000, guid: ebbb0e7aa0d018b4ca7c1d8c2eac7a67, type: 2}
+  - {fileID: 11400000, guid: cf82fc413a37d31488e2b85e1c8bfbe7, type: 2}
+  - {fileID: 11400000, guid: cf82fc413a37d31488e2b85e1c8bfbe7, type: 2}
+  - {fileID: 11400000, guid: c6cee1a8b0f2ee444845b5643a27ac70, type: 2}
+  - {fileID: 11400000, guid: c6cee1a8b0f2ee444845b5643a27ac70, type: 2}
   - {fileID: 11400000, guid: 9f46b4c4c5834334aacb68d49b9b51b7, type: 2}
-  - {fileID: 11400000, guid: 5bf2e4099a7b0894e80d5d5f9ea468f8, type: 2}
-  - {fileID: 11400000, guid: 971fd295a2c2b19458440f82f4f7a4c3, type: 2}
-  - {fileID: 11400000, guid: 57765bb63e68cea4dbe795e3ef8ef631, type: 2}
-  - {fileID: 11400000, guid: 9290129e7f9491f4a9a6f2ed890090f9, type: 2}
-  - {fileID: 11400000, guid: 87e47c1b50a8b354ea08bf66375e8125, type: 2}
-  - {fileID: 11400000, guid: 5162c1be392c9764b97c979a9ed23241, type: 2}
+  - {fileID: 11400000, guid: 9f0d5628edb2a1542818d8799dbeb5e4, type: 2}
   - {fileID: 11400000, guid: 3137533c09b452c4db5ea4e979831a4e, type: 2}
-  - {fileID: 11400000, guid: 67aff13bdfe67d946a26b69748e8f963, type: 2}
   - {fileID: 11400000, guid: d6bc0442929628b4f9ec07ba963a0666, type: 2}

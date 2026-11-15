@@ -132,6 +132,37 @@ namespace Game.Presentation.UI
             }
         }
 
+        private CanvasGroup _handCanvasGroup;
+
+        private void Update()
+        {
+            // Auto-hide combat hand when full-screen Views or Map are active
+            bool hasActiveScreenView = false;
+            var uiMgr = Game.Presentation.UI.ViewSystem.UIViewManager.Instance;
+            if (uiMgr != null && uiMgr.HasActiveScreen)
+            {
+                hasActiveScreenView = true;
+            }
+            if (Game.Core.Map.MapSelectionUI.Instance != null && Game.Core.Map.MapSelectionUI.Instance.IsMapOpen)
+            {
+                hasActiveScreenView = true;
+            }
+
+            if (_handCanvasGroup == null)
+            {
+                _handCanvasGroup = GetComponent<CanvasGroup>();
+                if (_handCanvasGroup == null) _handCanvasGroup = gameObject.AddComponent<CanvasGroup>();
+            }
+
+            float targetAlpha = hasActiveScreenView ? 0f : 1f;
+            if (Mathf.Abs(_handCanvasGroup.alpha - targetAlpha) > 0.01f)
+            {
+                _handCanvasGroup.alpha = targetAlpha;
+                _handCanvasGroup.blocksRaycasts = !hasActiveScreenView;
+                _handCanvasGroup.interactable = !hasActiveScreenView;
+            }
+        }
+
         private void OnDestroy()
         {
             UnhookDeckEvents();

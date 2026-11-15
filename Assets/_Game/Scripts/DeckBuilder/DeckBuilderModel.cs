@@ -24,11 +24,11 @@ namespace Game.DeckBuilder
     /// - A leader card must be selected first.
     /// - Only Neutral cards or cards matching either of the leader's two colors are allowed.
     /// - Maximum 3 copies of the same card.
-    /// - Standard deck size is 25 cards.
+    /// - Standard deck size is 20 cards.
     /// </summary>
     public class DeckBuilderModel
     {
-        public const int MaxDeckSize = 25;
+        public const int MaxDeckSize = 20;
         public const int MaxCopiesPerCard = 3;
 
         private readonly List<CardDataSO> _cards = new List<CardDataSO>();
@@ -122,6 +122,16 @@ namespace Game.DeckBuilder
             {
                 failureReason = $"Copy limit reached: max {MaxCopiesPerCard} copies of {card.CardName} allowed.";
                 return false;
+            }
+
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null && Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
+            {
+                int owned = Game.Core.Deck.PlayerRunInventory.Instance.GetOwnedCount(card);
+                if (GetCopyCount(card) >= owned)
+                {
+                    failureReason = $"Bạn chỉ sở hữu {owned} bản sao của '{card.CardName}'. Hãy mở thêm gói bài để bổ sung!";
+                    return false;
+                }
             }
 
             failureReason = string.Empty;
@@ -348,7 +358,9 @@ namespace Game.DeckBuilder
         public static string GetCardKey(CardDataSO card)
         {
             if (card == null) return string.Empty;
-            return !string.IsNullOrEmpty(card.CardId) ? card.CardId : card.name;
+            if (!string.IsNullOrEmpty(card.CardId)) return card.CardId;
+            if (!string.IsNullOrEmpty(card.CardName)) return card.CardName;
+            return card.name;
         }
     }
 }
