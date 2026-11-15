@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Core.Cards;
+using Game.Core.Deck;
 
 namespace Game.DeckBuilder
 {
@@ -95,6 +96,11 @@ namespace Game.DeckBuilder
             {
                 failureReason = "Invalid card.";
                 return false;
+            }
+
+            if (Leader == null && SelectedDeckHolder.SelectedLeader != null)
+            {
+                Leader = SelectedDeckHolder.SelectedLeader;
             }
 
             if (Leader == null)
@@ -327,6 +333,11 @@ namespace Game.DeckBuilder
 
         public string GetValidationStatus(out bool isComplete)
         {
+            if (Leader == null && SelectedDeckHolder.SelectedLeader != null)
+            {
+                Leader = SelectedDeckHolder.SelectedLeader;
+            }
+
             if (Leader == null)
             {
                 isComplete = false;
