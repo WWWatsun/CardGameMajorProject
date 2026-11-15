@@ -80,7 +80,10 @@ namespace Game.Core.UI
 
             if (_vignetteTex == null)
             {
-                _vignetteTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                _vignetteTex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+                {
+                    hideFlags = HideFlags.DontSave
+                };
                 Color vCol = new Color(0.02f, 0.03f, 0.06f, 0.60f);
                 _vignetteTex.SetPixels(new[] { vCol, vCol, vCol, vCol });
                 _vignetteTex.Apply();
@@ -88,7 +91,10 @@ namespace Game.Core.UI
 
             if (_goldLineTex == null)
             {
-                _goldLineTex = new Texture2D(64, 1, TextureFormat.RGBA32, false);
+                _goldLineTex = new Texture2D(64, 1, TextureFormat.RGBA32, false)
+                {
+                    hideFlags = HideFlags.DontSave
+                };
                 for (int i = 0; i < 64; i++)
                 {
                     float dist = Mathf.Abs(i - 31.5f) / 31.5f;
@@ -253,12 +259,12 @@ namespace Game.Core.UI
                     border = new RectOffset(4, 4, 4, 4),
                     padding = new RectOffset(14, 14, 8, 8)
                 };
-                _buttonStyle.normal.background = _btnNormalTex;
-                _buttonStyle.hover.background = _btnHoverTex;
-                _buttonStyle.active.background = _btnActiveTex;
                 _buttonStyle.normal.textColor = new Color(0.92f, 0.94f, 0.98f);
                 _buttonStyle.hover.textColor = new Color(1.0f, 0.92f, 0.65f);
             }
+            if (_buttonStyle.normal.background == null) _buttonStyle.normal.background = _btnNormalTex;
+            if (_buttonStyle.hover.background == null) _buttonStyle.hover.background = _btnHoverTex;
+            if (_buttonStyle.active.background == null) _buttonStyle.active.background = _btnActiveTex;
 
             if (_primaryButtonStyle == null)
             {
@@ -271,12 +277,13 @@ namespace Game.Core.UI
                     border = new RectOffset(4, 4, 4, 4),
                     padding = new RectOffset(18, 18, 10, 10)
                 };
-                _primaryButtonStyle.normal.background = _primaryNormalTex;
-                _primaryButtonStyle.hover.background = _primaryHoverTex;
-                _primaryButtonStyle.active.background = _primaryActiveTex;
                 _primaryButtonStyle.normal.textColor = new Color(0.96f, 1.0f, 0.96f);
                 _primaryButtonStyle.hover.textColor = new Color(1.0f, 0.96f, 0.72f);
+                _primaryButtonStyle.active.textColor = new Color(1.0f, 0.98f, 0.85f);
             }
+            if (_primaryButtonStyle.normal.background == null) _primaryButtonStyle.normal.background = _primaryNormalTex;
+            if (_primaryButtonStyle.hover.background == null) _primaryButtonStyle.hover.background = _primaryHoverTex;
+            if (_primaryButtonStyle.active.background == null) _primaryButtonStyle.active.background = _primaryActiveTex;
 
             if (_titleLabelStyle == null)
             {
@@ -394,7 +401,8 @@ namespace Game.Core.UI
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave
             };
             for (int y = 0; y < size; y++)
             {
@@ -423,7 +431,8 @@ namespace Game.Core.UI
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave
             };
             for (int y = 0; y < size; y++)
             {

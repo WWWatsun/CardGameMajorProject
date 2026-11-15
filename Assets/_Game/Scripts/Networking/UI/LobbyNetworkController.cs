@@ -162,7 +162,6 @@ namespace Game.Networking.UI
         [SerializeField] private Image[] roomQuickLeaderBgs = new Image[4];
         [SerializeField] private Button roomCustomizeDeckButton;
         [SerializeField] private Button roomLeaveButton;
-        [SerializeField] private Toggle roomSkipDeckSelectionToggle;
         [SerializeField] private Button roomStartBattleButton;
         [SerializeField] private TextMeshProUGUI roomClientWaitingText;
 
@@ -265,7 +264,7 @@ namespace Game.Networking.UI
             }
             else
             {
-                _statusMessage = "<color=#55ff55>Sẵn sàng tạo phòng (Host) hoặc tham gia (Join).</color>";
+                _statusMessage = "";
                 SetState(LobbyState.TitleScreen);
             }
 
@@ -401,7 +400,6 @@ namespace Game.Networking.UI
             }
             if (roomCustomizeDeckButton != null) roomCustomizeDeckButton.onClick.AddListener(() => { _returnStateAfterSubMenu = LobbyState.InRoom; SetState(LobbyState.DeckEditor); });
             if (roomLeaveButton != null) roomLeaveButton.onClick.AddListener(LeaveRoom);
-            if (roomSkipDeckSelectionToggle != null) roomSkipDeckSelectionToggle.onValueChanged.AddListener(v => skipDeckSelectionSceneOnStart = v);
             if (roomStartBattleButton != null) roomStartBattleButton.onClick.AddListener(StartGameFromRoom);
         }
 
@@ -835,7 +833,7 @@ namespace Game.Networking.UI
                     }
 
                     _connectionTimeoutAt = 0f;
-                    _statusMessage = "<color=#ff5555>Quá thời gian kết nối (Timeout). Hãy kiểm tra lại IP/Port hoặc Radmin VPN.</color>";
+                    _statusMessage = "<color=#ff5555>Quá thời gian kết nối (Timeout). Vui lòng kiểm tra lại địa chỉ phòng.</color>";
                     StartRoomDiscovery();
                     SetState(LobbyState.MainMenu);
                 }
@@ -1032,17 +1030,20 @@ namespace Game.Networking.UI
         private void RefreshTitleScreenUI()
         {
             string leaderName = SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex);
+            int reqSize = SelectedDeckHolder.RequiredDeckSize;
             if (titleDeckButtonText != null)
             {
-                titleDeckButtonText.text = $"BỘ BÀI & THỦ LĨNH ({leaderName} • {_editingCards.Count}/20)";
+                titleDeckButtonText.text = $"BỘ BÀI & THỦ LĨNH ({leaderName} • <mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace>)";
             }
             if (titleStatusText != null)
             {
+                bool showStatus = !string.IsNullOrEmpty(_statusMessage) && (_isClone || _statusMessage.Contains("#ff"));
+                titleStatusText.gameObject.SetActive(showStatus);
                 titleStatusText.text = _statusMessage;
             }
 
-            if (profilePlayerNameText != null) profilePlayerNameText.text = $"<b>Tên người chơi:</b> <color=#ffffff>{_playerName}</color>";
-            if (profileCoinsText != null) profileCoinsText.text = $"<b>Số dư Coin:</b> <color=#ffcc00><b>{PlayerInventoryManager.Coins:N0}</b></color>";
+            if (profilePlayerNameText != null) profilePlayerNameText.text = $"<b>Tên người chơi:</b> <size=+3><b><color=#ffffff>{_playerName}</color></b></size>";
+            if (profileCoinsText != null) profileCoinsText.text = $"<b>Số dư Coin:</b> <color=#ffcc00><b><mspace=0.52em>{PlayerInventoryManager.Coins:N0}</mspace> Coin</b></color>";
             if (profileLeaderText != null)
             {
                 Color lCol = SelectedDeckHolder.GetLeaderColor(_selectedLeaderIndex);
@@ -1051,18 +1052,17 @@ namespace Game.Networking.UI
             }
             if (profileDeckStatusText != null)
             {
-                bool valid = _editingCards.Count == SelectedDeckHolder.RequiredDeckSize;
-                string st = valid ? $"<color=#55ff55><b>{_editingCards.Count}/20 Lá (Hợp lệ [OK])</b></color>" : $"<color=#ff5555><b>{_editingCards.Count}/20 Lá (Chưa đủ!)</b></color>";
+                bool valid = _editingCards.Count == reqSize;
+                string st = valid ? $"<color=#55ff55><b><mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace> Lá (Hợp lệ)</b></color>" : $"<color=#ff5555><b><mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace> Lá (Chưa đủ!)</b></color>";
                 profileDeckStatusText.text = $"<b>Bộ bài:</b> {st}";
             }
             if (profileIpText != null)
             {
-                string localIp = NetworkConnectionManager.GetLocalIpAddress();
-                profileIpText.text = $"<b>IP Máy (LAN/VPN):</b> <color=#33ccff>{localIp}:{targetPort}</color>";
+                profileIpText.gameObject.SetActive(false);
             }
             if (profileLanRoomsText != null)
             {
-                profileLanRoomsText.text = $"<b>Phòng LAN phát hiện:</b> <color=#55ff55>{_discoveredRooms.Count} phòng</color>";
+                profileLanRoomsText.gameObject.SetActive(false);
             }
 
             if (titleQuickLeaderBgs != null)
@@ -1070,14 +1070,16 @@ namespace Game.Networking.UI
                 for (int i = 0; i < titleQuickLeaderBgs.Length; i++)
                 {
                     bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                    bool isSel = (_selectedLeaderIndex == i);
                     if (titleQuickLeaderBgs[i] != null)
                     {
-                        bool isSel = (_selectedLeaderIndex == i);
-                        titleQuickLeaderBgs[i].color = isSel ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.25f, 0.3f, 0.4f, 1f) : new Color(0.15f, 0.15f, 0.18f, 0.6f));
+                        titleQuickLeaderBgs[i].color = isSel ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.20f, 0.24f, 0.34f, 1f) : new Color(0.14f, 0.15f, 0.19f, 0.6f));
                     }
                     if (titleQuickLeaderButtons != null && i < titleQuickLeaderButtons.Length && titleQuickLeaderButtons[i] != null)
                     {
                         titleQuickLeaderButtons[i].interactable = isUnlocked;
+                        Transform ic = titleQuickLeaderButtons[i].transform.Find("Icon");
+                        if (ic != null) ic.gameObject.SetActive(isSel);
                     }
                 }
             }
@@ -1140,7 +1142,7 @@ namespace Game.Networking.UI
             bool isConnecting = (_currentState == LobbyState.Connecting);
             if (directJoinButtonText != null)
             {
-                directJoinButtonText.text = isConnecting ? $"⏳ ĐANG KẾT NỐI... (HỦY)" : "🚀 KẾT NỐI VÀO PHÒNG NÀY (JOIN)";
+                directJoinButtonText.text = isConnecting ? "ĐANG KẾT NỐI... (HỦY)" : "KẾT NỐI VÀO PHÒNG NÀY";
             }
             if (directJoinButtonBg != null)
             {
@@ -1155,7 +1157,7 @@ namespace Game.Networking.UI
                 detectedHostText.gameObject.SetActive(_activeHostDetected);
                 if (_activeHostDetected)
                 {
-                    detectedHostText.text = $"<color=#55ff55>🟢 Phát hiện Host trên máy này tại cổng: <b>{_detectedHostPort}</b></color>";
+                    detectedHostText.text = $"<color=#55ff55>Phát hiện Host đang mở tại cổng: <b>{_detectedHostPort}</b></color>";
                 }
             }
         }
@@ -1182,7 +1184,8 @@ namespace Game.Networking.UI
             bool canSave = _editingCards.Count == SelectedDeckHolder.RequiredDeckSize;
             if (deckEditorSaveButtonText != null)
             {
-                deckEditorSaveButtonText.text = canSave ? "Lưu Bộ Bài (20/20)" : $"Tự Bù & Lưu ({_editingCards.Count}/20)";
+                int req = SelectedDeckHolder.RequiredDeckSize;
+                deckEditorSaveButtonText.text = canSave ? $"Lưu Bộ Bài ({req}/{req})" : $"Tự Bù & Lưu ({_editingCards.Count}/{req})";
             }
 
             var db = SelectedDeckHolder.GetDatabase();
@@ -1286,11 +1289,19 @@ namespace Game.Networking.UI
             {
                 string localIp = NetworkConnectionManager.GetLocalIpAddress();
                 string endpointStr = isHost ? $"{localIp}:{targetPort}" : $"{targetIp}:{targetPort}";
-                roomEndpointText.text = $"Địa chỉ phòng (LAN/VPN): <b><color=#33ccff>{endpointStr}</color></b>  |  Thành viên: <color=#55ff55><b>{currentCount}/4</b></color>";
+                roomEndpointText.text = $"Địa chỉ phòng: <b><color=#66d4ff>{endpointStr}</color></b>  |  Thành viên: <color=#55ff88><b><mspace=0.52em>{currentCount}/4</mspace></b></color>";
             }
 
-            if (roomWaveCombatBg != null) roomWaveCombatBg.color = (combatSceneName == "WaveCombat_Viet") ? new Color(0.2f, 0.75f, 1.0f, 1f) : Color.gray;
-            if (roomBossRaidBg != null) roomBossRaidBg.color = (combatSceneName == "BossWithBT_Viet") ? new Color(1.0f, 0.45f, 0.25f, 1f) : Color.gray;
+            if (roomWaveCombatBg != null) roomWaveCombatBg.color = (combatSceneName == "WaveCombat_Viet") ? new Color(0.16f, 0.54f, 0.78f, 1f) : new Color(0.24f, 0.27f, 0.34f, 1f);
+            if (roomBossRaidBg != null) roomBossRaidBg.color = (combatSceneName == "BossWithBT_Viet") ? new Color(0.78f, 0.36f, 0.18f, 1f) : new Color(0.24f, 0.27f, 0.34f, 1f);
+
+            Color[] slotColors = new Color[]
+            {
+                new Color(0.30f, 0.65f, 1.00f, 1f),
+                new Color(1.00f, 0.52f, 0.20f, 1f),
+                new Color(0.80f, 0.40f, 1.00f, 1f),
+                new Color(0.20f, 0.85f, 0.45f, 1f)
+            };
 
             if (roomSlotObjects != null)
             {
@@ -1302,10 +1313,15 @@ namespace Game.Networking.UI
                     ulong memberId = (i < _roomMembers.Count) ? _roomMembers[i] : (ulong)i;
                     bool isLocalSlot = isOccupied && (memberId == myClientId);
 
+                    Color sCol = slotColors[i % slotColors.Length];
+                    Transform stripe = roomSlotObjects[i].transform.Find("SlotStripe");
+                    if (stripe != null) stripe.gameObject.SetActive(isOccupied);
+
                     if (roomSlotBadgeTexts != null && i < roomSlotBadgeTexts.Length && roomSlotBadgeTexts[i] != null)
                     {
                         string roleBadge = (i == 0) ? "<color=#ffcc00>[HOST]</color>" : "<color=#88ccff>[MEMBER]</color>";
-                        roomSlotBadgeTexts[i].text = isOccupied ? $"<b>SLOT {i + 1}</b> {roleBadge}" : $"<color=#666666>[ ] SLOT {i + 1} (TRỐNG)</color>";
+                        string sHex = ColorUtility.ToHtmlStringRGB(sCol);
+                        roomSlotBadgeTexts[i].text = isOccupied ? $"<color=#{sHex}>●</color> <b>SLOT {i + 1}</b> {roleBadge}" : $"<color=#667080>○ SLOT {i + 1} (TRỐNG)</color>";
                     }
 
                     if (roomSlotNameTexts != null && i < roomSlotNameTexts.Length && roomSlotNameTexts[i] != null)
@@ -1313,11 +1329,11 @@ namespace Game.Networking.UI
                         if (isOccupied)
                         {
                             string displayName = isLocalSlot ? $"{_playerName} (Bạn)" : $"Player {i + 1} (ID:{memberId})";
-                            roomSlotNameTexts[i].text = $"<b>{displayName}</b>";
+                            roomSlotNameTexts[i].text = $"<size=+2><b>{displayName}</b></size>";
                         }
                         else
                         {
-                            roomSlotNameTexts[i].text = "<color=#777777><i>Đang chờ...</i></color>";
+                            roomSlotNameTexts[i].text = "<color=#778090><i>Đang chờ người chơi khác...</i></color>";
                         }
                     }
 
@@ -1329,17 +1345,20 @@ namespace Game.Networking.UI
                             int leaderIdx = isLocalSlot ? _selectedLeaderIndex : sel.LeaderIndex;
                             string lName = SelectedDeckHolder.GetLeaderName(leaderIdx);
                             string lHex = ColorUtility.ToHtmlStringRGB(SelectedDeckHolder.GetLeaderColor(leaderIdx));
-                            roomSlotLeaderTexts[i].text = $"<color=#{lHex}><b>{lName}</b></color>\n<b>20 / 20 Lá</b>";
+                            int reqSize = SelectedDeckHolder.RequiredDeckSize;
+                            roomSlotLeaderTexts[i].text = $"<color=#9aa4b8><size=-2>Thủ lĩnh xuất trận:</size></color>\n<size=+3><b><color=#{lHex}>{lName}</color></b></size>\nBộ bài: <color=#55ff88><b><mspace=0.52em>{reqSize}/{reqSize}</mspace> Lá</b></color>";
                         }
                         else
                         {
-                            roomSlotLeaderTexts[i].text = "<color=#555555>OPEN SLOT</color>";
+                            roomSlotLeaderTexts[i].text = "<color=#556070>OPEN SLOT</color>";
                         }
                     }
 
                     if (roomSlotStatusTexts != null && i < roomSlotStatusTexts.Length && roomSlotStatusTexts[i] != null)
                     {
-                        roomSlotStatusTexts[i].text = isOccupied ? "<color=#55ff55><b>[OK] SẴN SÀNG CHIẾN ĐẤU</b></color>" : "";
+                        roomSlotStatusTexts[i].text = isOccupied ? "<color=#55ff88><b>SẴN SÀNG CHIẾN ĐẤU</b></color>" : "";
+                        Transform stIcon = roomSlotStatusTexts[i].transform.Find("Icon");
+                        if (stIcon != null) stIcon.gameObject.SetActive(isOccupied);
                     }
                 }
             }
@@ -1349,22 +1368,18 @@ namespace Game.Networking.UI
                 for (int i = 0; i < roomQuickLeaderBgs.Length; i++)
                 {
                     bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                    bool active = (_selectedLeaderIndex == i);
                     if (roomQuickLeaderBgs[i] != null)
                     {
-                        bool active = (_selectedLeaderIndex == i);
-                        roomQuickLeaderBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.3f, 0.35f, 0.45f, 1f) : new Color(0.18f, 0.18f, 0.2f, 0.6f));
+                        roomQuickLeaderBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.20f, 0.24f, 0.34f, 1f) : new Color(0.14f, 0.15f, 0.19f, 0.6f));
                     }
                     if (roomQuickLeaderButtons != null && i < roomQuickLeaderButtons.Length && roomQuickLeaderButtons[i] != null)
                     {
                         roomQuickLeaderButtons[i].interactable = isUnlocked;
+                        Transform ic = roomQuickLeaderButtons[i].transform.Find("Icon");
+                        if (ic != null) ic.gameObject.SetActive(active);
                     }
                 }
-            }
-
-            if (roomSkipDeckSelectionToggle != null)
-            {
-                roomSkipDeckSelectionToggle.gameObject.SetActive(isHost);
-                roomSkipDeckSelectionToggle.isOn = skipDeckSelectionSceneOnStart;
             }
 
             if (roomStartBattleButton != null)
