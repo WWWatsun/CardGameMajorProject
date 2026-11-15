@@ -41,6 +41,7 @@ namespace Game.Presentation.UI.ViewSystem
         private readonly List<UIView> _activePopups = new();
 
         private string _currentScreenId;
+        public string CurrentScreenId => _currentScreenId;
 
         private void Awake()
         {
@@ -51,8 +52,50 @@ namespace Game.Presentation.UI.ViewSystem
             }
             Instance = this;
 
+            _currentScreenId = null;
+            _screenHistory.Clear();
+            _activePopups.Clear();
+            _viewsById.Clear();
+
+            EnsureLayers();
             RegisterInitialViews();
             EnsureDimmerState();
+        }
+
+        public void EnsureLayers()
+        {
+            var rt = GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                rt.sizeDelta = Vector2.zero;
+                rt.localScale = Vector3.one;
+            }
+
+            if (screenLayer == null) screenLayer = CreateLayer("ScreenLayer", 1);
+            if (popupLayer == null) popupLayer = CreateLayer("PopupLayer", 2);
+            if (overlayLayer == null) overlayLayer = CreateLayer("OverlayLayer", 3);
+        }
+
+        private RectTransform CreateLayer(string layerName, int siblingIndex)
+        {
+            var child = transform.Find(layerName);
+            if (child != null) return child as RectTransform;
+
+            var go = new GameObject(layerName, typeof(RectTransform));
+            go.transform.SetParent(transform, false);
+            var layerRt = go.GetComponent<RectTransform>();
+            layerRt.anchorMin = Vector2.zero;
+            layerRt.anchorMax = Vector2.one;
+            layerRt.offsetMin = Vector2.zero;
+            layerRt.offsetMax = Vector2.zero;
+            layerRt.sizeDelta = Vector2.zero;
+            layerRt.localScale = Vector3.one;
+            go.transform.SetSiblingIndex(siblingIndex);
+            return layerRt;
         }
 
         private void OnEnable()
@@ -101,6 +144,16 @@ namespace Game.Presentation.UI.ViewSystem
                 _viewsById.Add(view.ViewId, view);
             }
 
+            // Register interchangeable aliases (MapSelectionView <-> NodeSelectionView)
+            if (string.Equals(view.ViewId, "MapSelectionView", StringComparison.OrdinalIgnoreCase) && !_viewsById.ContainsKey("NodeSelectionView"))
+            {
+                _viewsById["NodeSelectionView"] = view;
+            }
+            else if (string.Equals(view.ViewId, "NodeSelectionView", StringComparison.OrdinalIgnoreCase) && !_viewsById.ContainsKey("MapSelectionView"))
+            {
+                _viewsById["MapSelectionView"] = view;
+            }
+
             // Assign to appropriate layer if parent is null or default
             RectTransform targetLayer = GetLayerTransform(view.Layer);
             if (targetLayer != null && view.transform.parent != targetLayer)
@@ -109,17 +162,32 @@ namespace Game.Presentation.UI.ViewSystem
             }
         }
 
+        public string NormalizeViewId(string viewId)
+        {
+            if (string.IsNullOrEmpty(viewId)) return viewId;
+            if (string.Equals(viewId, "NodeSelectionView", StringComparison.OrdinalIgnoreCase) && !_viewsById.ContainsKey("NodeSelectionView") && _viewsById.ContainsKey("MapSelectionView"))
+            {
+                return "MapSelectionView";
+            }
+            if (string.Equals(viewId, "MapSelectionView", StringComparison.OrdinalIgnoreCase) && !_viewsById.ContainsKey("MapSelectionView") && _viewsById.ContainsKey("NodeSelectionView"))
+            {
+                return "NodeSelectionView";
+            }
+            return viewId;
+        }
+
         public RectTransform GetLayerTransform(UILayer layer)
         {
+            var fallback = transform as RectTransform;
             return layer switch
             {
-                UILayer.Background => backgroundLayer,
-                UILayer.Screen => screenLayer,
-                UILayer.HUD => hudLayer,
-                UILayer.Popup => popupLayer,
-                UILayer.Overlay => overlayLayer,
-                UILayer.Toast => toastLayer,
-                _ => screenLayer
+                UILayer.Background => backgroundLayer != null ? backgroundLayer : fallback,
+                UILayer.Screen => screenLayer != null ? screenLayer : fallback,
+                UILayer.HUD => hudLayer != null ? hudLayer : fallback,
+                UILayer.Popup => popupLayer != null ? popupLayer : fallback,
+                UILayer.Overlay => overlayLayer != null ? overlayLayer : fallback,
+                UILayer.Toast => toastLayer != null ? toastLayer : fallback,
+                _ => screenLayer != null ? screenLayer : fallback
             };
         }
 
@@ -132,7 +200,22 @@ namespace Game.Presentation.UI.ViewSystem
         /// </summary>
         public void ShowView(string viewId, object payload = null, Action onComplete = null)
         {
+            viewId = NormalizeViewId(viewId);
             if (!_viewsById.TryGetValue(viewId, out var view))
+            {
+                var allViews = FindObjectsByType<UIView>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                foreach (var v in allViews)
+                {
+                    if (v != null && v.ViewId == viewId)
+                    {
+                        RegisterView(v);
+                        view = v;
+                        break;
+                    }
+                }
+            }
+
+            if (view == null)
             {
                 Debug.LogWarning($"[UIViewManager] View with ID '{viewId}' is not registered.");
                 return;
@@ -156,17 +239,25 @@ namespace Game.Presentation.UI.ViewSystem
         {
             if (!string.IsNullOrEmpty(_currentScreenId) && _viewsById.TryGetValue(_currentScreenId, out var currentScreen))
             {
-                if (currentScreen.ViewId == nextScreen.ViewId)
+                if (currentScreen.ViewId != nextScreen.ViewId)
                 {
-                    onComplete?.Invoke();
-                    return;
+                    _screenHistory.Push(_currentScreenId);
+                    currentScreen.Hide();
                 }
+            }
 
-                _screenHistory.Push(_currentScreenId);
-                currentScreen.Hide();
+            // Guarantee that any other active screen views are hidden so full screens never overlap
+            foreach (var kvp in _viewsById)
+            {
+                var otherView = kvp.Value;
+                if (otherView != null && otherView != nextScreen && otherView.Layer == UILayer.Screen && otherView.gameObject.activeSelf)
+                {
+                    otherView.Hide();
+                }
             }
 
             _currentScreenId = nextScreen.ViewId;
+            nextScreen.transform.SetAsLastSibling();
             nextScreen.Show(payload, onComplete);
         }
 
@@ -182,11 +273,41 @@ namespace Game.Presentation.UI.ViewSystem
             popup.Show(payload, onComplete);
         }
 
+        public UIView GetView(string viewId)
+        {
+            if (string.IsNullOrEmpty(viewId)) return null;
+            viewId = NormalizeViewId(viewId);
+            _viewsById.TryGetValue(viewId, out var view);
+            return view;
+        }
+
+        public bool HasActiveScreen
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(_currentScreenId)) return false;
+                if (_viewsById.TryGetValue(_currentScreenId, out var view) && view != null)
+                {
+                    return view.IsVisible;
+                }
+                return false;
+            }
+        }
+
+        public void ClearCurrentScreen(UIView view)
+        {
+            if (view != null && string.Equals(_currentScreenId, view.ViewId, StringComparison.OrdinalIgnoreCase))
+            {
+                _currentScreenId = null;
+            }
+        }
+
         /// <summary>
         /// Hides a view by viewId.
         /// </summary>
         public void HideView(string viewId, Action onComplete = null)
         {
+            viewId = NormalizeViewId(viewId);
             if (!_viewsById.TryGetValue(viewId, out var view))
             {
                 return;
@@ -197,6 +318,13 @@ namespace Game.Presentation.UI.ViewSystem
                 _activePopups.Remove(view);
                 UpdateDimmer(_activePopups.Count > 0);
             }
+            else if (view.Layer == UILayer.Screen)
+            {
+                if (string.Equals(_currentScreenId, view.ViewId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _currentScreenId = null;
+                }
+            }
 
             view.Hide(onComplete);
         }
@@ -206,6 +334,7 @@ namespace Game.Presentation.UI.ViewSystem
         /// </summary>
         public void ToggleView(string viewId, object payload = null)
         {
+            viewId = NormalizeViewId(viewId);
             if (!_viewsById.TryGetValue(viewId, out var view)) return;
 
             if (view.IsVisible)

@@ -979,7 +979,21 @@ namespace Game.Networking.Connection
                     {
                         TriggerVictory();
                     }
+                    else
+                    {
+                        StartCoroutine(CheckCombatEnemiesDefeatedDelayed(0.3f));
+                    }
                     break;
+            }
+        }
+
+        private System.Collections.IEnumerator CheckCombatEnemiesDefeatedDelayed(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (!Game.Gameplay.Combat.EnemyWaveManager.HasLivingEnemyInScene())
+            {
+                Debug.Log("<color=#ffff00><b>[NetworkCombatBridge] All enemies defeated from combat event! Triggering reward flow...</b></color>");
+                Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance?.TriggerRewardPackFlow();
             }
         }
 

@@ -35,11 +35,17 @@ namespace Game.Presentation.UI
         public bool IsClickable => _isClickable && !_isOpening;
         public RectTransform RectTransform => _rectTransform != null ? _rectTransform : (_rectTransform = GetComponent<RectTransform>());
 
+        private void EnsureComponents()
+        {
+            if (_rectTransform == null) _rectTransform = GetComponent<RectTransform>();
+            if (_canvasGroup == null) _canvasGroup = GetComponent<CanvasGroup>();
+            if (_canvasGroup == null) _canvasGroup = gameObject.AddComponent<CanvasGroup>();
+            if (_originalLocalPos == Vector3.zero) _originalLocalPos = transform.localPosition;
+        }
+
         private void Awake()
         {
-            _rectTransform = GetComponent<RectTransform>();
-            _canvasGroup = GetComponent<CanvasGroup>();
-            _originalLocalPos = transform.localPosition;
+            EnsureComponents();
         }
 
         private void Start()
@@ -57,6 +63,7 @@ namespace Game.Presentation.UI
         /// </summary>
         public void PlayIdle()
         {
+            EnsureComponents();
             KillAllTweens();
             _isOpening = false;
             _isClickable = true;
@@ -64,7 +71,7 @@ namespace Game.Presentation.UI
             transform.localPosition = _originalLocalPos;
             transform.localScale = Vector3.one;
             transform.localRotation = Quaternion.identity;
-            _canvasGroup.alpha = 1f;
+            if (_canvasGroup != null) _canvasGroup.alpha = 1f;
             gameObject.SetActive(true);
 
             // Floating bob
@@ -110,7 +117,7 @@ namespace Game.Presentation.UI
             // Final swell & burst away
             seq.Append(transform.DOScale(Vector3.one * 1.3f, 0.15f).SetEase(Ease.InQuad));
             seq.Append(transform.DOScale(Vector3.zero, 0.2f).SetEase(Ease.InBack));
-            seq.Join(_canvasGroup.DOFade(0f, 0.18f).SetEase(Ease.InQuad));
+            if (_canvasGroup != null) seq.Join(_canvasGroup.DOFade(0f, 0.18f).SetEase(Ease.InQuad));
 
             seq.OnComplete(() =>
             {
@@ -124,6 +131,7 @@ namespace Game.Presentation.UI
         /// </summary>
         public void ResetVisual(Action onComplete = null)
         {
+            EnsureComponents();
             KillAllTweens();
             _isOpening = false;
             _isClickable = false;
@@ -132,11 +140,11 @@ namespace Game.Presentation.UI
             transform.localPosition = _originalLocalPos;
             transform.localRotation = Quaternion.identity;
             transform.localScale = Vector3.zero;
-            _canvasGroup.alpha = 0f;
+            if (_canvasGroup != null) _canvasGroup.alpha = 0f;
 
             Sequence seq = DOTween.Sequence();
             seq.Append(transform.DOScale(Vector3.one, 0.35f).SetEase(Ease.OutBack));
-            seq.Join(_canvasGroup.DOFade(1f, 0.3f));
+            if (_canvasGroup != null) seq.Join(_canvasGroup.DOFade(1f, 0.3f));
             seq.OnComplete(() =>
             {
                 _isClickable = true;

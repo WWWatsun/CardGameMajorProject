@@ -64,6 +64,17 @@ namespace Game.Networking.Connection
         public float RemainingTimer;
     }
 
+    public struct DeckEditingStatusBroadcast : IBroadcast
+    {
+        public ulong ClientId;
+        public bool IsEditing;
+    }
+
+    public struct SyncDeckEditingStatusBroadcast : IBroadcast
+    {
+        public ulong[] EditingClientIds;
+    }
+
     /// <summary>
     /// Quản lý giao tiếp mạng giữa Client và Host bằng FishNet IBroadcast (Auto-Serialized Binary).
     /// </summary>
@@ -77,6 +88,13 @@ namespace Game.Networking.Connection
         public static event Action<ulong[], int[], bool[]> OnDeckSelectionsUpdated;
         public static event Action<MapStateBroadcast> OnMapStateUpdated;
         public static event Action OnMapStateRequested;
+        public static event Action<ulong[]> OnDeckEditingStatusChanged;
+
+        private readonly System.Collections.Generic.HashSet<ulong> _serverEditingPlayerIds = new System.Collections.Generic.HashSet<ulong>();
+        private readonly System.Collections.Generic.HashSet<ulong> _activeEditingPlayerIds = new System.Collections.Generic.HashSet<ulong>();
+
+        public System.Collections.Generic.IReadOnlyCollection<ulong> ActiveEditingPlayerIds => _activeEditingPlayerIds;
+        public bool IsAnyPlayerEditingDeck => _activeEditingPlayerIds.Count > 0;
 
         private bool _broadcastsRegistered = false;
 
@@ -88,11 +106,21 @@ namespace Game.Networking.Connection
             if (Instance == null)
             {
                 Instance = this;
-                DontDestroyOnLoad(gameObject);
+                if (Application.isPlaying)
+                {
+                    DontDestroyOnLoad(gameObject);
+                }
             }
             else if (Instance != this)
             {
-                Destroy(gameObject);
+                if (Application.isPlaying)
+                {
+                    Destroy(gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(gameObject);
+                }
                 return;
             }
 
@@ -136,12 +164,14 @@ namespace Game.Networking.Connection
             nm.ServerManager.RegisterBroadcast<PlayCardBroadcast>(OnServerPlayCard, false);
             nm.ServerManager.RegisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection, false);
             nm.ServerManager.RegisterBroadcast<RequestStateBroadcast>(OnServerRequestState, false);
+            nm.ServerManager.RegisterBroadcast<DeckEditingStatusBroadcast>(OnServerDeckEditingStatus, false);
 
             nm.ClientManager.RegisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
             nm.ClientManager.RegisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
             nm.ClientManager.RegisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
             nm.ClientManager.RegisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
             nm.ClientManager.RegisterBroadcast<MapStateBroadcast>(OnClientMapState);
+            nm.ClientManager.RegisterBroadcast<SyncDeckEditingStatusBroadcast>(OnClientSyncDeckEditingStatus);
         }
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
@@ -482,6 +512,90 @@ namespace Game.Networking.Connection
             OnDeckSelectionsUpdated?.Invoke(msg.ClientIds, msg.LeaderIndices, msg.ReadyStates);
         }
 
+        // =========================================================================
+        // Deck Editing Status Sync (Multiplayer)
+        // =========================================================================
+        public void SubmitDeckEditingStatus(bool isEditing)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            ulong myId = manager != null ? manager.LocalClientId : 0;
+
+            if (manager == null || !manager.IsNetworkActive)
+            {
+                // Solo / Offline mode
+                _activeEditingPlayerIds.Clear();
+                if (isEditing) _activeEditingPlayerIds.Add(0);
+                ulong[] soloArray = isEditing ? new ulong[] { 0 } : System.Array.Empty<ulong>();
+                OnDeckEditingStatusChanged?.Invoke(soloArray);
+                return;
+            }
+
+            if (IsHost)
+            {
+                UpdateServerEditingPlayer(myId, isEditing);
+            }
+            else
+            {
+                InstanceFinder.ClientManager?.Broadcast(new DeckEditingStatusBroadcast
+                {
+                    ClientId = myId,
+                    IsEditing = isEditing
+                }, Channel.Reliable);
+            }
+        }
+
+        private void OnServerDeckEditingStatus(NetworkConnection conn, DeckEditingStatusBroadcast msg, Channel channel)
+        {
+            ulong clientId = conn != null ? (ulong)conn.ClientId : msg.ClientId;
+            UpdateServerEditingPlayer(clientId, msg.IsEditing);
+        }
+
+        private void UpdateServerEditingPlayer(ulong clientId, bool isEditing)
+        {
+            if (isEditing)
+            {
+                _serverEditingPlayerIds.Add(clientId);
+            }
+            else
+            {
+                _serverEditingPlayerIds.Remove(clientId);
+            }
+
+            ulong[] array = new ulong[_serverEditingPlayerIds.Count];
+            _serverEditingPlayerIds.CopyTo(array);
+
+            _activeEditingPlayerIds.Clear();
+            foreach (var id in array) _activeEditingPlayerIds.Add(id);
+
+            OnDeckEditingStatusChanged?.Invoke(array);
+
+            InstanceFinder.ServerManager?.Broadcast(new SyncDeckEditingStatusBroadcast
+            {
+                EditingClientIds = array
+            }, false);
+        }
+
+        private void OnClientSyncDeckEditingStatus(SyncDeckEditingStatusBroadcast msg, Channel channel)
+        {
+            _activeEditingPlayerIds.Clear();
+            if (msg.EditingClientIds != null)
+            {
+                foreach (var id in msg.EditingClientIds)
+                {
+                    _activeEditingPlayerIds.Add(id);
+                }
+            }
+            OnDeckEditingStatusChanged?.Invoke(msg.EditingClientIds ?? System.Array.Empty<ulong>());
+        }
+
+        public void HandleClientDisconnectedFromRoom(ulong clientId)
+        {
+            if (IsHost && _serverEditingPlayerIds.Contains(clientId))
+            {
+                UpdateServerEditingPlayer(clientId, false);
+            }
+        }
+
         private void OnDestroy()
         {
             if (_broadcastsRegistered)
@@ -493,12 +607,14 @@ namespace Game.Networking.Connection
                     nm.ServerManager?.UnregisterBroadcast<PlayCardBroadcast>(OnServerPlayCard);
                     nm.ServerManager?.UnregisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection);
                     nm.ServerManager?.UnregisterBroadcast<RequestStateBroadcast>(OnServerRequestState);
+                    nm.ServerManager?.UnregisterBroadcast<DeckEditingStatusBroadcast>(OnServerDeckEditingStatus);
 
                     nm.ClientManager?.UnregisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
                     nm.ClientManager?.UnregisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
                     nm.ClientManager?.UnregisterBroadcast<RoomMembersBroadcast>(OnClientRoomMembers);
                     nm.ClientManager?.UnregisterBroadcast<SyncDeckSelectionsBroadcast>(OnClientSyncDeckSelections);
                     nm.ClientManager?.UnregisterBroadcast<MapStateBroadcast>(OnClientMapState);
+                    nm.ClientManager?.UnregisterBroadcast<SyncDeckEditingStatusBroadcast>(OnClientSyncDeckEditingStatus);
                 }
                 _broadcastsRegistered = false;
             }

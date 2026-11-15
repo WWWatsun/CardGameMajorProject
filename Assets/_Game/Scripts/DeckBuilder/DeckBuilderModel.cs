@@ -124,6 +124,16 @@ namespace Game.DeckBuilder
                 return false;
             }
 
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null && Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
+            {
+                int owned = Game.Core.Deck.PlayerRunInventory.Instance.GetOwnedCount(card);
+                if (GetCopyCount(card) >= owned)
+                {
+                    failureReason = $"Bạn chỉ sở hữu {owned} bản sao của '{card.CardName}'. Hãy mở thêm gói bài để bổ sung!";
+                    return false;
+                }
+            }
+
             failureReason = string.Empty;
             return true;
         }
@@ -348,7 +358,9 @@ namespace Game.DeckBuilder
         public static string GetCardKey(CardDataSO card)
         {
             if (card == null) return string.Empty;
-            return !string.IsNullOrEmpty(card.CardId) ? card.CardId : card.name;
+            if (!string.IsNullOrEmpty(card.CardId)) return card.CardId;
+            if (!string.IsNullOrEmpty(card.CardName)) return card.CardName;
+            return card.name;
         }
     }
 }

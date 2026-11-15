@@ -77,6 +77,11 @@ namespace Game.Presentation.UI.ViewSystem
                 CollectAnimators();
             }
 
+            if (UIViewManager.Instance != null && !string.IsNullOrEmpty(viewId))
+            {
+                UIViewManager.Instance.RegisterView(this);
+            }
+
             if (hideOnAwake)
             {
                 InstantHide();
@@ -86,6 +91,10 @@ namespace Game.Presentation.UI.ViewSystem
         protected virtual void OnEnable()
         {
             RegisterEventListeners();
+            if (UIViewManager.Instance != null && !string.IsNullOrEmpty(viewId))
+            {
+                UIViewManager.Instance.RegisterView(this);
+            }
         }
 
         protected virtual void OnDisable()
@@ -185,15 +194,19 @@ namespace Game.Presentation.UI.ViewSystem
         [Button("Show View")]
         public virtual void Show(object payload = null, Action onComplete = null)
         {
-            if (_currentState == ViewState.Visible)
-            {
-                onComplete?.Invoke();
-                return;
-            }
-
             KillMasterSequence();
             gameObject.SetActive(true);
             _currentState = ViewState.Showing;
+
+            if (_canvasGroup == null) _canvasGroup = GetComponent<CanvasGroup>();
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.alpha = 1f;
+                _canvasGroup.interactable = true;
+                _canvasGroup.blocksRaycasts = true;
+            }
+
+            transform.SetAsLastSibling();
 
             OnBeforeShow(payload);
             onShowStarted?.Invoke();
@@ -235,11 +248,29 @@ namespace Game.Presentation.UI.ViewSystem
                 }
             }
 
+            if (_masterSequence == null || _masterSequence.Duration() <= 0.001f)
+            {
+                KillMasterSequence();
+                _currentState = ViewState.Visible;
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = 1f;
+                    _canvasGroup.blocksRaycasts = true;
+                    _canvasGroup.interactable = true;
+                }
+
+                OnShowCompleted();
+                onShowCompleted?.Invoke();
+                onComplete?.Invoke();
+                return;
+            }
+
             _masterSequence.OnComplete(() =>
             {
                 _currentState = ViewState.Visible;
                 if (_canvasGroup != null)
                 {
+                    _canvasGroup.alpha = 1f;
                     _canvasGroup.blocksRaycasts = true;
                     _canvasGroup.interactable = true;
                 }
@@ -305,10 +336,44 @@ namespace Game.Presentation.UI.ViewSystem
                 if (rootSeq != null) _masterSequence.Join(rootSeq);
             }
 
+            if (_masterSequence == null || _masterSequence.Duration() <= 0.001f)
+            {
+                KillMasterSequence();
+                _currentState = ViewState.Hidden;
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = 0f;
+                    _canvasGroup.blocksRaycasts = false;
+                    _canvasGroup.interactable = false;
+                }
+                gameObject.SetActive(false);
+
+                if (layer == UILayer.Screen && UIViewManager.Instance != null)
+                {
+                    UIViewManager.Instance.ClearCurrentScreen(this);
+                }
+
+                OnHideCompleted();
+                onHideCompleted?.Invoke();
+                onComplete?.Invoke();
+                return;
+            }
+
             _masterSequence.OnComplete(() =>
             {
                 _currentState = ViewState.Hidden;
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = 0f;
+                    _canvasGroup.blocksRaycasts = false;
+                    _canvasGroup.interactable = false;
+                }
                 gameObject.SetActive(false);
+
+                if (layer == UILayer.Screen && UIViewManager.Instance != null)
+                {
+                    UIViewManager.Instance.ClearCurrentScreen(this);
+                }
 
                 OnHideCompleted();
                 onHideCompleted?.Invoke();
@@ -330,6 +395,11 @@ namespace Game.Presentation.UI.ViewSystem
                 _canvasGroup.alpha = 0f;
                 _canvasGroup.blocksRaycasts = false;
                 _canvasGroup.interactable = false;
+            }
+
+            if (layer == UILayer.Screen && UIViewManager.Instance != null)
+            {
+                UIViewManager.Instance.ClearCurrentScreen(this);
             }
 
             gameObject.SetActive(false);

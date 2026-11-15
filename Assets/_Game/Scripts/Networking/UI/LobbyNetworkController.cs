@@ -219,6 +219,9 @@ namespace Game.Networking.UI
             {
                 SelectedDeckHolder.SetPrebuiltDecks(prebuiltDecks);
             }
+
+            LoadUserSettings();
+            InitializeActiveDeck();
         }
 
         private void Start()
@@ -347,7 +350,7 @@ namespace Game.Networking.UI
                 {
                     int idx = i;
                     if (deckEditorLeaderTabs[i] != null)
-                        deckEditorLeaderTabs[i].onClick.AddListener(() => { _selectedLeaderIndex = idx; RefreshUI(); });
+                        deckEditorLeaderTabs[i].onClick.AddListener(() => { LoadPrebuiltDeckForLeader(idx, saveImmediately: true); RefreshUI(); });
                 }
             }
             if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.onClick.AddListener(() => { LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: false); RefreshUI(); });
@@ -898,6 +901,7 @@ namespace Game.Networking.UI
             _statusMessage = $"<color=#55ff55>Đang khởi tạo Host tại cổng {targetPort}...</color>";
             Debug.Log($"[LobbyNetworkController] Starting Host on port {targetPort}...");
 
+            SaveCurrentDeckFromEditor();
             manager.StartHost(port: targetPort);
             targetPort = manager.ServerPort;
             _portInput = targetPort.ToString();

@@ -75,14 +75,39 @@ namespace Game.DeckBuilder.UI
         public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnCardDragging;
         public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnCardDragEnded;
 
+        public bool CanSelectLeader { get; set; } = true;
+
         private void Awake()
         {
             BindFilterControls();
         }
 
+        private void OnEnable()
+        {
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            {
+                Game.Core.Deck.PlayerRunInventory.Instance.OnInventoryUpdated -= HandleInventoryUpdated;
+                Game.Core.Deck.PlayerRunInventory.Instance.OnInventoryUpdated += HandleInventoryUpdated;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            {
+                Game.Core.Deck.PlayerRunInventory.Instance.OnInventoryUpdated -= HandleInventoryUpdated;
+            }
+        }
+
         private void OnDestroy()
         {
             ClearPools();
+        }
+
+        private void HandleInventoryUpdated()
+        {
+            EnsureInventoryCardsInPool();
+            RefreshView();
         }
 
         public void Initialize(CardDatabaseSO database, DeckBuilderModel model)
@@ -111,16 +136,16 @@ namespace Game.DeckBuilder.UI
 
         public void RefreshView()
         {
-            bool hasLeader = _model != null && _model.HasLeader;
+            bool hasLeader = (_model != null && _model.HasLeader) || !CanSelectLeader;
 
-            if (leadersScrollView != null) leadersScrollView.SetActive(!hasLeader);
-            if (leaderInstructionBanner != null) leaderInstructionBanner.SetActive(!hasLeader);
+            if (leadersScrollView != null) leadersScrollView.SetActive(!hasLeader && CanSelectLeader);
+            if (leaderInstructionBanner != null) leaderInstructionBanner.SetActive(!hasLeader && CanSelectLeader);
 
             if (cardsScrollView != null) cardsScrollView.SetActive(hasLeader);
             if (cardFiltersGroup != null) cardFiltersGroup.SetActive(hasLeader);
             if (elementFilterRow != null) elementFilterRow.SetActive(hasLeader);
 
-            if (!hasLeader)
+            if (!hasLeader && CanSelectLeader)
             {
                 RefreshLeaderMode();
             }
@@ -166,6 +191,18 @@ namespace Game.DeckBuilder.UI
 
         private void RefreshCardMode()
         {
+            EnsureInventoryCardsInPool();
+
+            if (_model?.Leader == null)
+            {
+                if (emptyStateText != null)
+                {
+                    emptyStateText.text = "Leader is being loaded...";
+                    emptyStateText.gameObject.SetActive(true);
+                }
+                return;
+            }
+
             if (_selectedElementFilter.HasValue && !_model.Leader.SupportsElement(_selectedElementFilter.Value))
             {
                 _selectedElementFilter = null;
@@ -190,6 +227,16 @@ namespace Game.DeckBuilder.UI
                     continue;
                 }
 
+                int ownedCopies = (Game.Core.Deck.PlayerRunInventory.Instance != null && Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
+                    ? Game.Core.Deck.PlayerRunInventory.Instance.GetOwnedCount(card)
+                    : DeckBuilderModel.MaxCopiesPerCard;
+
+                if (ownedCopies <= 0)
+                {
+                    thumb.gameObject.SetActive(false);
+                    continue;
+                }
+
                 totalEligible++;
 
                 bool matches = MatchesCardFilters(card);
@@ -198,7 +245,8 @@ namespace Game.DeckBuilder.UI
                 if (matches)
                 {
                     int copies = _model.GetCopyCount(card);
-                    thumb.RefreshState(copies, DeckBuilderModel.MaxCopiesPerCard, true, _model.IsDeckFull);
+                    int maxAllowed = Mathf.Min(ownedCopies, DeckBuilderModel.MaxCopiesPerCard);
+                    thumb.RefreshState(copies, maxAllowed, true, _model.IsDeckFull);
                     _workingCards.Add(thumb);
                 }
             }
@@ -311,6 +359,57 @@ namespace Game.DeckBuilder.UI
                     var card = _database.AllCards[i];
                     if (card == null) continue;
 
+                    var thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
+                    thumb.Setup(card);
+                    thumb.OnLeftClicked += HandleCardLeftClicked;
+                    thumb.OnRightClicked += HandleCardRightClicked;
+                    thumb.OnHovered += HandleCardHovered;
+                    thumb.OnUnhovered += HandleCardUnhovered;
+                    thumb.OnDragStarted += HandleThumbDragStarted;
+                    thumb.OnDragging += HandleThumbDragging;
+                    thumb.OnDragEnded += HandleThumbDragEnded;
+                    _cardPool.Add(thumb);
+                }
+            }
+
+            EnsureInventoryCardsInPool();
+        }
+
+        /// <summary>
+        /// Guarantees that any cards unlocked or collected into PlayerRunInventory during the run
+        /// have active thumbnail objects in the card pool.
+        /// </summary>
+        public void EnsureInventoryCardsInPool()
+        {
+            if (Game.Core.Deck.PlayerRunInventory.Instance == null || !Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
+            {
+                return;
+            }
+
+            var invCards = Game.Core.Deck.PlayerRunInventory.Instance.InventoryCards;
+            if (invCards == null || invCards.Count == 0) return;
+
+            for (int i = 0; i < invCards.Count; i++)
+            {
+                var card = invCards[i];
+                if (card == null) continue;
+
+                string targetKey = Game.DeckBuilder.DeckBuilderModel.GetCardKey(card);
+                bool alreadyInPool = false;
+                for (int j = 0; j < _cardPool.Count; j++)
+                {
+                    if (_cardPool[j] != null && _cardPool[j].Card != null)
+                    {
+                        if (_cardPool[j].Card == card || string.Equals(Game.DeckBuilder.DeckBuilderModel.GetCardKey(_cardPool[j].Card), targetKey, StringComparison.OrdinalIgnoreCase))
+                        {
+                            alreadyInPool = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!alreadyInPool && cardThumbnailPrefab != null && cardsGridContainer != null)
+                {
                     var thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
                     thumb.Setup(card);
                     thumb.OnLeftClicked += HandleCardLeftClicked;

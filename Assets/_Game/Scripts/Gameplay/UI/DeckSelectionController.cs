@@ -266,6 +266,8 @@ namespace Game.Gameplay.UI
                 var leader = deck.LeaderCard;
                 SelectedDeckHolder.SetLeaderAndDeck(leader, deck.Cards, deck);
                 SelectedDeckHolder.SaveToPrefs();
+                PlayerPrefs.SetInt("Lobby_SelectedLeaderIndex", _selectedLeaderIndex);
+                PlayerPrefs.Save();
 
                 if (deck.Cards != null && deck.Cards.Count > 0)
                 {

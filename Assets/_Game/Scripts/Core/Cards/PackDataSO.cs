@@ -50,8 +50,9 @@ namespace Game.Core.Cards
 
         /// <summary>
         /// Rolls and returns exactly [cardsPerPack] cards from the given database according to drop weights.
+        /// If leaderFilter is provided, rolls exclusively cards that match the leader's allowed colors (+ Neutral).
         /// </summary>
-        public List<CardDataSO> OpenPack(CardDatabaseSO database)
+        public List<CardDataSO> OpenPack(CardDatabaseSO database, LeaderCardSO leaderFilter = null)
         {
             var results = new List<CardDataSO>();
             if (database == null || database.AllCards == null || database.AllCards.Count == 0)
@@ -60,14 +61,33 @@ namespace Game.Core.Cards
                 return results;
             }
 
-            // Group database cards by rarity
+            // If leaderFilter is provided, prioritize cards that match the leader's allowed elements (+ Neutral)
+            List<CardDataSO> candidateCards = new List<CardDataSO>();
+            if (leaderFilter != null)
+            {
+                foreach (var card in database.AllCards)
+                {
+                    if (card != null && leaderFilter.SupportsElement(card.Element))
+                    {
+                        candidateCards.Add(card);
+                    }
+                }
+            }
+
+            // Fallback to all cards if no leader or candidate pool empty
+            if (candidateCards.Count == 0)
+            {
+                candidateCards = new List<CardDataSO>(database.AllCards);
+            }
+
+            // Group candidate cards by rarity
             var cardsByRarity = new Dictionary<CardRarity, List<CardDataSO>>();
             foreach (CardRarity rarity in Enum.GetValues(typeof(CardRarity)))
             {
                 cardsByRarity[rarity] = new List<CardDataSO>();
             }
 
-            foreach (var card in database.AllCards)
+            foreach (var card in candidateCards)
             {
                 if (card != null)
                 {
@@ -82,7 +102,7 @@ namespace Game.Core.Cards
                 CardRarity rolledRarity = RollRarity(isGuaranteedSlot);
 
                 // Find card of rolled rarity, fallback if category empty
-                CardDataSO pickedCard = PickRandomCardWithFallback(rolledRarity, cardsByRarity, database.AllCards);
+                CardDataSO pickedCard = PickRandomCardWithFallback(rolledRarity, cardsByRarity, candidateCards);
                 if (pickedCard != null)
                 {
                     results.Add(pickedCard);
