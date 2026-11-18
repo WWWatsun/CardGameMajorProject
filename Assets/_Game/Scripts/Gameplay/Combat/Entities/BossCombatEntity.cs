@@ -33,9 +33,9 @@ namespace Game.Gameplay.Combat.Entities
         [SerializeField] private int attackDamage = 15;
         [SerializeField] private CombatEntityBase targetPlayer;
 
-        private float _breakTimer = 0f;
-        private float _attackTimer = 0f;
-        private bool _isBroken = false;
+        [SerializeField] private float _breakTimer = 0f;
+        [SerializeField] private float _attackTimer = 0f;
+        [SerializeField] private bool _isBroken = false;
 
         public float MaxBreakGauge => maxBreakGauge;
         public float CurrentBreakGauge => currentBreakGauge;
@@ -207,6 +207,13 @@ namespace Game.Gameplay.Combat.Entities
                 damageInfo.BreakGaugeDamage);
 
             base.TakeDamage(modifiedDamage);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+            {
+                manager.HostSession.Boss.CurrentHp = currentHp;
+                manager.HostSession.Boss.CurrentShield = CurrentShield;
+            }
         }
 
         public override void ApplyBreakDamage(float breakDamage)
@@ -215,6 +222,17 @@ namespace Game.Gameplay.Combat.Entities
 
             currentBreakGauge = Mathf.Max(0f, currentBreakGauge - breakDamage);
             OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+            {
+                manager.HostSession.Boss.CurrentBreakGauge = currentBreakGauge;
+                if (currentBreakGauge <= 0f)
+                {
+                    manager.HostSession.Boss.IsBroken = true;
+                    manager.HostSession.Boss.BreakStunRemaining = breakDuration;
+                }
+            }
 
             if (currentBreakGauge <= 0f)
             {
@@ -225,11 +243,26 @@ namespace Game.Gameplay.Combat.Entities
         /// <summary>
         /// Đồng bộ trực tiếp thanh Break Gauge và trạng thái Broken từ Authoritative Server Snapshot.
         /// </summary>
-        public void SetBreakGaugeDirectly(float newBreak, bool isBrokenState)
+        public void SetBreakGaugeDirectly(float newBreak, bool isBrokenState, float breakStunRemaining = 0f)
         {
             currentBreakGauge = Mathf.Clamp(newBreak, 0f, maxBreakGauge);
             bool stateChanged = (_isBroken != isBrokenState);
             _isBroken = isBrokenState;
+            if (isBrokenState)
+            {
+                if (breakStunRemaining > 0f)
+                {
+                    _breakTimer = breakStunRemaining;
+                }
+                else if (_breakTimer <= 0f)
+                {
+                    _breakTimer = breakDuration;
+                }
+            }
+            else
+            {
+                _breakTimer = 0f;
+            }
 
             OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
             if (stateChanged)
@@ -376,15 +409,48 @@ namespace Game.Gameplay.Combat.Entities
         public void ApplyBreakFromBT()
         {
             _isBroken = true;
+            _breakTimer = breakDuration;
+            currentBreakGauge = 0f;
             OnBreakStarted?.Invoke();
+            OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+            {
+                manager.HostSession.Boss.IsBroken = true;
+                manager.HostSession.Boss.BreakStunRemaining = breakDuration;
+                manager.HostSession.Boss.CurrentBreakGauge = 0f;
+            }
         }
 
         public void RemoveBreakFromBT()
         {
             _isBroken = false;
+            _breakTimer = 0f;
             currentBreakGauge = maxBreakGauge;
             OnBreakRecovered?.Invoke();
             OnBreakGaugeChanged?.Invoke(currentBreakGauge, maxBreakGauge);
+            OnAttackTimerUpdated?.Invoke(attackInterval, attackInterval);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+            {
+                manager.HostSession.Boss.IsBroken = false;
+                manager.HostSession.Boss.BreakStunRemaining = 0f;
+                manager.HostSession.Boss.CurrentBreakGauge = manager.HostSession.Boss.MaxBreakGauge;
+            }
+        }
+
+        public void UpdateBreakTimerFromBT(float remaining)
+        {
+            _breakTimer = remaining;
+            OnAttackTimerUpdated?.Invoke(remaining, breakDuration);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+            {
+                manager.HostSession.Boss.BreakStunRemaining = remaining;
+            }
         }
 
         public void UpdateAttackUIFromBT(float current, float interval)

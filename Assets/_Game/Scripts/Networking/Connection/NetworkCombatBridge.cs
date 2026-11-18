@@ -619,7 +619,7 @@ namespace Game.Networking.Connection
 
                 // Đồng bộ trực tiếp HP và Break Gauge
                 bossEntity.SetHealthDirectly(bossDto.CurrentHp, forceNotify: true);
-                bossEntity.SetBreakGaugeDirectly(bossDto.CurrentBreakGauge, bossDto.IsBroken);
+                bossEntity.SetBreakGaugeDirectly(bossDto.CurrentBreakGauge, bossDto.IsBroken, bossDto.BreakStunRemaining);
 
                 if (!isHost)
                 {

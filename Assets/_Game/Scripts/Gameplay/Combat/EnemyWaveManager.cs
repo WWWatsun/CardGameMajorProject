@@ -366,7 +366,7 @@ namespace Game.Gameplay.Combat
                 manager.HostSession.Boss.MaxHp = bossSo.BossHp > 0 ? bossSo.BossHp : 500;
                 manager.HostSession.Boss.CurrentHp = manager.HostSession.Boss.MaxHp;
                 manager.HostSession.Boss.MaxBreakGauge = bossSo.BossBreakGauge > 0f ? bossSo.BossBreakGauge : 40f;
-                manager.HostSession.Boss.CurrentBreakGauge = 0f;
+                manager.HostSession.Boss.CurrentBreakGauge = manager.HostSession.Boss.MaxBreakGauge;
                 manager.HostSession.Boss.IsBroken = false;
                 manager.HostSession.Boss.AttackInterval = bossSo.BossAttackIntervals > 0f ? bossSo.BossAttackIntervals : 4f;
                 manager.HostSession.Boss.AttackTimerRemaining = manager.HostSession.Boss.AttackInterval;
@@ -524,7 +524,7 @@ namespace Game.Gameplay.Combat
 
                 bossComp.SetEntityInfo(dto.EntityId, dto.BossName);
                 bossComp.SetHealthDirectly(dto.CurrentHp, forceNotify: true);
-                bossComp.SetBreakGaugeDirectly(dto.CurrentBreakGauge, dto.IsBroken);
+                bossComp.SetBreakGaugeDirectly(dto.CurrentBreakGauge, dto.IsBroken, dto.BreakStunRemaining);
                 bossComp.UpdateAttackUIFromBT(dto.AttackTimerRemaining, dto.AttackInterval);
 
                 _activeBoss = bossComp;

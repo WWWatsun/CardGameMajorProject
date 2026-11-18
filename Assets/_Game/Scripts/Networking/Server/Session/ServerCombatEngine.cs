@@ -96,11 +96,11 @@ namespace Game.Networking.Server.Session
             if (!boss.IsBroken && boss.IsAlive && breakGaugeDamage > 0f)
             {
                 result.BreakDamageApplied = breakGaugeDamage;
-                boss.CurrentBreakGauge += breakGaugeDamage;
+                boss.CurrentBreakGauge = Mathf.Max(0f, boss.CurrentBreakGauge - breakGaugeDamage);
 
-                if (boss.CurrentBreakGauge >= boss.MaxBreakGauge)
+                if (boss.CurrentBreakGauge <= 0f)
                 {
-                    boss.CurrentBreakGauge = boss.MaxBreakGauge;
+                    boss.CurrentBreakGauge = 0f;
                     boss.IsBroken = true;
                     boss.BreakStunRemaining = DefaultBreakStunDuration;
                     result.WasBreakTriggered = true;

@@ -628,7 +628,7 @@ namespace Game.Networking.Connection
             int resolvedBossMaxHp = (bossHp > 0) ? bossHp : (bossEntity != null ? bossEntity.MaxHp : 500);
             int resolvedBossCurHp = bossEntity != null ? bossEntity.CurrentHp : resolvedBossMaxHp;
             float maxBreak = bossEntity != null ? bossEntity.MaxBreakGauge : 100f;
-            float curBreak = bossEntity != null ? bossEntity.CurrentBreakGauge : 0f;
+            float curBreak = bossEntity != null ? bossEntity.CurrentBreakGauge : maxBreak;
 
             HostSession = new HostCombatSession();
             HostSession.StartSession(

@@ -38,7 +38,7 @@ namespace Game.Networking.Server.Session
             CurrentHp = MaxHp;
             CurrentShield = shield;
             MaxBreakGauge = maxBreakGauge > 0f ? maxBreakGauge : 100f;
-            CurrentBreakGauge = 0f;
+            CurrentBreakGauge = MaxBreakGauge;
             IsBroken = false;
             BreakStunRemaining = 0f;
             CurrentIntentId = string.Empty;

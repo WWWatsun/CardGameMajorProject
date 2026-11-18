@@ -47,14 +47,14 @@ namespace Game.Networking.Server.Session
             Boss = new BossSessionState("boss_1", "Default Boss", 2000, 100, 100f);
         }
 
-        public void StartSession(string bossId = "boss_1", string bossName = "Raid Boss", int bossHp = 2000, int bossShield = 100, float maxBreak = 100f, int currentHp = -1, float currentBreak = 0f)
+        public void StartSession(string bossId = "boss_1", string bossName = "Raid Boss", int bossHp = 2000, int bossShield = 100, float maxBreak = 100f, int currentHp = -1, float currentBreak = -1f)
         {
             Boss = new BossSessionState(bossId, bossName, bossHp, bossShield, maxBreak);
             if (currentHp >= 0)
             {
                 Boss.CurrentHp = currentHp;
             }
-            if (currentBreak > 0f)
+            if (currentBreak >= 0f)
             {
                 Boss.CurrentBreakGauge = currentBreak;
             }
@@ -273,7 +273,7 @@ namespace Game.Networking.Server.Session
                     {
                         Boss.IsBroken = false;
                         Boss.BreakStunRemaining = 0f;
-                        Boss.CurrentBreakGauge = 0f; // Reset Break Gauge sau khi hồi tỉnh
+                        Boss.CurrentBreakGauge = Boss.MaxBreakGauge; // Reset Break Gauge về Max sau khi hồi tỉnh
 
                         EmitEvent(new CombatEventDto(
                             CombatEventType.BossBreakRecovered,
@@ -794,7 +794,7 @@ namespace Game.Networking.Server.Session
         /// <summary>
         /// Tìm PlayerSessionState theo EntityId, hỗ trợ fallback theo pattern "player_{clientId}".
         /// </summary>
-        private PlayerSessionState FindPlayerByEntityId(string entityId)
+        public PlayerSessionState FindPlayerByEntityId(string entityId)
         {
             if (string.IsNullOrEmpty(entityId)) return null;
             foreach (var p in _players.Values)
@@ -807,6 +807,11 @@ namespace Game.Networking.Server.Session
                 string idPart = entityId.Substring(7);
                 if (ulong.TryParse(idPart, out ulong cid) && _players.TryGetValue(cid, out var player))
                     return player;
+            }
+            // Fallback: Nếu chỉ có 1 Player trong Session và entityId là player_hero / player
+            if (_players.Count == 1 && (entityId.Equals("player_hero", StringComparison.OrdinalIgnoreCase) || entityId.Equals("player", StringComparison.OrdinalIgnoreCase)))
+            {
+                foreach (var p in _players.Values) return p;
             }
             return null;
         }
