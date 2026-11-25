@@ -1,0 +1,771 @@
+\documentclass[12pt,a4paper]{report}
+
+% ==================== FONT & LANGUAGE (XeLaTeX) ====================
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setmonofont[Scale=0.86]{Consolas}
+
+% ==================== PAGE LAYOUT & SPACING ====================
+\usepackage[left=3.5cm,right=2.0cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% ==================== MATH, TABLES & GRAPHICS ====================
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+
+% ==================== HEADER, FOOTER & HYPERREF ====================
+\usepackage{fancyhdr}
+\usepackage[hidelinks,unicode]{hyperref}
+
+% ==================== STANDARD ENGLISH LABELS ====================
+\renewcommand{\bibname}{References}
+
+% ==================== PAGE STYLE ====================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape Networking Architecture Report -- Graduation Thesis}
+\fancyhead[R]{\small\itshape Real-Time Online Role-Playing Card Game}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+\setlength{\headheight}{15pt}
+\sloppy
+
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+
+% Helper macros for inline technical identifiers and compact table identifiers
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\tcode}[1]{\texttt{\scriptsize #1}}
+
+\begin{document}
+
+% ==================== COVER PAGE ====================
+\begin{titlepage}
+    \centering
+    {\large\bfseries UNDERGRADUATE GRADUATION THESIS \par}
+    \vspace{0.3cm}
+    {\large SOFTWARE ENGINEERING / GAME DEVELOPMENT TRACK \par}
+    \vspace{2.6cm}
+
+    {\normalsize IN-DEPTH TECHNICAL REPORT: MULTIPLAYER NETWORKING SUBSYSTEM \par}
+    \vspace{0.6cm}
+
+    {\LARGE\bfseries BUILDING A REAL-TIME ONLINE ROLE-PLAYING CARD GAME \par}
+    \vspace{0.6cm}
+    {\large\itshape Host-Authoritative Networking Architecture, UDP LAN Room Discovery, Server-Side Validation Gatekeeper, and Real-Time State Reconciliation \par}
+
+    \vfill
+    {\normalsize November 2026 \par}
+\end{titlepage}
+
+% ==================== ABSTRACT ====================
+\chapter*{Preface and Technical Abstract}
+\addcontentsline{toc}{chapter}{Preface and Technical Abstract}
+
+This report presents a comprehensive architectural analysis, protocol specification, component design breakdown, and verification study of the multiplayer networking subsystem for the graduation thesis project \textbf{``Building a Real-Time Online Role-Playing Card Game''}. Unlike traditional turn-based collectible card games that exchange discrete, sequential turn messages, this project addresses a substantially more demanding distributed systems challenge: \textbf{real-time cooldown-driven co-operative combat (PvE Co-op for 2--4 players)} combined with multi-wave enemy encounters and a Boss driven dynamically by a Behavior Tree (\code{Unity.Behavior}).
+
+To simultaneously achieve \textit{low client responsiveness latency}, \textit{strict cross-client state consistency}, and \textit{robust server-side anti-cheat enforcement}, the networking subsystem employs a layered \textbf{Host-Authoritative (Listen-Server)} architecture. All core server state containers and combat simulation rules (\code{HostCombatSession}, \code{ActionValidator}, \code{ServerCombatEngine}, and the session state models) are implemented in pure C\# independently of Unity's scene object lifecycle through two dependency-inversion query interfaces, \code{IPlayerSessionQuery} and \code{ITargetQuery}. This architectural boundary enables both deterministic 30~Hz real-time execution over FishNet + Tugboat during active gameplay and fast in-memory execution of 25 automated headless unit tests without loading Unity Scenes or opening physical network sockets.
+
+Across seven chapters, this report documents the five-layer networking architecture, the custom binary UDP LAN discovery protocol, all 11 FishNet \code{IBroadcast} channels, component responsibilities and engineering rationales across the Discovery, Transport Connection, Validation, Server Session, and Reconciliation layers, cross-module integrations across gameplay and UI systems, automated headless test coverage, and the technical justification demonstrating why this subsystem satisfies undergraduate graduation thesis standards.
+
+% ==================== TABLE OF CONTENTS ====================
+\tableofcontents
+\listoffigures
+\listoftables
+
+% ==============================================================================
+% CHAPTER 1
+% ==============================================================================
+\chapter{Problem Overview and Networking System Requirements}
+
+\section{Domain Characteristics of a Real-Time Co-op Card RPG}
+
+In mainstream digital card games (such as \textit{Slay the Spire}, \textit{Hearthstone}, or classic turn-based deckbuilders), combat state transitions occur exclusively at discrete turn boundaries. Consequently, turn-based networking rarely encounters continuous timer drift, concurrent multi-actor contention on shared targets, or action latency grace windows.
+
+By contrast, as defined in the project's functional specification and realized in its multiplayer implementation, this game imposes four demanding real-time requirements:
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{Cooldown-Driven Real-Time Combat (Initial Cooldown):} Each player manages up to 5 cards in hand drawn from a 20-card combat deck. Every drawn card begins with an \textit{Initial Cooldown} timer that counts down continuously in real time ($\Delta t$). Once ready, any card may be played immediately without waiting for teammates or turn exchanges.
+    \item \textbf{Simultaneous 2--4 Player LAN Co-operation:} Up to four players share a real-time arena, concurrently casting offensive, defensive, healing, damage-redirection (\code{DamageRedirect}), and counter-reflection (\code{Thorns}) cards against active enemy waves and an autonomous Boss.
+    \item \textbf{Multi-Scene Roguelike Progression:} Party state must persist and remain synchronized across distinct game stages: the \textit{Lobby} and room browser, the \textit{Deck Selection} screen, procedural party route voting inside \code{MapSelectionUI}, rest healing nodes (\code{RestingNode}), and active \textit{Wave Combat} and \textit{Boss Encounter} arenas.
+    \item \textbf{Extensibility for Autonomous AI Teammates:} Every player command is encapsulated within a hardware-agnostic \code{IGameAction} contract evaluated by \code{HostCombatSession}, allowing future AI agents (Behavior Tree or Reinforcement Learning bots) to submit validated actions through the same server pipeline as human players.
+\end{enumerate}
+
+\section{Functional and Non-Functional Networking Requirements}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Functional and non-functional requirements for the networking subsystem}
+\label{tab:requirements}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.8cm}X@{}}
+\toprule
+Requirement Area & Technical Specification \\
+\midrule
+LAN Room Discovery & Automatically detect open game sessions on local networks without manual IP configuration; span multiple physical network adapters, expire unreachable hosts, and announce clean room closures immediately. \\
+\addlinespace
+Connection \& Scene Lifecycle & Resolve UDP port collisions dynamically; synchronize 1--4 party rosters, readiness flags, leader selections, and atomic multi-client scene transitions. \\
+\addlinespace
+Authoritative State Sync & Maintain the Host as the Single Source of Truth stepping at 30~Hz, broadcasting compact global snapshots (\code{GameSnapshotDto}) to reconcile all connected clients. \\
+\addlinespace
+Security \& Validation & Prohibit clients from dictating damage figures or drawing replacement cards locally. The server enforces guards against Replay Attacks, Client Impersonation, Packet Flooding, Crowd Control, Cooldowns, Card Ownership, and Cast Range. \\
+\addlinespace
+Headless Testability & Decouple core server logic from Unity Scenes and scene objects so combat calculations and security gates execute deterministically in memory. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Technology Stack}
+
+Based on the project configuration and package dependencies, the multiplayer subsystem operates on the technology stack summarized in Table~\ref{tab:techstack}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Core technology stack and networking dependencies}
+\label{tab:techstack}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.1cm}X@{}}
+\toprule
+Component & Version / Identifier & System Responsibility \\
+\midrule
+Unity Engine & \code{6000.3.8f1} & Core runtime engine, scene management, and uGUI interface framework (\tcode{com.unity.ugui 2.0.0}). \\
+\addlinespace
+FishNet + Tugboat & \tcode{com.firstgeargames.\allowbreak fishnet} & Reliable and unreliable UDP transport, connection authentication, synchronized scene transitions, and binary \code{IBroadcast} serialization. \\
+\addlinespace
+System.Net.Sockets & .NET Standard BCL & Non-blocking UDP socket layer powering pre-connection LAN discovery in \tcode{LanRoomDiscoveryService}. \\
+\addlinespace
+Unity Behavior & \tcode{com.unity.behavior 1.0.16} & Controls Boss Behavior Trees; restricted dynamically by \code{NetworkHUD} to execute solely on the authoritative Host. \\
+\addlinespace
+ParrelSync & \tcode{com.veriorpies.\allowbreak parrelsync} & Multi-instance Editor cloning workflow supported via local active-port discovery for rapid multi-client verification. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% CHAPTER 2
+% ==============================================================================
+\chapter{Overall Networking Architecture}
+
+\section{Host-Authoritative (Listen-Server) Model and Five-Layer Structure}
+
+Designed for 2--4 player PC LAN co-operative gameplay without requiring dedicated cloud servers, the system implements a \textbf{Host-Authoritative (Listen-Server)} topology rather than peer-to-peer client trust:
+\begin{itemize}[leftmargin=1.5cm]
+    \item The room creator's machine acts simultaneously as the \textbf{Authoritative Server} and as the \textbf{Local Client} representing the host player within a single runtime process.
+    \item Joining peers connect to the Host's UDP gameplay port as \textbf{Remote Clients}. Every authoritative mutation to entity health, shields, Break gauges, active status effects, enemy rosters, and player hands is resolved strictly on the Host inside \code{HostCombatSession}.
+    \item The Networking module is organized into \textbf{five decoupled architectural layers} integrating cleanly with gameplay controllers and UI views across the project.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.8cm and 1.2cm,
+    box/.style={draw=blue!55!black, rounded corners=3pt, fill=white, minimum width=4.1cm, minimum height=0.95cm, align=center, font=\footnotesize\ttfamily, thick},
+    purebox/.style={draw=teal!60!black, rounded corners=3pt, fill=teal!6, minimum width=4.1cm, minimum height=0.95cm, align=center, font=\footnotesize\ttfamily, thick},
+    gpbox/.style={draw=orange!60!black, rounded corners=3pt, fill=orange!6, minimum width=4.0cm, minimum height=0.9cm, align=center, font=\footnotesize\ttfamily, thick},
+    arrow/.style={-{Stealth[length=2.5mm]}, thick, draw=black!75},
+    darrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick, draw=blue!70!black}
+]
+    % Layer 1 & 2 (Top)
+    \node[box] (lobby) {LobbyNetworkController\\NetworkHUD};
+    \node[box, right=1.5cm of lobby] (ncm) {NetworkConnectionManager\\(Host/Client/Port/Scene)};
+    \node[box, right=1.5cm of ncm] (lds) {LanRoomDiscoveryService\\(UDP Port 47777)};
+
+    % Layer 3 (Middle)
+    \node[box, below=1.4cm of ncm] (nad) {NetworkActionDispatcher\\(11 FishNet IBroadcast)};
+    \node[purebox, right=1.5cm of nad] (contracts) {Contracts \& DTOs\\(IGameAction, GameSnapshotDto)};
+
+    % Layer 4 & 5 (Bottom)
+    \node[box, below=1.4cm of lobby] (ncb) {NetworkCombatBridge\\(Client Reconciliation)};
+    \node[purebox, below=1.4cm of nad] (hcs) {HostCombatSession\\(30 Hz Tick, ITargetQuery)};
+    \node[purebox, right=1.5cm of hcs] (valeng) {ActionValidator (6 Gates)\\ServerCombatEngine \& States};
+
+    % Gameplay Hooks (Very bottom)
+    \node[gpbox, below=1.3cm of ncb] (gpclient) {PlayerDeckController\\MapSelectionUI / DeckBuilderView};
+    \node[gpbox, below=1.3cm of hcs] (gpserver) {EnemyWaveManager / BossCombatEntity\\RestingNode / DeckSelectionController};
+
+    % Arrows
+    \draw[arrow] (lobby) -- node[above, font=\scriptsize]{StartHost/Client} (ncm);
+    \draw[darrow] (ncm) -- node[above, font=\scriptsize]{UDP Beacon} (lds);
+    \draw[arrow] (ncm) -- node[right, font=\scriptsize]{Init \& Room Sync} (nad);
+    \draw[arrow] (ncm.south east) -- node[right, pos=0.35, font=\scriptsize]{Owns} (hcs.north west);
+    \draw[darrow] (nad) -- (contracts);
+    \draw[darrow] (ncb) -- node[above, font=\scriptsize]{Action / Reject} (nad);
+    \draw[darrow] (nad) -- node[right, font=\scriptsize]{Process / Snapshot} (hcs);
+    \draw[darrow] (hcs) -- node[above, font=\scriptsize]{Validate \& Calc} (valeng);
+    \draw[darrow] (ncb) -- (gpclient);
+    \draw[arrow] (gpserver) -- node[right, font=\scriptsize]{Host Sync} (hcs);
+\end{tikzpicture}%
+}
+\caption{Five-layer networking architecture and cross-module Gameplay/UI integration points}
+\label{fig:network-architecture}
+\end{figure}
+
+\section{Pure C\# Domain Separation and Architectural Trade-Offs}
+
+A defining engineering strategy of this project is isolating authoritative simulation state from Unity's scene hierarchy while routing all network communication through a centralized \code{IBroadcast} message bus rather than decentralized per-object RPC scripts.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Design trade-offs between conventional Unity networking and this thesis architecture}
+\label{tab:architecture-tradeoffs}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.2cm}p{5.0cm}X@{}}
+\toprule
+Dimension & Conventional Approach & Chosen Architecture \& Rationale \\
+\midrule
+RPC Messaging Topology & Attach networked components with per-object Server/Observer RPCs across individual cards, enemies, and UI panels. & Uses a single \textbf{Centralized Broadcast Bus} (\code{NetworkActionDispatcher}) on a persistent coordinator. Eliminates dropped RPCs and spawn-ordering race conditions across multi-scene transitions (\textit{Lobby} $\rightarrow$ \textit{Deck Selection} $\rightarrow$ \textit{Wave Combat}). \\
+\addlinespace
+State Ownership & Bind synchronized fields directly onto scene combat components mixed with rendering state. & Encapsulates authoritative game truth inside pure C\# state models (\code{PlayerSessionState}, \code{BossSessionState}, \code{EnemySessionState}) managed by \code{HostCombatSession}. Enables headless verification and prevents visual effects from corrupting combat truth. \\
+\addlinespace
+Security Gatekeeping & Perform ad-hoc conditional validation inside client UI handlers. & Centralizes six ordered anti-cheat gates inside \code{ActionValidator} behind abstract query interfaces (\code{IPlayerSessionQuery}, \code{ITargetQuery}), making every security rule independently testable. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% CHAPTER 3
+% ==============================================================================
+\chapter{Transport Protocols, Data Contracts, and Runtime Workflows}
+
+\section{Custom Binary UDP LAN Discovery Protocol}
+
+Prior to establishing a FishNet transport handshake, \code{LanRoomDiscoveryService} operates a lightweight binary UDP discovery protocol on port \code{47777} (\code{DiscoveryPort}). Each datagram is bounded to \code{1024} bytes (\code{MaxPacketSize}) and prefixed with a 32-bit protocol magic identifier (\code{0x4347524D}, ASCII \code{"CGRM"}) alongside schema version \code{1} (\code{ProtocolVersion}), ensuring immediate rejection of unrelated broadcast traffic on shared LANs.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Binary packet layout for the UDP LAN Discovery protocol}
+\label{tab:udp-packet}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.0cm}p{2.2cm}p{2.6cm}X@{}}
+\toprule
+Field & Type & Size & Protocol Semantics \\
+\midrule
+Magic & \code{int32} & 4 bytes & Fixed signature \code{0x4347524D} authenticating packets belonging to this discovery protocol. \\
+ProtocolVersion & \code{byte} & 1 byte & Protocol revision tag (version \code{1}). \\
+PacketType & \code{byte} & 1 byte & Message classifier: \code{Query} (code 1, client scan), \code{Advertisement} (code 2, host beacon), or \code{Goodbye} (code 3, host shutdown). \\
+RoomId & \code{Text} & $\le 1 + 96$ bytes & Unique room identifier serialized as a 1-byte length prefix followed by UTF-8 bytes (capped at \code{96} bytes). \\
+Advertisement Payload & Strings + Integers & Variable & Included for Advertisement beacons: encodes \code{RoomName}, \code{GameplayPort}, \code{PlayerCount}, \code{MaxPlayers}, \code{Mode}, and room \code{State}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Protocol intervals and room expiration rely on three timing policies:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Query Interval (2.0 seconds):} Browsing clients broadcast discovery queries every \code{2.0} seconds while viewing the room browser.
+    \item \textbf{Advertisement Interval (1.5 seconds):} Active hosts emit room beacons every \code{1.5} seconds, supplemented by immediate responses whenever a query arrives or player count changes.
+    \item \textbf{Room Time-to-Live (5.0 seconds):} Cached rooms automatically expire from client lists via \code{ExpireRooms} if no fresh beacon is received within \code{5.0} seconds.
+\end{itemize}
+
+\section{FishNet IBroadcast Message Catalog}
+
+All gameplay and lobby messaging after transport handshake flows through 11 typed \code{IBroadcast} structures managed by \code{NetworkActionDispatcher}, compiled into compact binary readers and writers by FishNet.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Catalog of the 11 FishNet IBroadcast messages in NetworkActionDispatcher}
+\label{tab:broadcasts}
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily\footnotesize\raggedright\arraybackslash}p{4.6cm}p{2.4cm}X@{}}
+\toprule
+Broadcast Struct & Direction & Payload and Operational Role \\
+\midrule
+RegisterHandBroadcast & Client $\rightarrow$ Server & Uploads the client's initial 5-card hand (\code{CardIds}, \code{InstanceIds}, \code{Cooldowns}) upon combat initialization. \\
+\addlinespace
+PlayCardBroadcast & Client $\rightarrow$ Server & Transmits a \code{PlayCardAction} contract requesting card activation against a target. \\
+\addlinespace
+ActionRejectedBroadcast & Server $\rightarrow$ Client & Unicast error notification (\code{Reason}) returned solely to the client whose action failed validation. \\
+\addlinespace
+SnapshotBroadcast & Server $\rightarrow$ All & Distributes authoritative global \code{GameSnapshotDto} world state and tick combat events. \\
+\addlinespace
+RoomMembersBroadcast & Server $\rightarrow$ All & Synchronizes the active \code{ClientIds} roster across all room participants. \\
+\addlinespace
+DeckSelectionBroadcast & Client $\rightarrow$ Server & Reports local Leader index (\code{LeaderIndex}) and lobby readiness (\code{IsReady}). \\
+\addlinespace
+SyncDeckSelectionsBroadcast & Server $\rightarrow$ All & Broadcasts synchronized player roster, Leader selections, and readiness arrays to update lobby UI. \\
+\addlinespace
+RequestStateBroadcast & Client $\rightarrow$ Server & Pull-on-demand state recovery supporting five request modes: room roster, deck selections, debug enemy summon, map state, and snapshot refresh. \\
+\addlinespace
+MapStateBroadcast & Server $\rightarrow$ All & Synchronizes deterministic \code{MapSeed}, map visibility, active node ID, current floor, and voting countdown timer. \\
+\addlinespace
+DeckEditingStatusBroadcast & Client $\rightarrow$ Server & Signals when a participant enters or leaves the Deck Builder interface. \\
+\addlinespace
+SyncDeckEditingStatusBroadcast & Server $\rightarrow$ All & Broadcasts the active set of editing client IDs to freeze map timers and prevent premature combat launches. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Action Contracts and State Transfer Objects (DTOs)}
+
+\subsection{Action Contracts}
+
+Every user command or future AI bot decision conforms to the stateless \code{IGameAction} interface:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \code{ActionId} (\code{Guid}): Globally unique identifier ensuring idempotency and blocking Replay Attacks.
+    \item \code{ClientTick}: Sender tick index recorded at command dispatch for latency diagnostics.
+    \item \code{SenderClientId}: Network sender identifier, always overwritten on the Host from FishNet's authenticated transport connection to eliminate Client Impersonation.
+    \item \code{ActionType} (\code{GameActionType}): Enumerates intent categories: \code{None}, \code{PlayCard}, \code{CastLeaderSkill}, and \code{PassTurnOrDiscard}.
+\end{itemize}
+
+Within this contract hierarchy, \code{PlayCardAction} encapsulates \code{CardInstanceId}, static card fallback \code{CardId}, slot index fallback \code{HandIndex}, \code{TargetEntityId}, and ground target \code{TargetPosition}. Companion structures include \code{PassTurnOrDiscardAction} (identifying a hand card to discard) and \code{CastLeaderSkillAction} (specifying leader skill ID and target parameters).
+
+\subsection{Flat State DTOs}
+
+To avoid reference cycles and minimize heap allocations at 30~Hz broadcast frequency, network synchronization payloads use flat value-oriented Data Transfer Objects summarized in Table~\ref{tab:dtos}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Summary of the 8 state-transfer DTOs}
+\label{tab:dtos}
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily\footnotesize\raggedright\arraybackslash}p{4.3cm}X@{}}
+\toprule
+DTO Name & Fields and Synchronization Role \\
+\midrule
+GameSnapshotDto & Carries \code{ServerTick}, \code{ServerTime}, \code{Players} array, \code{Boss} snapshot, \code{Enemies} array, and queued \code{Events}. \\
+\addlinespace
+PlayerNetworkDto & Carries \code{ClientId}, \code{EntityId}, \code{PlayerName}, HP/MaxHp, Shield, liveness flag, pile counts, hand card snapshots, and active statuses. \\
+\addlinespace
+HandCardNetworkDto & Carries \code{InstanceId}, \code{CardId}, \code{CardName}, \code{CurrentInitialCooldown}, \code{TotalInitialCooldown}, and readiness flag. \\
+\addlinespace
+BossNetworkDto & Carries \code{EntityId}, \code{BossName}, HP/MaxHp, Shield, \code{CurrentBreakGauge}, \code{MaxBreakGauge}, broken state, stun remaining, intent ID, attack timers, and statuses. \\
+\addlinespace
+EnemyNetworkDto & Carries \code{EntityId}, \code{DataId}, \code{EnemyName}, tier (\code{Creep}, \code{Elite}, or \code{Boss}), HP, Shield, Break gauge, coordinates, color tint, and scale. \\
+\addlinespace
+CombatEventDto & Encodes discrete events across nine \code{CombatEventType} categories (\code{DamageDealt}, \code{HealApplied}, \code{ShieldApplied}, \code{StatusApplied}, \code{StatusRemoved}, \code{CardPlayed}, \code{BossBreakTriggered}, \code{BossBreakRecovered}, \code{EntityDied}) along with source, target, magnitude, and world position. \\
+\addlinespace
+StatusEffectNetworkDto & Carries \code{StatusType}, \code{RemainingDuration}, stack count, and modifier value. \\
+\addlinespace
+RoomAdvertisementDto & LAN discovery payload exposing room identity, host endpoint, player occupancy, mode, status, and computed \code{IsJoinable} eligibility. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{End-to-End Runtime Workflow}
+
+A complete multiplayer playthrough progresses through four tightly coordinated operational stages:
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{LAN Discovery \& Matchmaking (\textit{Lobby}):} The Host initializes the server via \code{StartHost}, claims an available UDP port, and begins LAN advertising. Browsing clients inspect discovered \code{IsJoinable} rooms via \code{LanRoomDiscoveryService} and connect using \code{StartClient}.
+    \item \textbf{Preparation \& Deterministic Map Progression:} The Host triggers synchronized scene loading (\code{LoadNetworkScene}) into preparation and combat arenas. Inside \code{MapSelectionUI}, the Host shares a deterministic \code{MapSeed} and timer via \code{MapStateBroadcast}; whenever any player opens \code{DeckBuilderView}, the server pauses map timers until deck editing finishes.
+    \item \textbf{Combat Scene Binding:} Upon loading a battle arena, \code{NetworkConnectionManager} links local scene actors and deck controllers to \code{NetworkCombatBridge}, and each client invokes \code{RegisterClientHandToServer} to establish its authoritative starting hand inside \code{HostCombatSession}.
+    \item \textbf{Real-Time Action Validation \& Snapshot Reconciliation Loop:} During battle, every card cast follows the validated closed-loop pipeline illustrated in Figure~\ref{fig:playcard-sequence}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    actor/.style={draw=black!75, fill=blue!6, rounded corners=2pt, minimum width=2.5cm, minimum height=0.8cm, align=center, font=\scriptsize\bfseries},
+    lifeline/.style={dashed, draw=black!45},
+    msg/.style={-{Stealth[length=2.2mm]}, thick, draw=black!85},
+    ret/.style={-{Stealth[length=2.2mm]}, dashed, thick, draw=teal!60!black},
+    rej/.style={-{Stealth[length=2.2mm]}, dashed, thick, draw=red!70!black}
+]
+    % Actors
+    \node[actor] (ui) {Client UI /\\DeckController};
+    \node[actor, right=1.0cm of ui] (ncb) {NetworkCombat\\Bridge};
+    \node[actor, right=1.0cm of ncb] (nad) {NetworkAction\\Dispatcher};
+    \node[actor, right=1.0cm of nad] (hcs) {HostCombat\\Session};
+    \node[actor, right=1.0cm of hcs] (val) {ActionValidator\\\& Engine};
+
+    % Lifelines
+    \foreach \n in {ui, ncb, nad, hcs, val} {
+        \draw[lifeline] (\n.south) -- ++(0,-10.2cm);
+    }
+
+    % Steps
+    \draw[msg] ([yshift=-0.7cm]ui.south) -- node[above, font=\scriptsize]{\code{TryPlayCard} (consume without local draw)} ([yshift=-0.7cm]ncb.south);
+    \draw[msg] ([yshift=-1.4cm]ncb.south) -- node[above, font=\scriptsize]{\code{SubmitPlayCard} (mark pending grace window)} ([yshift=-1.4cm]nad.south);
+    \draw[msg] ([yshift=-2.2cm]nad.south) -- node[above, font=\scriptsize]{\code{PlayCardBroadcast} $\rightarrow$ Host enforces sender ID} ([yshift=-2.2cm]hcs.south);
+    \draw[msg] ([yshift=-3.0cm]hcs.south) -- node[above, font=\scriptsize]{\code{ValidateAction} (6 security gates)} ([yshift=-3.0cm]val.south);
+
+    % Reject branch
+    \draw[rej] ([yshift=-4.0cm]val.south) -- node[above, font=\scriptsize, text=red!75!black]{Invalid (ErrorCode \& Reason)} ([yshift=-4.0cm]hcs.south);
+    \draw[rej] ([yshift=-4.7cm]hcs.south) -- node[above, font=\scriptsize, text=red!75!black]{\code{ActionRejectedBroadcast} (Target Client)} ([yshift=-4.7cm]nad.south);
+    \draw[rej] ([yshift=-5.3cm]nad.south) -- node[above, font=\scriptsize, text=red!75!black]{\code{NotifyActionRejected}} ([yshift=-5.3cm]ncb.south);
+
+    % Valid branch
+    \draw[ret] ([yshift=-6.4cm]val.south) -- node[above, font=\scriptsize, text=teal!70!black]{Approved $\rightarrow$ \code{ServerCombatEngine} \& Server Draw} ([yshift=-6.4cm]hcs.south);
+    \draw[msg] ([yshift=-7.3cm]hcs.south) -- node[above, font=\scriptsize]{\code{GenerateSnapshot} (instant or 30 Hz tick)} ([yshift=-7.3cm]nad.south);
+    \draw[msg] ([yshift=-8.2cm]nad.south) -- node[above, font=\scriptsize]{\code{SnapshotBroadcast} $\rightarrow$ All Clients} ([yshift=-8.2cm]ncb.south);
+    \draw[ret] ([yshift=-9.1cm]ncb.south) -- node[above, font=\scriptsize, text=teal!70!black]{\code{ValidateAndReconcileState} + VFX/SFX} ([yshift=-9.1cm]ui.south);
+\end{tikzpicture}%
+}
+\caption{Sequence diagram of card execution, server-side validation, and snapshot reconciliation}
+\label{fig:playcard-sequence}
+\end{figure}
+
+% ==============================================================================
+% CHAPTER 4
+% ==============================================================================
+\chapter{Architectural Breakdown of Core Networking Modules}
+
+This chapter examines each core component of the networking subsystem with emphasis on architectural purpose, key operations, and the engineering rationale behind non-trivial design choices.
+
+\section{UDP LAN Discovery Layer: \code{LanRoomDiscoveryService}}
+
+\subsection{Purpose and Design Rationale}
+Without an external cloud matchmaking backend, players on local Wi-Fi or university lab networks cannot know a host's dynamic IP address beforehand. \code{LanRoomDiscoveryService} delivers zero-configuration peer discovery prior to FishNet connection setup using two deliberate reliability safeguards:
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{Per-Adapter Directed Subnet Broadcasting:} On developer workstations running virtual adapters (VMware, VirtualBox, WSL, or VPN tunnels), operating systems frequently route the limited broadcast address \code{255.255.255.255} onto virtual interfaces with lower routing metrics. Therefore, \code{GetBroadcastAddresses} enumerates every active non-loopback network interface and computes its directed subnet broadcast address via $\text{Broadcast} = \text{IP} \lor (\neg \text{SubnetMask})$.
+    \item \textbf{Non-Exclusive Port Reuse:} UDP port \code{47777} is opened with socket address reuse enabled, permitting both a Host and cloned local client instances (via ParrelSync) to discover rooms simultaneously on the same workstation without bind collisions.
+\end{enumerate}
+
+\subsection{Core Operations}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.8cm}>{\raggedright\arraybackslash\small}p{9.6cm}@{}}
+\caption{Key operations in \code{LanRoomDiscoveryService}} \label{tab:discovery-funcs} \\
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endhead
+\code{StartBrowsing / StopBrowsing} & Allocates non-blocking browse sockets, sends an immediate initial Query to eliminate cold-start waiting delays, and releases buffers cleanly when leaving the browser. \\
+\code{StartAdvertising / UpdateAdvertisement} & Binds the discovery port on Host, publishes initial room metadata, and triggers immediate re-broadcasts whenever occupancy or session status changes. \\
+\code{StopAdvertising} & Emits an active \code{Goodbye} packet before socket teardown so browsing clients evict closed rooms immediately instead of waiting out the 5-second timeout. \\
+\code{ReceivePackets / DecodeAndHandle} & Drains pending datagrams in non-blocking mode, authenticates protocol magic header and version, and routes Query, Advertisement, and Goodbye handlers. \\
+\code{SendQuery / SendAdvertisement} & Serializes compact binary packets under the 1,024-byte ceiling and dispatches them either unicast to querying peers or across all subnet broadcast targets. \\
+\code{GetBroadcastAddresses} & Enumerates active network interfaces, excludes loopback and tunnel interfaces, computes per-subnet directed broadcasts, and appends global broadcast fallback. \\
+\code{ExpireRooms} & Prunes unreachable room records whose timestamp age exceeds the 5-second Time-to-Live and fires UI removal events. \\
+\bottomrule
+\end{longtable}
+
+\section{Connection Orchestration \& Broadcast Bus}
+
+\subsection{\code{NetworkConnectionManager}}
+
+\subsubsection{Purpose and Design Rationale}
+\code{NetworkConnectionManager} acts as a persistent cross-scene lifecycle orchestrator managing transport setup, port collision avoidance, synchronized scene transitions, and the Host's 30~Hz simulation loop. Three key resilience mechanisms address real-world deployment edge cases:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Dynamic Port Conflict Resolution (\code{ResolveAvailablePort}):} Before starting FishNet's Tugboat transport on default port \code{25303}, the Host tests UDP port availability directly via \code{IsPortAvailable}. If the port is occupied, it scans upward for the next open port and records the active port locally (\code{SaveActiveHostPort}) so dual-window Editor tests automatically connect to the right endpoint.
+    \item \textbf{Physical LAN Address Prioritization (\code{GetLocalIpAddress}):} Filters local interfaces to prefer physical LAN ranges (\code{192.168.x.x}, \code{10.x.x.x}) over virtual VPN/WSL subnets or link-local \code{169.254.x.x} addresses.
+    \item \textbf{Automated Combat Scene Binding:} Automatically intercepts Unity scene load events to bind player entities, Boss controllers, and deck systems into \code{NetworkCombatBridge} and upload opening hands to the server.
+\end{itemize}
+
+\subsubsection{Core Operations}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.8cm}>{\raggedright\arraybackslash\small}p{9.6cm}@{}}
+\caption{Key operations in \code{NetworkConnectionManager}} \label{tab:ncm-funcs} \\
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endhead
+\code{EnsureNetworkComponentsInitialized} & Bootstraps FishNet's \code{NetworkManager}, Tugboat transport, \code{NetworkActionDispatcher}, and \code{NetworkCombatBridge} if absent from the initial scene. \\
+\code{IsPortAvailable / ResolveAvailablePort} & Verifies UDP availability before server startup and allocates consecutive free ports dynamically when conflicts occur. \\
+\code{SaveActiveHostPort / GetLastActiveHostPort} & Persists and retrieves the active host port cleanly to support seamless multi-instance Editor testing via \code{IsParrelSyncClone}. \\
+\code{GetLocalIpAddress / TryResolveEndpoint} & Extracts the host's reliable physical LAN IPv4 address for UI sharing and parses user-entered host:port strings for direct connection. \\
+\code{StartHost / StartClient / Disconnect} & Initializes \code{HostCombatSession}, wires snapshot broadcasts, opens server/client transport channels, manages LAN advertisement state, and tears down cleanly on exit. \\
+\code{LoadNetworkScene} & Executes atomic server-driven scene transitions across all room participants (falling back transparently to local scene loading in offline mode). \\
+\code{HandleClientConnected / HandleClientDisconnected} & Synchronizes room rosters, provisions or evicts player sessions in \code{HostCombatSession}, and prunes stale deck selection state when members leave. \\
+\code{BindCombatSceneEntities} & Binds scene combat actors and deck controllers to \code{NetworkCombatBridge} upon entering combat arenas and triggers client hand registration. \\
+\bottomrule
+\end{longtable}
+
+\subsection{\code{NetworkActionDispatcher}}
+
+\subsubsection{Purpose and Design Rationale}
+\code{NetworkActionDispatcher} implements a centralized \textbf{Broadcast Message Bus} insulating gameplay and UI controllers from FishNet transport internals. Its primary security boundary resides at the server action receiver (\code{OnServerPlayCard} and \code{ProcessActionOnHost}): regardless of whatever client identifier a received payload might claim, the Host unconditionally overwrites \code{SenderClientId} with FishNet's connection-verified sender ID, guaranteeing immunity against client identity spoofing.
+
+\subsubsection{Core Operations}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.8cm}>{\raggedright\arraybackslash\small}p{9.6cm}@{}}
+\caption{Key operations in \code{NetworkActionDispatcher}} \label{tab:nad-funcs} \\
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endhead
+\code{EnsureBroadcastsRegistered} & Registers paired server and client broadcast handlers for all 11 \code{IBroadcast} packet types with FishNet. \\
+\code{RegisterClientHandToServer / OnServerRegisterHand} & Synchronizes each client's opening 5-card hand to \code{HostCombatSession} on scene entry and responds with an authoritative world snapshot. \\
+\code{RequestRoomMembers / RequestSnapshot / RequestMapState} & Pull-on-demand client helpers invoking \code{OnServerRequestState} so late-joining or freshly transitioned clients immediately re-sync missing state. \\
+\code{SendPlayCardAction / OnServerPlayCard / ProcessActionOnHost} & Dispatches \code{PlayCardAction} payloads, enforces transport-authenticated sender identity on the Host, invokes session validation, and unicasts \code{ActionRejectedBroadcast} on rule violation. \\
+\code{HandleServerSnapshotGenerated / OnClientSnapshot} & Broadcasts global state snapshots from Host and forwards incoming snapshots into \code{NetworkCombatBridge} on clients. \\
+\code{BroadcastMapState / OnClientMapState} & Distributes procedural map seeds, open state, active node, and countdown timers to synchronize party exploration. \\
+\code{SubmitDeckSelection / BroadcastCurrentDeckSelections} & Coordinates Leader picks and Ready toggles across teammates in Lobby and Deck Selection screens. \\
+\code{SubmitDeckEditingStatus / UpdateServerEditingPlayer} & Tracks which teammates are actively editing decks so map timers pause safely until everyone finishes customizing. \\
+\bottomrule
+\end{longtable}
+
+\section{Server-Side Validation Layer}
+
+All verification rules reside inside the Validation layer, cleanly separated from scene objects.
+
+\subsection{Validation Interfaces and Result Structures}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{\code{IActionValidationContext} (\code{IPlayerSessionQuery}, \code{ITargetQuery}):} Defines narrow read-only query contracts for checking player vitals, active crowd-control status, cooldown timers, target liveness, faction alignment, and world coordinates—completely decoupling validation rules from \code{HostCombatSession} and Unity components.
+    \item \textbf{\code{IActionValidator} \& \code{ValidationResult}:} Declares the \code{ValidateAction} contract and returns an immutable \code{ValidationResult} carrying validity status, diagnostic reason, and typed \code{ValidationErrorCode} classification across 11 states (\code{None}, \code{DuplicateActionId}, \code{RateLimitExceeded}, \code{PlayerNotFound}, \code{PlayerIsDead}, \code{PlayerIsStunnedOrIncapacitated}, \code{CardNotInHand}, \code{CardOnCooldown}, \code{InvalidTarget}, \code{TargetOutOfRange}, and \code{UnknownActionType}).
+\end{itemize}
+
+\subsection{\code{ActionValidator} -- Six-Gate Fail-Fast Anti-Cheat Pipeline}
+
+\subsubsection{Purpose and Design Rationale}
+\code{ActionValidator} serves as the server's security gatekeeper prior to any combat state mutation. Gates are ordered from O(1) cheap checks (ID deduplication) to deeper entity and squared-distance spatial queries (\code{sqrMagnitude} avoiding expensive square-root computations):
+
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{Gate 1 -- Replay Attack \& Deduplication:} Rejects empty identifiers or duplicate \code{ActionId} values already present inside a bounded FIFO sliding window storing up to 2,000 recently processed action GUIDs.
+    \item \textbf{Gate 2 -- Session Existence \& Anti-Impersonation:} Verifies that an active player session exists and matches the sender identity assigned at the transport receiver.
+    \item \textbf{Gate 3 -- Liveness \& Crowd-Control Lockout:} Blocks commands from defeated players or players currently incapacitated by \code{Stun} or \code{Hypnosis} effects.
+    \item \textbf{Gate 4 -- Packet Flood Rate-Limiting \& GCD:} Rejects action bursts arriving faster than the 80~ms minimum action interval (\code{0.08s}) or while Global Cooldown is active.
+    \item \textbf{Gate 5 -- Four-Tier Card Ownership \& Cooldown Tolerance:} Verifies card ownership inside the server's authoritative hand using a four-stage resolution cascade (\code{RuntimeInstanceId}, static \code{CardId}/\code{CardName}, hand slot index, and canonical database fallback), then ensures remaining cooldown does not exceed the 350~ms network latency grace margin (\code{LatencyToleranceSeconds = 0.35s}).
+    \item \textbf{Gate 6 -- Encounter Liveness, Target Validity \& Cast Range:} Confirms living enemies remain in the encounter, verifies target existence and liveness, and asserts squared Euclidean distance remains within maximum cast range (\code{35f} meters).
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Key operations in \code{ActionValidator}}
+\label{tab:validator-funcs}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.6cm}X@{}}
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\code{ValidateAction} & Entrypoint running Gates 1--4, branching by \code{GameActionType} into specialized validators, and committing accepted GUIDs via \code{RecordActionId}. \\
+\code{ValidatePlayCard} & Executes Gates 5--6 for \code{PlayCardAction}: confirms active combat, resolves server card ownership across four fallbacks, checks cooldown with 350~ms grace, and validates target health and range. \\
+\code{ValidateLeaderSkill} & Verifies non-empty skill identifier and target validity for \code{CastLeaderSkillAction}. \\
+\code{ValidateDiscard} & Confirms the specified card exists inside the player's authoritative hand prior to discard execution. \\
+\code{ClearHistory / RecordActionId} & Resets deduplication state per encounter and maintains the 2,000-entry bounded FIFO action ID cache. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Authoritative Server Combat Session}
+
+\subsection{\code{HostCombatSession} -- Single Source of Truth}
+
+\subsubsection{Purpose and Design Rationale}
+\code{HostCombatSession} maintains the canonical in-memory state of players, waves of enemies, and the Boss while implementing \code{ITargetQuery} directly for \code{ActionValidator}. Colocating session ownership and target querying inside a single pure C\# class guarantees zero state mismatch between security validation and combat execution.
+
+\subsubsection{Core Operations}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.8cm}>{\raggedright\arraybackslash\small}p{9.6cm}@{}}
+\caption{Key operations in \code{HostCombatSession}} \label{tab:session-funcs} \\
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endhead
+\code{StartSession / StopSession / SetWaveCombatMode} & Initializes Boss statistics, clears validator history, and activates simulation ticks—or switches seamlessly into Boss-free multi-enemy wave mode. \\
+\code{AddEnemy / RemoveEnemy / ClearEnemies} & Tracks dynamic wave enemy rosters authoritatively on the Host by string \code{entityId}. \\
+\code{RegisterClientHand} & Initializes server-side \code{CardDeckSystem} instances synchronized with each player's starting 5-card hand. \\
+\code{Tick} & Executes the 30~Hz simulation loop: decrements hand cooldowns, advances player/Boss status timers, processes Boss/Enemy Break stun recovery, and emits world snapshots. \\
+\code{ProcessAction} & Executes the authoritative pipeline: validates commands via \code{ActionValidator}, updates action timestamps, runs card or discard logic, and triggers immediate snapshot broadcast. \\
+\code{ExecutePlayCard / ExecuteDiscard} & Resolves canonical \code{CardDataSO} rules on the server, applies damage, shields, healing, statuses, and custom effects via \code{ServerCombatEngine}, draws a replacement card, and emits \code{CombatEventDto} records. \\
+\code{ApplyDirectDamageToPlayer} & Resolves Boss and Enemy incoming attacks on the Host, including party tanking redirection (\code{DamageRedirect}) and counter damage (\code{Thorns}). \\
+\code{ResolveCardData} & Resolves authoritative card statistics from server decks and static \code{CardDatabaseSO} assets so client-altered values can never influence gameplay math. \\
+\code{GenerateSnapshot} & Serializes current players, Boss, active enemies, and combat events into an immutable \code{GameSnapshotDto}. \\
+\bottomrule
+\end{longtable}
+
+\subsection{\code{ServerCombatEngine} and Entity Session State Models}
+
+\subsubsection{Damage Calculation and Break Gauge Mathematical Model}
+\code{ServerCombatEngine} isolates deterministic combat arithmetic from orchestration. When a player attacks the Boss via \code{ApplyAttackToBoss}, the effective damage multiplier $M$ combines offensive buffs, weakening debuffs, defensive buffs, and the Boss Break multiplier ($B_{\text{mult}} = 1.5$, default Break stun duration $T_{\text{stun}} = 5.0\text{s}$):
+
+\begin{equation}
+M = \max\Big(0.1,\; \big(1.0 + \delta_{\text{atk}} - \delta_{\text{weak}} - \delta_{\text{def}} + \delta_{\text{bweak}}\big) \times k_{\text{broken}}\Big)
+\end{equation}
+
+where:
+\begin{itemize}[leftmargin=1.5cm]
+    \item $\delta_{\text{atk}} = 0.25$ when the attacker holds \code{AttackBuff}, and $0$ otherwise.
+    \item $\delta_{\text{weak}} = 0.25$ when the attacker is afflicted with \code{Weakness}.
+    \item $\delta_{\text{def}} = 0.25$ when the Boss holds \code{DefenseBuff}.
+    \item $\delta_{\text{bweak}} = 0.20$ when the Boss is afflicted with \code{BreakWeakness}.
+    \item $k_{\text{broken}} = 1.5$ while the Boss is in the Broken state, and $1.0$ otherwise.
+\end{itemize}
+
+Computed final damage $D_{\text{final}} = \max(0, \text{round}(D_{\text{raw}} \cdot M))$ depletes Boss Shield prior to deducting HP:
+\begin{equation}
+S_{\text{abs}} = \min(S_{\text{boss}}, D_{\text{final}}), \quad S'_{\text{boss}} = S_{\text{boss}} - S_{\text{abs}}, \quad \text{HP}'_{\text{boss}} = \max\big(0, \text{HP}_{\text{boss}} - (D_{\text{final}} - S_{\text{abs}})\big)
+\end{equation}
+
+Complementing Boss attacks, \code{ServerCombatEngine} evaluates player-targeted hits (\code{ApplyDamageToPlayer} accounting for \code{DefenseBuff} $-25\%$ and \code{Weakness} $+25\%$), shield stacking (\code{ApplyShield}), and max-HP-clamped restoration (\code{ApplyHeal}). The pure state models \code{PlayerSessionState}, \code{BossSessionState}, and \code{EnemySessionState} store per-entity health, statuses, and DTO exporters cleanly outside the scene graph.
+
+\section{Client Reconciliation Bridge \& Network UI}
+
+\subsection{\code{NetworkCombatBridge}}
+
+\subsubsection{Purpose and Design Rationale}
+\code{NetworkCombatBridge} forms the client-side Anti-Corruption Layer translating server snapshots into Unity scene visuals and UI updates. Beyond reconciling health and enemy states, it solves a classic real-time card UX artifact: \textbf{Card Flicker Suppression}. Immediately after a client plays a card optimistically, its instance ID is guarded inside a 0.6-second pending-play grace buffer; earlier in-flight snapshots still containing that card are ignored during hand reconciliation so the card never snaps visibly back into the player's hand.
+
+\subsubsection{Core Operations}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.8cm}>{\raggedright\arraybackslash\small}p{9.6cm}@{}}
+\caption{Key operations in \code{NetworkCombatBridge}} \label{tab:bridge-funcs} \\
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Operation}} & \textbf{Responsibility and Engineering Rationale} \\
+\midrule
+\endhead
+\code{RegisterEnemyEntity / GetCombatEntity} & Maintains an active scene registry mapping network string IDs (\code{entityId}) onto visual entity components in combat. \\
+\code{PositionAndColorLocalPlayer / SpawnRemotePlayerVisual} & Maps players onto the 4 party formation slots (\code{PartySlots}) with distinct colors (\code{PlayerColors}) and spawns remote teammate visuals dynamically. \\
+\code{SubmitPlayCard / NotifyActionRejected} & Records pending-play anti-flicker grace timers, dispatches \code{PlayCardAction} through \code{NetworkActionDispatcher}, and displays rejection banners upon server denial. \\
+\code{ApplySnapshot / ValidateAndReconcileState} & Buffers latest authoritative snapshots, dispatches discrete combat VFX events, and triggers sub-reconcilers across enemies, Boss, players, and hands. \\
+\code{ValidateAndReconcileEnemies / ValidateAndReconcileBoss} & Aligns Boss and enemy HP, shields, and Break gauges with Host snapshots, spawning missing enemies or despawning defeated ones cleanly. \\
+\code{ValidateAndReconcilePlayers / ValidateAndReconcileHand} & Updates local/remote health bars, snaps hand cooldown drift beyond \code{0.15s}, removes stale cards, and materializes newly drawn server cards via \code{ResolveClientCardData}. \\
+\code{ProcessCombatEvent} & Plays animations, floating damage/heal indicators, and Break effects driven by server-confirmed \code{CombatEventDto} records. \\
+\code{IsFinalMapBoss / TriggerVictory} & Determines final-boss victory completion, awards \code{100} victory coins, and opens the post-battle celebration overlay returning to Lobby. \\
+\bottomrule
+\end{longtable}
+
+\subsection{\code{LobbyNetworkController} and \code{NetworkHUD}}
+
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{\code{LobbyNetworkController}:} Manages the full Lobby workflow across six finite UI states (\code{TitleScreen}, \code{MainMenu}, \code{DeckEditor}, \code{Settings}, \code{Connecting}, \code{InRoom}), coordinating LAN discovery display, direct IP joins, room creation, deck editing, and synchronized match launch.
+    \item \textbf{\code{NetworkHUD}:} Provides a toggleable runtime overlay displaying network role, active port, server tick, Boss status, and live teammate health. Importantly, \code{ConfigureBossAuthority} restricts \code{Unity.Behavior} graph execution exclusively to the Host so remote clients never run conflicting AI Boss behaviors, alongside dual-window reconnect helpers and mock P2--P4 testing controls.
+\end{itemize}
+
+% ==============================================================================
+% CHAPTER 5
+% ==============================================================================
+\chapter{Cross-Module Gameplay and UI Integration}
+
+A robust multiplayer subsystem cannot remain siloed; it must weave smoothly into gameplay systems while preserving offline singleplayer execution. Table~\ref{tab:cross-module} summarizes all major integration hooks outside the Networking module.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.4cm}>{\raggedright\arraybackslash\small}p{10.0cm}@{}}
+\caption{Networking integration hooks across Gameplay and UI modules} \label{tab:cross-module} \\
+\toprule
+{\small\textbf{Gameplay / UI Module}} & \textbf{Integration Mechanism \& Engineering Purpose} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Gameplay / UI Module}} & \textbf{Integration Mechanism \& Engineering Purpose} \\
+\midrule
+\endhead
+\code{PlayerDeckController} & Routes card casts through \code{NetworkCombatBridge} during connected sessions. Remote clients consume played cards optimistically for instant visual feedback without drawing random replacements locally, avoiding client-server card GUID divergence until the Host's snapshot delivers the authoritative draw. \\
+\addlinespace
+\code{MapSelectionUI} & Synchronizes deterministic map generation (\code{MapSeed}), current floor, active room node, and route selection countdown via \code{MapStateBroadcast}; automatically suspends timer countdowns and navigation whenever any participant is editing a deck. \\
+\addlinespace
+\code{DeckBuilderView} & Notifies the room via \code{SubmitDeckEditingStatus} upon opening or closing the deck editor, protecting teammates from being pulled into combat while adjusting cards. \\
+\addlinespace
+\code{DeckSelectionController} & Synchronizes player Leader choices and Ready flags through \code{SubmitDeckSelection} and refreshes the 4-slot party preview bar on incoming updates. \\
+\addlinespace
+\code{RestingNode} & When rest nodes restore 20\% max HP across the party, the Host applies the restoration directly to authoritative server player states and emits an immediate snapshot so subsequent reconciliation never overwrites healed HP. \\
+\addlinespace
+\code{EnemyWaveManager} & Keeps encounter wave spawning authoritative on the Host and removes defeated enemies inside \code{HostCombatSession} accompanied by instant snapshot emission to keep clients synchronized. \\
+\addlinespace
+\code{BossCombatEntity \& EnemyCombatEntity} & Synchronize Boss Behavior Tree timers, HP mutations, and AI damage outcomes into \code{HostCombatSession} so clients mirror authoritative enemy behavior identically. \\
+\addlinespace
+\code{CombatViewSystemBootstrapper} & Consults \code{NetworkCombatBridge.IsFinalMapBoss}: delegates global victory presentation to the network bridge upon final Boss defeat while awarding standard booster-pack rewards on intermediate waves. \\
+\bottomrule
+\end{longtable}
+
+% ==============================================================================
+% CHAPTER 6
+% ==============================================================================
+\chapter{Automated Headless Testing}
+
+\section{Suite of 25 Headless Unit Tests}
+
+Because server session management and validation rules are pure C\# classes decoupled from Unity scenes, all 25 verification scenarios in \code{NetworkValidationAndDeckTests}—spanning deck initialization, real-time cooldowns, combat arithmetic, anti-cheat security gates, DTO serialization, and binary FishNet roundtrips—run deterministically in memory.
+
+\begin{longtable}{@{}>{\centering\arraybackslash\small}p{1.2cm}>{\raggedright\arraybackslash\scriptsize}p{5.5cm}>{\raggedright\arraybackslash\small}p{7.7cm}@{}}
+\caption{Catalog of 25 headless unit tests verifying networking and validation} \label{tab:tests} \\
+\toprule
+\textbf{ID} & {\small\textbf{Test Case Name}} & \textbf{Verified Technical Invariant} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & {\small\textbf{Test Case Name}} & \textbf{Verified Technical Invariant} \\
+\midrule
+\endhead
+1--2 & \code{Deck Init} \& \code{Cooldown Tick over DeltaTime} & Verifies 5-card opening hand, unique instance IDs, and continuous \code{InitialCooldown} decrement over $\Delta t$. \\
+3--5 & \code{Validator Cooldown Lockout}, \code{Auto-Draw} \& \code{Reshuffle} & Confirms \code{ActionValidator} blocks premature casts (\code{CardOnCooldown}), accepts ready cards, replenishes hands to 5, and reshuffles discards. \\
+6 & \code{Anti-Replay Attack Protection} & Submits duplicate commands sharing one \code{ActionId}; asserts second attempt fails with \code{DuplicateActionId}. \\
+7 & \code{Crowd Control Lockout} & Applies \code{Stun}; asserts rejection with \code{PlayerIsStunnedOrIncapacitated}. \\
+8 & \code{Target Range \& Invalid Target} & Places Boss out of range ($50\text{~m} > 35\text{~m}$); asserts rejection with \code{TargetOutOfRange}. \\
+9 & \code{GameSnapshot DTO Integrity} & Validates structural serialization of \code{GameSnapshotDto}, \code{PlayerNetworkDto}, \code{BossNetworkDto}, and \code{CombatEventDto}. \\
+10--12 & \code{CombatEngine: Damage, Shield, Modifiers, Break 1.5x} & Verifies Shield-before-HP absorption, Attack/Defense modifiers, Break \code{1.5x} multiplier, and Break stun recovery. \\
+13--16 & \code{HostCombatSession: Multi-Player, Theft Rejection, Deck Binding} & Verifies multi-player Host sessions, cross-player card theft rejection, 20-card deck binding, and fallback resolution. \\
+17--20 & \code{State Reconciliation, Party Slots, Remote Visual} & Validates Boss/Player snapshot reconciliation, hand cooldown delta alignment, 4-slot party coordinates/colors, and remote visuals. \\
+21--22 & \code{Boss Multi-Targeting \& Attack Cycle} & Verifies Boss single-target vs. party-wide AoE damage alternation. \\
+23 & \code{SelectedDeckHolder 20-Card Validation} & Validates 20-card deck rules and fallback safeguards prior to scene launch. \\
+24 & \code{FishNet Broadcast Binary Roundtrip} & Verifies FishNet binary serialization and deserialization roundtrips for action and snapshot broadcasts. \\
+25 & \code{Hand Reconciliation \& Client Prediction} & Verifies optimistic client card execution paired with authoritative replacement draws from server snapshots. \\
+\bottomrule
+\end{longtable}
+
+% ==============================================================================
+% CHAPTER 7
+% ==============================================================================
+\chapter{Graduation Thesis Justification and Future Roadmap}
+
+\section{Why This Networking Architecture Meets Graduation Thesis Standards}
+
+Evaluated against undergraduate computer science and software engineering thesis criteria, this networking subsystem contributes five substantial engineering and academic merits beyond a baseline multiplayer prototype:
+
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{Real-Time Distributed Systems Problem Solving:} Rather than settling for turn-based card networking where concurrency conflicts rarely occur, the project synchronizes a \textbf{2--4 player real-time cooldown deckbuilder} running continuous per-card timers, shared Boss/Wave targeting, and 30~Hz authoritative simulation ticks.
+    \item \textbf{Defense-in-Depth Server-Authoritative Security:} The architecture enforces zero client trust via transport-level sender identity overriding, a 2,000-entry GUID anti-replay buffer, 80~ms flood rate-limiting, crowd-control gating, authoritative server-side \code{CardDatabaseSO} stat lookups, and squared-distance cast range bounds.
+    \item \textbf{Clean Architecture \& Headless Testability:} Isolating server sessions and validation logic in pure C\# behind abstract query interfaces exemplifies SOLID dependency inversion and enables an automated suite of 25 headless unit tests without Unity scenes or live sockets.
+    \item \textbf{Real-World LAN Resilience \& UX Engineering:} Directed per-adapter subnet broadcasting, automatic port probing, 350~ms latency grace margins, 0.6s pending-play flicker suppression, and 4-tier card resolution directly eliminate failure modes common in live LAN demonstrations.
+    \item \textbf{End-to-End Co-op Lifecycle Completeness:} Networking integrates seamlessly across the entire gameplay loop—spanning zero-configuration room discovery, ready sync, deck-editing map locks, seed-synchronized routing, real-time combat reconciliation, and end-game reward settlement.
+\end{enumerate}
+
+\section{Current Limitations and Future Work}
+
+While the Host-Authoritative LAN architecture fulfills all real-time co-operative requirements, three natural engineering extensions remain for future iterations:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Dedicated Server \& WAN Relay Deployment:} Because \code{HostCombatSession}, \code{ActionValidator}, and \code{ServerCombatEngine} are independent of rendering components, compiling them into a cloud-hosted Linux Headless Dedicated Server (\code{com.unity.dedicated-server}) with NAT traversal or Relay extends gameplay effortlessly from LAN to public Internet matchmaking.
+    \item \textbf{Full Networked Leader Skills \& AI Agent Integration:} Wiring \code{CastLeaderSkillAction} dispatch handlers and routing AI bot decisions into \code{HostCombatSession} as standard validated \code{IGameAction} requests will unify human and autonomous teammates under identical server rules.
+    \item \textbf{Delta Snapshot Compression:} Enhancing \code{GenerateSnapshot} with field-level delta bitmasks will further conserve network bandwidth as entity density scales.
+\end{itemize}
+
+% ==============================================================================
+% REFERENCES
+% ==============================================================================
+\begin{thebibliography}{9}
+\addcontentsline{toc}{chapter}{References}
+
+\bibitem{fishnet}
+FirstGearGames, \emph{FishNet: Networking Evolved Documentation -- Broadcasts, Transports and Scene Management}, \url{https://fish-networking.gitbook.io/docs/}.
+
+\bibitem{unitydocs}
+Unity Technologies, \emph{Unity 6000.3 User Manual -- Multiplayer, Dedicated Server and Test Framework}, \url{https://docs.unity3d.com/}.
+
+\bibitem{nystrom}
+Robert Nystrom, \emph{Game Programming Patterns}, Genever Benning, 2014.
+
+\bibitem{schell}
+Jesse Schell, \emph{The Art of Game Design: A Book of Lenses (3rd Edition)}, A K Peters/CRC Press, 2019.
+
+\bibitem{fiedler}
+Glenn Fiedler, \emph{Networking for Game Programmers -- Snapshot Interpolation, Client-Side Prediction and Server Reconciliation}, \url{https://gafferongames.com/}.
+
+\bibitem{valvesource}
+Valve Developer Community, \emph{Source Multiplayer Networking -- Lag Compensation \& Input Validation}, \url{https://developer.valvesoftware.com/wiki/Source_Multiplayer_Networking}.
+
+\end{thebibliography}
+
+\end{document}

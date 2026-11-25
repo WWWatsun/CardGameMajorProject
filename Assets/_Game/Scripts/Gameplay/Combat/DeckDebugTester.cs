@@ -52,14 +52,7 @@ namespace Game.Gameplay.Combat
 
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(1.25f, 1.25f, 1f));
 
-            if (!showDebugGUI)
-            {
-                if (GUI.Button(new Rect(15, 15, 140, 30), "Show Debug Panel (Tab)"))
-                {
-                    showDebugGUI = true;
-                }
-                return;
-            }
+            if (!showDebugGUI) return;
 
             GUILayout.BeginArea(new Rect(15, 15, 450, 600));
 
