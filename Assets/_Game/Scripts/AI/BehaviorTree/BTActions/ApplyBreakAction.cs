@@ -18,9 +18,21 @@ public partial class ApplyBreakAction : Action
     protected override Status OnStart()
     {
         boss = Agent.Value.GetComponent<BossCombatEntity>();
-        breakDuration = boss.BreakDuration;
+        breakDuration = boss != null ? boss.BreakDuration : 4f;
         counter = 0f;
-        boss.ApplyBreakFromBT();
+        if (boss != null)
+        {
+            boss.ApplyBreakFromBT();
+        }
+
+        var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+        if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+        {
+            manager.HostSession.Boss.IsBroken = true;
+            manager.HostSession.Boss.BreakStunRemaining = breakDuration;
+            manager.HostSession.Boss.CurrentBreakGauge = 0f;
+        }
+
         Debug.Log("[BTApplyBreak] Boss has entered the break phase");
         return Status.Running;
     }
@@ -28,6 +40,12 @@ public partial class ApplyBreakAction : Action
     protected override Status OnUpdate()
     {
         counter += Time.deltaTime;
+        float remaining = Mathf.Max(0f, breakDuration - counter);
+        if (boss != null)
+        {
+            boss.UpdateBreakTimerFromBT(remaining);
+        }
+
         if (counter >= breakDuration)
         {
             return Status.Success;
@@ -38,7 +56,18 @@ public partial class ApplyBreakAction : Action
     protected override void OnEnd()
     {
         Debug.Log($"[ApplyBreak] Pause {counter} from Apply");
-        boss.RemoveBreakFromBT();
+        if (boss != null)
+        {
+            boss.RemoveBreakFromBT();
+        }
+
+        var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+        if (manager != null && manager.IsHost && manager.HostSession != null && manager.HostSession.Boss != null)
+        {
+            manager.HostSession.Boss.IsBroken = false;
+            manager.HostSession.Boss.BreakStunRemaining = 0f;
+            manager.HostSession.Boss.CurrentBreakGauge = manager.HostSession.Boss.MaxBreakGauge;
+        }
     }
 }
 

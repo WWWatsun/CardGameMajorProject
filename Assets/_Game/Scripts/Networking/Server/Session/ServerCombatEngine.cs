@@ -96,11 +96,11 @@ namespace Game.Networking.Server.Session
             if (!boss.IsBroken && boss.IsAlive && breakGaugeDamage > 0f)
             {
                 result.BreakDamageApplied = breakGaugeDamage;
-                boss.CurrentBreakGauge += breakGaugeDamage;
+                boss.CurrentBreakGauge = Mathf.Max(0f, boss.CurrentBreakGauge - breakGaugeDamage);
 
-                if (boss.CurrentBreakGauge >= boss.MaxBreakGauge)
+                if (boss.CurrentBreakGauge <= 0f)
                 {
-                    boss.CurrentBreakGauge = boss.MaxBreakGauge;
+                    boss.CurrentBreakGauge = 0f;
                     boss.IsBroken = true;
                     boss.BreakStunRemaining = DefaultBreakStunDuration;
                     result.WasBreakTriggered = true;
@@ -156,13 +156,14 @@ namespace Game.Networking.Server.Session
         }
 
         /// <summary>
-        /// Cấp khiên (Shield) cho mục tiêu.
+        /// Cấp khiên (Shield) cho mục tiêu (không vượt quá MaxHP).
         /// </summary>
         public int ApplyShield(PlayerSessionState player, int amount)
         {
             if (player == null || !player.IsAlive || amount <= 0) return 0;
-            player.CurrentShield += amount;
-            return amount;
+            int actual = Mathf.Min(amount, Mathf.Max(0, player.MaxHp - player.CurrentShield));
+            player.CurrentShield += actual;
+            return actual;
         }
 
         /// <summary>

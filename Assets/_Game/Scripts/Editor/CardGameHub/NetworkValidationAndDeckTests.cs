@@ -347,7 +347,7 @@ namespace Game.Editor.CardGameHub
 
             // Apply 50 break gauge damage
             var res1 = session.CombatEngine.ApplyAttackToBoss(player, session.Boss, rawDamage: 10, breakGaugeDamage: 50f);
-            Assert(res1.WasBreakTriggered, "Break should be triggered when gauge reaches max (50).");
+            Assert(res1.WasBreakTriggered, "Break should be triggered when gauge reaches 0.");
             Assert(session.Boss.IsBroken, "Boss must enter IsBroken state.");
             Assert(session.Boss.BreakStunRemaining == 5.0f, $"BreakStunRemaining should be 5.0f, got {session.Boss.BreakStunRemaining}");
 
@@ -358,7 +358,7 @@ namespace Game.Editor.CardGameHub
             // Simulate 5.0s passing
             session.Tick(5.0f);
             Assert(!session.Boss.IsBroken, "Boss must recover from Break after 5 seconds.");
-            Assert(session.Boss.CurrentBreakGauge == 0f, "Boss break gauge must reset to 0 after recovery.");
+            Assert(session.Boss.CurrentBreakGauge == session.Boss.MaxBreakGauge, "Boss break gauge must reset to max after recovery.");
         }
 
         private static void Test_HostCombatSession_MultiplayerSessionAndSnapshot()

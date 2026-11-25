@@ -73,6 +73,22 @@ namespace Game.Gameplay.Combat.Entities
             return shield;
         }
 
+        public override void TakeDamage(Game.Core.Combat.DamageInfo damageInfo)
+        {
+            base.TakeDamage(damageInfo);
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null)
+            {
+                var playerSession = manager.HostSession.FindPlayerByEntityId(entityId);
+                if (playerSession != null)
+                {
+                    playerSession.CurrentHp = currentHp;
+                    playerSession.CurrentShield = CurrentShield;
+                }
+            }
+        }
+
         public override void ApplyStatus(StatusEffectSO statusEffect, float duration, float flatValue)
         {
             base.ApplyStatus(statusEffect, duration, flatValue);

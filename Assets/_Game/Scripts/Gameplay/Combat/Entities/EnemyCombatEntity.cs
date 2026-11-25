@@ -251,6 +251,17 @@ namespace Game.Gameplay.Combat.Entities
                 damageInfo.Element,
                 damageInfo.IsCritical,
                 damageInfo.BreakGaugeDamage));
+
+            var manager = Game.Networking.Connection.NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null)
+            {
+                var enemyState = manager.HostSession.FindEnemyByEntityId(entityId);
+                if (enemyState != null)
+                {
+                    enemyState.CurrentHp = currentHp;
+                    enemyState.CurrentShield = CurrentShield;
+                }
+            }
         }
 
         private void PerformHostAttack()

@@ -46,3 +46,31 @@ CheckBreak -> class CheckBreakCondition
 Agent -> [SerializeReference] public BlackboardVariable<GameObject> Agent;
 attack_damage -> [SerializeReference] public BlackboardVariable<int> Attack_damage;
 ```
+
+# Boss Behavior Tree
+This is a standard boss behavior tree implemented in the game
+
+![Boss Behavior Tree](BossBehaviorTree.svg)
+
+Using the package of Unity Behavior (com.unity.behavior), the implementation in the game engine can be translate as follow:
+![Unity Behavior Tree](UnityBehaviorTree.png)
+
+## Passing Behavior Tree into Bosses
+Boss prefab has been added a component 'BehaviorAgent', allowing to put an BehaviorGraph in its field via drag and drop. The BlackBoard values can be initialized with Start() method from BossCombatEntity. This structure allows BehaviorAgent to communicate with other components and fetch the neccessary field values for its BlackBoard
+
+![Unity BehaviorAgent](BehaviorAgent.png)
+
+```cs
+//Setup for Behavior Tree
+    Unity.Behavior.BehaviorGraphAgent behaviorGraphAgent = GetComponent<Unity.Behavior.BehaviorGraphAgent>();
+    if (behaviorGraphAgent != null)
+    {
+        behaviorGraphAgent.SetVariableValue<GameObject>("player_entity", targetPlayer != null ? targetPlayer.gameObject : null);
+        behaviorGraphAgent.SetVariableValue<float>("attack_interval", attackInterval);
+        behaviorGraphAgent.SetVariableValue<int>("attack_damage", attackDamage);
+    }
+```
+
+# References
+* https://docs.unity3d.com/Packages/com.unity.behavior@1.0/manual/index.html
+

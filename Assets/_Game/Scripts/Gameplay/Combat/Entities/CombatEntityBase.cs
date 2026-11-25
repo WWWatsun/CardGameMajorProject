@@ -155,7 +155,7 @@ namespace Game.Gameplay.Combat.Entities
         /// </summary>
         public virtual void SetShieldDirectly(int newShield)
         {
-            newShield = Mathf.Max(0, newShield);
+            newShield = Mathf.Clamp(newShield, 0, Mathf.Max(0, maxHp));
             if (newShield > 0)
             {
                 _activeStatuses[StatusEffectType.Shield] = newShield;
@@ -195,9 +195,11 @@ namespace Game.Gameplay.Combat.Entities
             if (statusEffect == null || !IsAlive) return;
 
             float val = flatValue > 0f ? flatValue : duration;
-            if (statusEffect.StatusType == StatusEffectType.Shield && _activeStatuses.TryGetValue(StatusEffectType.Shield, out float curShield))
+            if (statusEffect.StatusType == StatusEffectType.Shield)
             {
-                _activeStatuses[StatusEffectType.Shield] = curShield + (flatValue > 0f ? flatValue : 0f);
+                float curShield = _activeStatuses.TryGetValue(StatusEffectType.Shield, out float existingShield) ? existingShield : 0f;
+                float clampedShield = Mathf.Clamp(curShield + (flatValue > 0f ? flatValue : 0f), 0f, Mathf.Max(0, maxHp));
+                _activeStatuses[StatusEffectType.Shield] = clampedShield;
             }
             else
             {
