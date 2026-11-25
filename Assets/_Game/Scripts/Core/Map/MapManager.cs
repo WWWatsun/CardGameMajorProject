@@ -60,13 +60,19 @@ public class MapManager : MonoBehaviour
 
     public void SetNode(RoomNode node)
     {
+        bool isEnteringNewNode = node != null && (currentRoom == null || !string.Equals(currentRoom.id, node.id, System.StringComparison.Ordinal));
         currentRoom = node;
+        if (isEnteringNewNode)
+        {
+            Game.Core.Deck.PlayerRunInventory.Instance?.ClearNewCardMarkers();
+        }
     }
 
     public void ResetProgress()
     {
         currentFloor = 0;
         currentRoom = null;
+        Game.Core.Deck.PlayerRunInventory.Instance?.ClearNewCardMarkers();
     }
 
     // ─────────────────────────────────────────────

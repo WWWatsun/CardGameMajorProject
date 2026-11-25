@@ -40,6 +40,7 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private GameObject statusOverlay;
         [SerializeField] private TextMeshProUGUI statusOverlayText;
         [SerializeField] private Image hoverHighlight;
+        [SerializeField] private GameObject newBadge;
 
         private readonly ScrollRectDragForwarder _scrollForwarder = new ScrollRectDragForwarder();
         private CanvasGroup _canvasGroup;
@@ -65,6 +66,10 @@ namespace Game.DeckBuilder.UI
             if (hoverHighlight != null)
             {
                 hoverHighlight.gameObject.SetActive(false);
+            }
+            if (newBadge != null)
+            {
+                newBadge.SetActive(false);
             }
         }
 
@@ -226,6 +231,70 @@ namespace Game.DeckBuilder.UI
 
             _restAlpha = targetAlpha;
             ApplyCanvasAlpha();
+        }
+
+        /// <summary>
+        /// Shows or hides the top-left "NEW" corner badge for cards recently unpacked.
+        /// </summary>
+        public void SetNewBadgeVisible(bool isNew)
+        {
+            if (isNew && newBadge == null)
+            {
+                EnsureNewBadge();
+            }
+
+            if (newBadge != null)
+            {
+                newBadge.SetActive(isNew);
+                if (isNew)
+                {
+                    newBadge.transform.SetAsLastSibling();
+                }
+            }
+        }
+
+        private void EnsureNewBadge()
+        {
+            var badgeGO = new GameObject("NewBadge", typeof(RectTransform), typeof(Image), typeof(Outline));
+            badgeGO.transform.SetParent(transform, false);
+
+            var rt = badgeGO.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(6f, -6f);
+            rt.sizeDelta = new Vector2(48f, 22f);
+
+            var bg = badgeGO.GetComponent<Image>();
+            bg.color = new Color(0.92f, 0.24f, 0.20f, 0.98f);
+            bg.raycastTarget = false;
+
+            var outline = badgeGO.GetComponent<Outline>();
+            outline.effectColor = new Color(1f, 0.85f, 0.30f, 1f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            var txtGO = new GameObject("NewBadgeText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            txtGO.transform.SetParent(badgeGO.transform, false);
+
+            var txtRt = txtGO.GetComponent<RectTransform>();
+            txtRt.anchorMin = Vector2.zero;
+            txtRt.anchorMax = Vector2.one;
+            txtRt.offsetMin = Vector2.zero;
+            txtRt.offsetMax = Vector2.zero;
+
+            var tmp = txtGO.GetComponent<TextMeshProUGUI>();
+            tmp.text = "NEW";
+            tmp.fontSize = 11f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = Color.white;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.raycastTarget = false;
+            if (nameText != null && nameText.font != null)
+            {
+                tmp.font = nameText.font;
+            }
+
+            newBadge = badgeGO;
         }
 
         public void SetDragSourceActive(bool active)
