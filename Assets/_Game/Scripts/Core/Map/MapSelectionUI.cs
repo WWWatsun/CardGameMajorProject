@@ -69,10 +69,15 @@ namespace Game.Core.Map
         private float _selectionTimer = 30f;
         private float _syncBroadcastTimer = 0f;
         private int _lastDisplayedSecond = -1;
+        private string _pendingSelectedNodeId = string.Empty;
+        private bool _hasActiveTimerSession = false;
+        private float _timerDeadlineUnscaled = 0f;
 
         public bool IsMapOpen => _isMapOpen;
         public Canvas RootCanvas => rootCanvas;
         public GameplayMap CurrentMap => map;
+        public string PendingSelectedNodeId => _pendingSelectedNodeId;
+        public bool HasActiveTimerSession => _hasActiveTimerSession;
 
         // Cached runtime procedural sprites
         private static Sprite _proceduralCircleSprite;
@@ -186,6 +191,18 @@ namespace Game.Core.Map
         private void HandleDeckEditingStatusChanged(ulong[] editingClientIds)
         {
             UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
+
+            if (IsHostPlayer() && _hasActiveTimerSession
+                && (editingClientIds == null || editingClientIds.Length == 0)
+                && !string.IsNullOrEmpty(_pendingSelectedNodeId)
+                && map != null && MapManager.Instance != null)
+            {
+                var pendingNode = map.GetNode(_pendingSelectedNodeId);
+                if (pendingNode != null && MapManager.Instance.LegalNode(pendingNode))
+                {
+                    SelectNodeAsHost(pendingNode);
+                }
+            }
         }
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
@@ -212,6 +229,8 @@ namespace Game.Core.Map
             _timerBannerText = null;
             scrollViewGO = null;
             map = null;
+            _pendingSelectedNodeId = string.Empty;
+            _hasActiveTimerSession = false;
             nodeRects.Clear();
             nodeImages.Clear();
 
@@ -268,34 +287,71 @@ namespace Game.Core.Map
         {
             if (!_isMapOpen) return;
 
-            bool isAnyoneEditing = NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsAnyPlayerEditingDeck;
-
-            if (!isAnyoneEditing && _selectionTimer > 0f)
+            if (_hasActiveTimerSession)
+            {
+                _selectionTimer = Mathf.Max(0f, _timerDeadlineUnscaled - Time.unscaledTime);
+            }
+            else if (_selectionTimer > 0f)
             {
                 _selectionTimer = Mathf.Max(0f, _selectionTimer - Time.deltaTime);
             }
 
             int sec = Mathf.CeilToInt(_selectionTimer);
-            if (sec != _lastDisplayedSecond || isAnyoneEditing)
+            if (sec != _lastDisplayedSecond)
             {
                 _lastDisplayedSecond = sec;
                 UpdateTimerBannerText(sec);
             }
 
+            UpdatePendingNodeBlinkVisual();
+
             if (IsHostPlayer())
             {
-                _syncBroadcastTimer += Time.deltaTime;
+                _syncBroadcastTimer += Time.unscaledDeltaTime;
                 if (_syncBroadcastTimer >= 1.0f)
                 {
                     _syncBroadcastTimer = 0f;
                     BroadcastCurrentMapState();
                 }
 
-                if (!isAnyoneEditing && _selectionTimer <= 0f)
+                if (_selectionTimer <= 0f)
                 {
                     AutoSelectNextNodeOnTimeout();
                 }
             }
+        }
+
+        public void TickActiveTimerInBackground()
+        {
+            if (!_hasActiveTimerSession || !IsHostPlayer()) return;
+
+            _selectionTimer = Mathf.Max(0f, _timerDeadlineUnscaled - Time.unscaledTime);
+            _syncBroadcastTimer += Time.unscaledDeltaTime;
+            if (_syncBroadcastTimer >= 1.0f)
+            {
+                _syncBroadcastTimer = 0f;
+                BroadcastCurrentMapState();
+            }
+
+            if (_selectionTimer <= 0f)
+            {
+                AutoSelectNextNodeOnTimeout();
+            }
+        }
+
+        private void UpdatePendingNodeBlinkVisual()
+        {
+            if (string.IsNullOrEmpty(_pendingSelectedNodeId) || map == null) return;
+            if (!nodeImages.TryGetValue(_pendingSelectedNodeId, out var img) || img == null) return;
+            if (!nodeRects.TryGetValue(_pendingSelectedNodeId, out var rt) || rt == null) return;
+
+            var node = map.GetNode(_pendingSelectedNodeId);
+            if (node == null) return;
+
+            Color baseCol = roomColors.ContainsKey(node.roomType) ? roomColors[node.roomType] : Color.gray;
+            float blink = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
+            img.color = Color.Lerp(baseCol, new Color(1f, 0.96f, 0.55f, 1f), 0.25f + 0.70f * blink);
+            rt.localScale = Vector3.one * Mathf.Lerp(1.16f, 1.34f, blink);
         }
 
         // ─────────────────────────────────────────────
@@ -479,7 +535,16 @@ namespace Game.Core.Map
 
             if (isAnyoneEditing)
             {
-                _timerBannerText.text = $"<color=#ffaa00>⏳ ĐANG CHỜ NGƯỜI CHƠI CHỈNH SỬA BỘ BÀI... (TẦNG {nextFloor})</color>";
+                string pendingNote = "";
+                if (!string.IsNullOrEmpty(_pendingSelectedNodeId) && map != null)
+                {
+                    var pNode = map.GetNode(_pendingSelectedNodeId);
+                    if (pNode != null)
+                    {
+                        pendingNote = $" | Đã chọn: <b>{pNode.roomType}</b>";
+                    }
+                }
+                _timerBannerText.text = $"<color=#ffaa00>⏳ ĐANG CHỜ CHỈNH BỘ BÀI (Tầng {nextFloor}{pendingNote}) — Còn: {remainingSeconds}s</color>";
                 return;
             }
 
@@ -822,16 +887,9 @@ namespace Game.Core.Map
 
         private void OnNodeClicked(string nodeId)
         {
-            if (!CanSelectNode(out string failureReason))
+            if (!IsHostPlayer())
             {
-                if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsAnyPlayerEditingDeck)
-                {
-                    ShowDeckEditingBlockedDialog();
-                }
-                else
-                {
-                    ShowHostOnlyDialog();
-                }
+                ShowHostOnlyDialog();
                 return;
             }
 
@@ -846,12 +904,25 @@ namespace Game.Core.Map
                 return;
             }
 
+            if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsAnyPlayerEditingDeck)
+            {
+                _pendingSelectedNodeId = node.id;
+                RefreshNodeVisuals();
+                UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
+                ShowMapDialog($"<color=#ffdd55><b>ĐÃ CHỌN TRƯỚC PHÒNG {node.roomType}!</b></color>\nĐang chờ người chơi khác chỉnh xong bộ bài (hoặc tự vào khi hết giờ).");
+                BroadcastCurrentMapState();
+                return;
+            }
+
             SelectNodeAsHost(node);
         }
 
         private void SelectNodeAsHost(RoomNode node)
         {
             if (node == null) return;
+
+            _pendingSelectedNodeId = string.Empty;
+            _hasActiveTimerSession = false;
 
             Debug.Log($"[MapSelectionUI] Host selected node {node.id} ({node.roomType}) -> advancing to Floor {node.layer + 1}");
             if (MapManager.Instance != null)
@@ -873,34 +944,58 @@ namespace Game.Core.Map
 
         private void AutoSelectNextNodeOnTimeout()
         {
-            if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.IsAnyPlayerEditingDeck)
-            {
-                return;
-            }
-
             if (map == null || MapManager.Instance == null) return;
 
-            var legalNodes = new List<RoomNode>();
-            for (int layer = 0; layer < map.totalLayers; layer++)
+            var deckView = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
+                ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance
+                : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.DeckBuilderView>(FindObjectsInactive.Include);
+            if (deckView != null && deckView.gameObject.activeInHierarchy)
             {
-                var layerNodes = map.GetLayer(layer);
-                for (int i = 0; i < layerNodes.Count; i++)
+                deckView.ForceCancelAndRevertToLastSavedDeck();
+            }
+
+            NetworkActionDispatcher.Instance?.ClearAllDeckEditingStatuses();
+
+            RoomNode chosen = null;
+            if (!string.IsNullOrEmpty(_pendingSelectedNodeId))
+            {
+                var pending = map.GetNode(_pendingSelectedNodeId);
+                if (pending != null && MapManager.Instance.LegalNode(pending))
                 {
-                    if (MapManager.Instance.LegalNode(layerNodes[i]))
-                    {
-                        legalNodes.Add(layerNodes[i]);
-                    }
+                    chosen = pending;
                 }
             }
 
-            if (legalNodes.Count > 0)
+            if (chosen == null)
             {
-                var chosen = legalNodes[UnityEngine.Random.Range(0, legalNodes.Count)];
-                Debug.Log($"<color=#ffaa00><b>[MapSelectionUI] Hết 30s lựa chọn! Tự động chọn phòng tiếp theo: {chosen.id} ({chosen.roomType})</b></color>");
+                var legalNodes = new List<RoomNode>();
+                for (int layer = 0; layer < map.totalLayers; layer++)
+                {
+                    var layerNodes = map.GetLayer(layer);
+                    for (int i = 0; i < layerNodes.Count; i++)
+                    {
+                        if (MapManager.Instance.LegalNode(layerNodes[i]))
+                        {
+                            legalNodes.Add(layerNodes[i]);
+                        }
+                    }
+                }
+
+                if (legalNodes.Count > 0)
+                {
+                    chosen = legalNodes[UnityEngine.Random.Range(0, legalNodes.Count)];
+                }
+            }
+
+            if (chosen != null)
+            {
+                Debug.Log($"<color=#ffaa00><b>[MapSelectionUI] Hết 30s lựa chọn! Tự động vào phòng tiếp theo: {chosen.id} ({chosen.roomType})</b></color>");
                 SelectNodeAsHost(chosen);
             }
             else
             {
+                _pendingSelectedNodeId = string.Empty;
+                _hasActiveTimerSession = false;
                 SetMapVisible(false, 0f);
                 BroadcastCurrentMapState();
             }
@@ -964,11 +1059,36 @@ namespace Game.Core.Map
                 packView.InstantHide();
             }
 
+            float resolvedDuration = duration > 0f ? duration : selectionTimeLimit;
+            _hasActiveTimerSession = true;
+            _timerDeadlineUnscaled = Time.unscaledTime + resolvedDuration;
+            _pendingSelectedNodeId = string.Empty;
+
             if (UIViewManager.Instance != null && !string.IsNullOrEmpty(ViewId))
             {
                 UIViewManager.Instance.ShowView(ViewId);
             }
-            SetMapVisible(true, duration > 0f ? duration : selectionTimeLimit);
+            SetMapVisible(true, resolvedDuration);
+            if (IsHostPlayer())
+            {
+                BroadcastCurrentMapState();
+            }
+        }
+
+        public void ResumeMapAfterDeckEdit()
+        {
+            if (!_hasActiveTimerSession)
+            {
+                OpenMapWithTimer(selectionTimeLimit);
+                return;
+            }
+
+            float remaining = Mathf.Max(0f, _timerDeadlineUnscaled - Time.unscaledTime);
+            if (UIViewManager.Instance != null && !string.IsNullOrEmpty(ViewId))
+            {
+                UIViewManager.Instance.ShowView(ViewId);
+            }
+            SetMapVisible(true, remaining);
             if (IsHostPlayer())
             {
                 BroadcastCurrentMapState();
@@ -1059,7 +1179,8 @@ namespace Game.Core.Map
                 _isMapOpen,
                 curNodeId,
                 curFloor,
-                _selectionTimer
+                _selectionTimer,
+                _pendingSelectedNodeId
             );
         }
 
@@ -1107,7 +1228,28 @@ namespace Game.Core.Map
                 }
             }
 
+            _pendingSelectedNodeId = msg.PendingNodeId ?? string.Empty;
+            _hasActiveTimerSession = msg.IsMapOpen;
+            if (msg.IsMapOpen)
+            {
+                _timerDeadlineUnscaled = Time.unscaledTime + msg.RemainingTimer;
+            }
+            else
+            {
+                var deckView = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
+                    ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance
+                    : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.DeckBuilderView>(FindObjectsInactive.Include);
+                if (deckView != null && deckView.gameObject.activeInHierarchy)
+                {
+                    deckView.ForceCancelAndRevertToLastSavedDeck();
+                }
+            }
+
             SetMapVisible(msg.IsMapOpen, msg.RemainingTimer);
+            if (msg.IsMapOpen)
+            {
+                RefreshNodeVisuals();
+            }
         }
 
         // ─────────────────────────────────────────────

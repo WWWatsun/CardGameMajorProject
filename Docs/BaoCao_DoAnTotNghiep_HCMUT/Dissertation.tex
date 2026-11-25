@@ -1,0 +1,113 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage{bkthesis}
+\usepackage{cs}
+\graphicspath{{Images/}}
+
+\begin{document}
+
+% ==================== TRANG BIA (MAU CHUAN HCMUT) ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=2pt]
+        ([xshift=2.2cm,yshift=-1.6cm]current page.north west)
+        rectangle
+        ([xshift=-1.6cm,yshift=1.6cm]current page.south east);
+    \draw[line width=0.6pt]
+        ([xshift=2.35cm,yshift=-1.75cm]current page.north west)
+        rectangle
+        ([xshift=-1.75cm,yshift=1.75cm]current page.south east);
+\end{tikzpicture}
+
+\begin{center}
+    \vspace*{0.2cm}
+    {\normalsize\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH \par}
+    {\normalsize\bfseries TRƯỜNG ĐẠI HỌC BÁCH KHOA \par}
+    {\normalsize\bfseries KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH \par}
+    \vspace{0.3cm}
+    {-------------------- \textasteriskcentered{} -------------------- \par}
+
+    \vspace{2.0cm}
+    {\Large\bfseries BÁO CÁO ĐỒ ÁN TỐT NGHIỆP \par}
+    \vspace{0.8cm}
+    {\LARGE\bfseries XÂY DỰNG GAME THẺ BÀI NHẬP VAI TRỰC TUYẾN THỜI GIAN THỰC \par}
+    \vspace{0.6cm}
+    {\large\itshape Kiến trúc Gameplay, Trí tuệ nhân tạo Boss, Sinh bản đồ thủ tục và Phân hệ Mạng Nhiều Người Chơi Host-Authoritative \par}
+    \vspace{1.6cm}
+\end{center}
+
+\hspace{2.0cm}
+\begin{tabular}{@{}ll}
+    \textbf{NGÀNH:} & Khoa học máy tính \\[0.25cm]
+    \textbf{HỘI ĐỒNG:} & [Tên Hội đồng Đồ án Tốt nghiệp] \\[0.25cm]
+    \textbf{GVHD:} & [Học hàm/Học vị. Họ và tên GVHD] \\
+\end{tabular}
+
+\vspace{0.6cm}
+\begin{center}
+    {--- o0o ---}
+\end{center}
+\vspace{0.6cm}
+
+\hspace{2.0cm}
+\begin{tabular}{@{}ll}
+    \textbf{SVTH:} & [Họ và tên sinh viên - MSSV] \\
+\end{tabular}
+
+\vfill
+\begin{center}
+    {\normalsize\bfseries TP. HỒ CHÍ MINH, THÁNG 11/2026 \par}
+\end{center}
+\end{titlepage}
+
+% ==================== PHAN DAU (SO LA MA) ====================
+\pagenumbering{roman}
+
+\chapter*{Lời cam đoan}
+\addcontentsline{toc}{chapter}{Lời cam đoan}
+
+Tôi xin cam đoan rằng nội dung trình bày trong báo cáo Đồ án Tốt nghiệp này là kết quả nghiên cứu, thiết kế và hiện thực do chính bản thân thực hiện dưới sự hướng dẫn của Giảng viên hướng dẫn. Trong quá trình phát triển hệ thống, dự án có sử dụng một số thư viện mã nguồn mở và tài nguyên đồ họa hỗ trợ phục vụ học thuật được trích dẫn đầy đủ; toàn bộ kiến trúc gameplay, thuật toán sinh bản đồ, trí tuệ nhân tạo Boss, giao thức mạng, cơ chế xác thực phía máy chủ và kết quả kiểm thử trình bày trong báo cáo đều trung thực, phản ánh đúng hệ thống đã xây dựng và chưa từng được công bố ở bất kỳ công trình nào khác.
+
+Tôi xin chịu hoàn toàn trách nhiệm trước Khoa và Nhà trường nếu có bất kỳ sai sót nào liên quan đến tính trung thực học thuật hoặc bản quyền tài nguyên trong quá trình thực hiện đề tài.
+
+\chapter*{Lời ngỏ}
+\addcontentsline{toc}{chapter}{Lời ngỏ}
+
+Trước hết, tôi xin gửi lời cảm ơn chân thành đến Giảng viên hướng dẫn đã tận tình định hướng chuyên môn, đóng góp nhiều nhận xét thẳng thắn và sâu sắc trong suốt quá trình thiết kế và hoàn thiện đề tài. Những góp ý về kiến trúc phân tách miền nghiệp vụ, mô hình hướng dữ liệu và tư duy kiểm soát tính toàn vẹn dữ liệu trong môi trường mạng đã giúp hệ thống hoàn thiện vững chắc hơn cả về mặt kỹ thuật lẫn tính học thuật.
+
+Tôi cũng xin bày tỏ lòng biết ơn sâu sắc đến quý Thầy Cô Khoa Khoa học và Kỹ thuật Máy tính, Trường Đại học Bách Khoa -- ĐHQG TP.HCM đã trang bị nền tảng vững chắc về hệ thống phân tán, mạng máy tính, kỹ thuật phần mềm và trí tuệ nhân tạo trong suốt thời gian học tập tại trường. Cuối cùng, xin gửi lời tri ân tới gia đình và bạn bè đã luôn đồng hành, động viên tinh thần trong suốt quá trình thực hiện Đồ án Tốt nghiệp này.
+
+\chapter*{Tóm tắt nội dung}
+\addcontentsline{toc}{chapter}{Tóm tắt nội dung}
+
+Đồ án tập trung nghiên cứu, thiết kế và hiện thực một trò chơi thẻ bài nhập vai trực tuyến theo thời gian thực trên nền tảng PC bằng Unity Engine, cho phép từ hai đến bốn người chơi phối hợp cùng lúc chống lại các đợt quái vật và Boss hành vi tự chủ. Khác với các trò chơi thẻ bài theo lượt truyền thống vốn chỉ trao đổi từng thông điệp rời rạc theo thứ tự lượt, việc kết hợp cơ chế xây dựng bộ bài roguelike với chiến đấu thời gian thực dựa trên hồi chiêu đặt ra đồng thời hai bài toán lớn: thiết kế kiến trúc gameplay linh hoạt và bảo đảm tính nhất quán trạng thái, độ trễ phản hồi, bảo mật chống gian lận trong môi trường mạng.
+
+Về phân hệ lối chơi (Gameplay), hệ thống hiện thực cơ chế chiến đấu hồi chiêu thuần túy (\textit{Cooldown-Only}) kết hợp thanh choáng (\textit{Break Gauge}) và hiệu ứng theo thời gian (\textit{DoT}); áp dụng nhất quán các mẫu thiết kế (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Singleton}, \textit{Template Method}) cùng kiến trúc hướng dữ liệu 25 lớp \code{ScriptableObject}; điều khiển hành vi Boss tự chủ bằng \textbf{Behavior Tree} (\code{com.unity.behavior}); và sinh bản đồ phân tầng không giao cắt theo thuật toán 5 bước lấy cảm hứng từ \textit{Slay the Spire}.
+
+Về phân hệ mạng nhiều người chơi, hệ thống được xây dựng theo kiến trúc \textbf{Host-Authoritative (Listen-Server)} phân tách năm tầng độc lập. Toàn bộ lõi phiên đấu có thẩm quyền và bộ quy tắc xác thực được tách rời thành các lớp C\# thuần túy thông qua các giao diện truy vấn trừu tượng, vừa vận hành thời gian thực ở tần số mô phỏng 30~Hz trên nền FishNet và giao thức khám phá phòng LAN qua UDP, vừa cho phép chạy tức thì bộ 25 ca kiểm thử đơn vị không cần giao diện. Báo cáo trình bày xuyên suốt từ tổng quan, nền tảng lý thuyết, thiết kế và hiện thực cả hai phân hệ Gameplay và Mạng, cho đến kiểm thử đánh giá và định hướng phát triển tương lai.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+
+% ==================== NOI DUNG CHINH ====================
+\input{chapters/Chapter1}
+\input{chapters/Chapter2}
+\input{chapters/Chapter3}
+\input{chapters/Chapter3b}
+\input{chapters/Chapter4a}
+\input{chapters/Chapter4b}
+\input{chapters/Chapter5}
+
+% ==================== TAI LIEU THAM KHAO ====================
+\clearpage
+\nocite{*}
+\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\bibliographystyle{ieeetr}
+\bibliography{refs}
+
+\end{document}

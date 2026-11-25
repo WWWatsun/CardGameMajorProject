@@ -1,0 +1,155 @@
+\chapter{KIẾN THỨC NỀN TẢNG VÀ KIẾN TRÚC PHẦN MỀM}
+
+\section{Tổng quan về game thẻ bài nhập vai thời gian thực}
+
+Khác với cấu trúc tuần tự của game thẻ bài theo lượt, mô hình chiến đấu thẻ bài thời gian thực dựa trên hồi chiêu kết hợp hai nhịp độ song hành. Ở tầng chiến thuật vĩ mô, người chơi chuẩn bị một bộ bài gồm 20 lá cùng một thẻ Chủ lực (Leader Card) trước khi bước vào hành trình vượt qua bản đồ gồm nhiều nút sự kiện (giao tranh thường, giao tranh tinh anh, trạm nghỉ hồi phục và Boss cuối). Ở tầng giao tranh vi mô, mỗi người chơi nắm giữ tối đa năm lá bài trên tay; ngay khi vừa được rút lên từ cọc bài, mỗi lá mang một bộ đếm \textit{Initial Cooldown} giảm dần liên tục theo thời gian thực. Người chơi phải quan sát diễn biến trực tiếp của Boss, quái vật và đồng đội để tung lá bài tấn công, phòng thủ, hồi máu hay khống chế ngay khoảnh khắc lá bài sẵn sàng.
+
+Chính cơ chế không chờ lượt này khiến hệ thống mạng chịu hai áp lực song song. Thứ nhất, độ trễ mạng có thể làm cho thời điểm hết hồi chiêu nhìn thấy trên màn hình máy khách hơi nhanh hơn vài trăm mili-giây so với trạng thái tại máy chủ. Thứ hai, khi hai người chơi cùng tung kỹ năng hoặc hiệu ứng buff/debuff lên cùng một mục tiêu trong cùng một tích tắc, hệ thống buộc phải có một trọng tài duy nhất đứng ra xếp thứ tự nhân quả để bảo đảm mọi màn hình đều ghi nhận cùng một kết quả.
+
+\section{Công nghệ sử dụng}
+
+Hệ thống được xây dựng trên nền tảng Unity Engine kết hợp các thư viện mạng và kiểm thử tiêu chuẩn được tổng hợp trong Bảng~\ref{tab:techstack}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Các công nghệ và gói thư viện chính trong phân hệ mạng}
+\label{tab:techstack}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.2cm}X@{}}
+\toprule
+Thành phần & Phiên bản / Định danh & Vai trò kỹ thuật trong hệ thống \\
+\midrule
+Unity Engine & \code{6000.3.8f1} & Môi trường thực thi chính, quản lý vòng đời cảnh và hệ thống giao diện uGUI (\tcode{com.unity.ugui 2.0.0}). \\
+\addlinespace
+FishNet + Tugboat & \tcode{com.firstgeargames.\allowbreak fishnet} & Hạ tầng mạng UDP hỗ trợ kênh tin cậy/không tin cậy, quản lý kết nối, đồng bộ chuyển cảnh và tuần tự hóa nhị phân cho \code{IBroadcast}. \\
+\addlinespace
+System.Net.Sockets & .NET Standard BCL & Tầng socket UDP thuần phi đồng bộ phục vụ dịch vụ khám phá phòng LAN trước khi kết nối FishNet. \\
+\addlinespace
+Unity Behavior & \tcode{com.unity.behavior 1.0.16} & Thư viện cây hành vi điều khiển Boss, được kiểm soát chỉ chạy trên máy Host để tránh phân kỳ AI. \\
+\addlinespace
+ParrelSync & \tcode{com.veriorpies.\allowbreak parrelsync} & Công cụ nhân bản cửa sổ Unity Editor cho phép chạy thử nghiệm nhiều tiến trình mạng cục bộ trên cùng một máy tính. \\
+\addlinespace
+Unity Test Framework & \tcode{com.unity.test-framework 1.6.0} & Nền tảng kiểm thử phục vụ xác minh tự động logic mạng và bộ bài. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Kiến trúc mạng Client--Server và Host-Authoritative}
+
+Trong phát triển game nhiều người chơi, hai mô hình tổ chức phổ biến nhất là Peer-to-Peer (ngang hàng) và Client--Server (máy khách -- máy chủ). Mô hình ngang hàng phân tán quyền tính toán ra mọi máy tham gia nên giảm tải chi phí hạ tầng, nhưng lại rất dễ xảy ra xung đột nhân quả khi có nhiều thực thể cùng tương tác đồng thời và hầu như không thể ngăn cản người chơi sửa đổi bộ nhớ cục bộ.
+
+Vì vậy, đồ án lựa chọn mô hình \textbf{Host-Authoritative} (biến thể Listen-Server của kiến trúc Client--Server). Trong mô hình này, một máy đóng vai trò máy chủ phòng (Host) nắm toàn bộ thẩm quyền trạng thái (State Authority), vừa phục vụ kết nối mạng cho các thành viên khác, vừa chạy tiến trình người chơi cục bộ cho chủ phòng. Như Gabriel Gambetta đã phân tích trong tài liệu chuẩn về kiến trúc game nhiều người chơi, mô hình máy chủ có thẩm quyền giúp tập trung toàn bộ luật chơi về một nguồn chân lý duy nhất, trong khi máy khách chỉ gửi ý định thao tác và tiếp nhận trạng thái kết quả đã được chuẩn hóa để hiển thị [3].
+
+\section{Cơ chế đồng bộ dữ liệu: State Snapshot và Broadcast RPC}
+
+Thay vì đồng bộ từng biến đơn lẻ bằng các thuộc tính gắn rời rạc trên hàng loạt đối tượng Unity, hệ thống phân chia lưu lượng mạng theo hai cơ chế rõ rệt dựa trên bản chất của dữ liệu:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Đồng bộ sự kiện theo thông điệp rời rạc (Broadcast Messaging):} Áp dụng cho các hành vi mang tính thời điểm như gửi yêu cầu đánh bài, thông báo từ chối hành động, đồng bộ lựa chọn tướng ở phòng chờ, báo trạng thái đang chỉnh sửa bộ bài và đồng bộ cấu hình bản đồ.
+    \item \textbf{Đồng bộ chụp toàn cục định kỳ (World State Snapshot):} Áp dụng cho trạng thái chiến đấu biến đổi liên tục gồm máu, giáp, thanh phá vỡ thế trận (Break Gauge), thời gian hồi chiêu của từng lá bài trên tay, danh sách hiệu ứng trạng thái, danh sách quái vật và các sự kiện sát thương/hồi máu phát sinh trong nhịp mô phỏng. Cách tiếp cận kết hợp giữa sự kiện tức thời và bản chụp định kỳ giúp hệ thống vừa phản hồi nhanh khi có thao tác mới, vừa tự động sửa sai mọi sai lệch nhỏ nếu gói tin trước đó bị trễ trên mạng Wi-Fi [5].
+\end{itemize}
+
+\section{Tách biệt miền nghiệp vụ và Nguyên lý Nghịch đảo phụ thuộc}
+
+Một nguyên lý nền tảng được áp dụng xuyên suốt phần máy chủ của đề tài là nguyên lý Nghịch đảo phụ thuộc (Dependency Inversion Principle) trong thiết kế hướng đối tượng. Toàn bộ mã nguồn xử lý phiên đấu, kiểm duyệt hành động và tính toán sát thương được viết bằng C\# thuần túy, giao tiếp với bên ngoài thông qua hai giao diện truy vấn hẹp là \code{IPlayerSessionQuery} và \code{ITargetQuery}. Cách tổ chức này giải phóng phần lõi máy chủ khỏi sự phụ thuộc vào GameObject, Transform hay thành phần đồ họa của Unity Engine, cho phép mang nguyên vẹn bộ kiểm duyệt bảo mật vào môi trường kiểm thử không giao diện (Headless) với tốc độ thực thi tức thì [4].
+
+\section{Các Mẫu Thiết Kế (Design Patterns) Được Sử Dụng}
+\label{chap:design_patterns}
+% ==============================================================================
+
+Hệ thống áp dụng có chọn lọc các mẫu thiết kế hướng đối tượng nhằm đảm bảo tính mô-đun, khả năng mở rộng và tách biệt ranh giới giữa logic lõi với Unity Engine. Bảng~\ref{tab:design_patterns_summary} tổng hợp các mẫu thiết kế hiện diện trong mã nguồn.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp các Design Pattern được áp dụng trong dự án}
+\label{tab:design_patterns_summary}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.2cm}p{4.5cm}X@{}}
+\toprule
+\textbf{Design Pattern} & \textbf{Thành phần tiêu biểu} & \textbf{Mục đích sử dụng} \\
+\midrule
+Strategy Pattern & \code{CardEffectSO}, \code{BossSkillSO} và các lớp con & Đóng gói từng thuật toán hiệu ứng thẻ bài và kỹ năng Boss thành đối tượng hoán đổi được, gắn động qua Inspector. \\
+\addlinespace
+Observer Pattern \& Event Bus & \code{CombatEntityBase}, \code{CardDeckSystem}, \code{UIEventBus}, \code{GameEventSO} & Phát thông báo thay đổi HP, Shield, Break, Hand và chuyển cảnh UI mà không tạo tham chiếu cứng giữa Gameplay và UI. \\
+\addlinespace
+Singleton Pattern & \code{EnemyWaveManager}, \code{MapManager}, \code{UIViewManager}, \code{PlayerRunInventory} & Cung cấp điểm truy cập toàn cục duy nhất cho các trình quản lý trạng thái cấp phiên chơi hoặc quản lý giao diện. \\
+\addlinespace
+Template Method & \code{CombatEntityBase} $\rightarrow$ \code{BossCombatEntity}, \code{PlayerCombatEntity} & Định nghĩa khung xử lý chuẩn cho \code{TakeDamage}, \code{ApplyBreakDamage}, \code{Die} với các hook \code{virtual} cho lớp con mở rộng. \\
+\addlinespace
+Facade / Domain Separation & \code{PlayerDeckController} bao bọc \code{CardDeckSystem} & Tách logic bộ bài thành C\# thuần túy độc lập MonoBehaviour, phục vụ kiểm thử đơn vị và đồng bộ mạng. \\
+\addlinespace
+Parameter Object & \code{EffectContext}, \code{DamageInfo} & Gom nhóm ngữ cảnh thi triển và thông tin sát thương thành một cấu trúc bất biến/đóng gói gọn gàng khi truyền qua nhiều tầng. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Strategy Pattern với Đa hình ScriptableObject}
+Thay vì sử dụng cấu trúc rẽ nhánh \code{switch-case} cồng kềnh cho từng loại thẻ bài hay kỹ năng Boss, hệ thống định nghĩa lớp trừu tượng \code{CardEffectSO} với phương thức \code{Execute(ICombatEntity caster, ICombatEntity target, EffectContext context)}. Mỗi hiệu ứng cụ thể là một chiến lược độc lập:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Nhóm thẻ bài (9 chiến lược):} \code{DamageEffectSO}, \code{ShieldBashEffectSO} (kế thừa \code{DamageEffectSO} để cộng dồn sát thương theo khiên), \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, và \code{SummonEffectSO}.
+    \item \textbf{Nhóm kỹ năng Boss:} \code{BossSkillSO} định nghĩa hợp đồng \code{Execute(ICombatEntity boss, ICombatEntity target)} với các hiện thực cụ thể như \code{BossHeavyStrikeSkillSO} và \code{BossRegenerationSkillSO}.
+\end{itemize}
+Một lá bài (\code{CardDataSO}) chỉ cần giữ danh sách \code{List<CardEffectSO>}, cho phép nhà thiết kế kết hợp nhiều hiệu ứng tuần tự trên cùng một lá bài theo nguyên lý \textit{Open/Closed Principle (OCP)}.
+
+\subsection{Observer Pattern và Kiến trúc Event Bus}
+Cơ chế quan sát được triển khai ở hai cấp độ:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Cấp độ Thực thể (C\# Events):} \code{CombatEntityBase} phát các sự kiện \code{OnHealthChanged}, \code{OnShieldChanged}, \code{OnStatusChanged}, \code{OnDamageTaken}, \code{OnDeath}; \code{CardDeckSystem} phát \code{OnCardDrawn}, \code{OnCardPlayed}, \code{OnCardReady}, \code{OnHandUpdated}. Các thành phần hiển thị như \code{EntityWorldHealthBarUI}, \code{BossWorldUIController} và \code{EntityVisualAnimator} chỉ đăng ký lắng nghe để cập nhật giao diện và hoạt ảnh.
+    \item \textbf{Cấp độ Toàn cục (Event Bus \& Channel):} Lớp tĩnh \code{UIEventBus} cung cấp các kênh \code{ShowView}, \code{HideView}, \code{ToggleView} và \code{TriggerSignal(string, object)} giúp các hệ thống như \code{MapManager} mở giao diện cửa hàng (\code{PackOpeningView}) mà không cần biết chi tiết cài đặt của \code{UIViewManager}. Bên cạnh đó, \code{GameEventSO} cho phép tạo các kênh sự kiện dạng tài sản (\code{.asset}) để liên kết trực quan trong Unity Inspector.
+\end{enumerate}
+
+\subsection{Singleton, Template Method và Tách biệt Miền Nghiệp vụ}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Singleton:} Các lớp điều phối vòng đời cảnh như \code{MapManager} (sử dụng \code{DontDestroyOnLoad} để giữ tiến trình qua các màn), \code{EnemyWaveManager} và \code{UIViewManager} áp dụng mẫu Singleton kèm kiểm tra hủy bản sao trùng lặp trong \code{Awake()}.
+    \item \textbf{Template Method:} \code{CombatEntityBase} định nghĩa sẵn luồng khấu trừ khiên, trừ máu, kích hoạt DoT và kiểm tra tử vong trong \code{TakeDamage}. Lớp con \code{BossCombatEntity} chỉ ghi đè bước tính toán sát thương khi đang bị \textit{Break} rồi gọi lại \code{base.TakeDamage(modifiedDamage)}.
+    \item \textbf{Domain Separation:} Toàn bộ quy tắc xào bài, rút bài, hồi chiêu nằm trong lớp C\# thuần \code{CardDeckSystem}, còn \code{PlayerDeckController} đóng vai trò \textit{Facade/Adapter} nối vòng đời \code{Update(Time.deltaTime)} của Unity vào hệ thống lõi.
+\end{itemize}
+
+\section{Cách Sử Dụng ScriptableObject (Kiến trúc Hướng Dữ liệu)}
+\label{chap:scriptable_objects}
+% ==============================================================================
+
+\subsection{Vai trò của ScriptableObject trong Dự án}
+Toàn bộ hệ thống áp dụng triết lý \textbf{Data-Driven Design}: tách biệt dữ liệu cấu hình tĩnh dưới dạng các tệp tài sản (\code{.asset}) kế thừa \code{ScriptableObject} khỏi các lớp thực thi trạng thái động (\code{MonoBehaviour} hoặc C\# thuần). Cách tiếp cận này mang lại ba lợi ích kỹ thuật trực tiếp:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Chia sẻ bộ nhớ theo mẫu Flyweight:} Nhiều bản thể \code{RuntimeCard} trong bộ bài hoặc nhiều đợt quái vật cùng tham chiếu tới một \code{CardDataSO} hay \code{EnemyDataSO} duy nhất mà không nhân bản dữ liệu tĩnh trong RAM.
+    \item \textbf{Cân bằng và mở rộng không cần sửa mã nguồn:} Nhà thiết kế game có thể tạo mới thẻ bài, hiệu ứng, quái vật, Boss hoặc điều chỉnh thông số trực tiếp trên Unity Inspector (được tổ chức trực quan bằng \code{NaughtyAttributes} như \code{[BoxGroup]}, \code{[ShowIf]}, \code{[ShowAssetPreview]}).
+    \item \textbf{Độc lập với Scene:} Các tệp \code{.asset} tồn tại ở cấp dự án (\code{Assets/\_Game/ScriptableObjects/}), cho phép dùng chung xuyên suốt từ màn hình xây dựng bộ bài (\textit{DeckBuilder}), mở gói bài (\textit{PackOpening}) đến màn chiến đấu (\textit{Combat}) và đồng bộ mạng qua ID.
+\end{enumerate}
+
+\subsection{Phân loại Hệ thống ScriptableObject}
+Qua kiểm tra toàn bộ mã nguồn, dự án tổ chức 25 lớp kế thừa \code{ScriptableObject} thành bốn nhóm chức năng chính được tổng hợp trong Bảng~\ref{tab:scriptable_objects}.
+
+\begin{table}[H]
+\centering
+\caption{Phân loại các nhóm ScriptableObject trong hệ thống}
+\label{tab:scriptable_objects}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.2cm}p{4.8cm}X@{}}
+\toprule
+\textbf{Nhóm chức năng} & \textbf{Các lớp \code{ScriptableObject}} & \textbf{Vai trò chính} \\
+\midrule
+Thẻ bài, Bộ bài \& Gói bài &
+\code{CardDataSO}, \code{CardDatabaseSO}, \code{PlayerDeckDataSO}, \code{LeaderCardSO}, \code{PassiveSkillSO}, \code{PackDataSO}, \code{StatusEffectSO} &
+Định nghĩa thuộc tính thẻ bài (ID, tên, \code{InitialCooldown}, \code{CastTime}, \code{TargetType}, \code{AIIntentTag}), kho thẻ toàn cục, bộ bài người chơi và cấu hình gói mở thẻ. \\
+\addlinespace
+Hiệu ứng Thẻ bài (Đa hình) &
+\code{CardEffectSO} (abstract) cùng 9 lớp con: \code{DamageEffectSO}, \code{ShieldBashEffectSO}, \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, \code{SummonEffectSO} &
+Đóng gói từng hành vi hiệu ứng thành tài sản độc lập, cho phép gắn danh sách nhiều hiệu ứng vào một \code{CardDataSO}. \\
+\addlinespace
+Quái vật, Boss \& Kỹ năng Boss &
+\code{EnemyDataSO}, \code{BossesSO}, \code{BossSkillSO} (abstract), \code{BossHeavyStrikeSkillSO}, \code{BossRegenerationSkillSO} &
+Lưu trữ chỉ số HP, ATK, \code{AttackInterval}, \code{BreakGauge}, màu sắc/tỷ lệ hiển thị và danh sách kỹ năng riêng của Boss. \\
+\addlinespace
+Cấu hình Hệ thống \& Giao diện &
+\code{GameCoreSettingsSO}, \code{GameEventSO}, \code{UIAnimationPresetSO} &
+Lưu luật chơi cốt lõi (\code{deckSize = 20}, \code{handSize = 5}, \code{globalCooldown = 0.5f}, \code{serverTickRate = 30}), kênh sự kiện UI và cấu hình hoạt ảnh. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cơ chế Liên kết Runtime}
+Trong quá trình vận hành, các \code{ScriptableObject} được nạp và liên kết vào thực thể theo mô hình tham chiếu một chiều:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Luồng Thẻ bài:} \code{PlayerDeckController} đọc \code{PlayerDeckDataSO} và \code{GameCoreSettingsSO}, chuyển từng \code{CardDataSO} thành đối tượng \code{RuntimeCard} để theo dõi \code{currentInitialCooldown} riêng biệt cho từng lá trên tay. Khi đánh bài, \code{CardDataSO.Effects} duyệt qua từng \code{CardEffectSO} và gọi \code{Execute(caster, target, context)}.
+    \item \textbf{Luồng Thực thể Địch:} \code{EnemyWaveManager} quét các \code{EnemyDataSO} và \code{BossesSO} vào các bể \code{creepPool}, \code{elitePool}, \code{bossPool}. Khi triệu hồi, phương thức \code{Initialize(data, id, spawnPos)} trên \code{EnemyCombatEntity} hoặc \code{BossCombatEntity} sao chép các chỉ số khởi đầu từ \code{ScriptableObject} sang biến trạng thái runtime để tránh làm thay đổi dữ liệu gốc của tệp \code{.asset}.
+\end{itemize}

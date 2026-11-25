@@ -1,0 +1,45 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{bkthesis}[2026/11/25 HCMUT Thesis Layout Package]
+
+% ==================== PHONG CHU VA NGON NGU (XeLaTeX) ====================
+\RequirePackage{fontspec}
+\setmainfont{Times New Roman}
+\setmonofont[Scale=0.86]{Consolas}
+
+% ==================== KICH THUOC TRANG VA GIAN DONG ====================
+\RequirePackage[left=3.5cm,right=2.0cm,top=2.5cm,bottom=2.5cm]{geometry}
+\RequirePackage{setspace}
+\onehalfspacing
+
+% ==================== HEADER, FOOTER VA HYPERREF ====================
+\RequirePackage{fancyhdr}
+\RequirePackage[hidelinks,unicode]{hyperref}
+
+% ==================== NHAN TIENG VIET CHUAN BAO CAO ====================
+\renewcommand{\chaptername}{Chương}
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình vẽ}
+\renewcommand{\listtablename}{Danh mục bảng biểu}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{Tài liệu tham khảo}
+
+% ==================== DINH DANG TRANG ====================
+\renewcommand{\chaptermark}[1]{\markboth{\MakeUppercase{#1}}{}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+\setlength{\headheight}{15pt}
+\sloppy
+
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}

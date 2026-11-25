@@ -62,6 +62,7 @@ namespace Game.Networking.Connection
         public string CurrentNodeId;
         public int CurrentFloor;
         public float RemainingTimer;
+        public string PendingNodeId;
     }
 
     public struct DeckEditingStatusBroadcast : IBroadcast
@@ -316,7 +317,7 @@ namespace Game.Networking.Connection
             }
         }
 
-        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer)
+        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer, string pendingNodeId = "")
         {
             if (!IsHost || !IsReady) return;
             EnsureBroadcastsRegistered();
@@ -326,7 +327,8 @@ namespace Game.Networking.Connection
                 IsMapOpen = isMapOpen,
                 CurrentNodeId = currentNodeId ?? string.Empty,
                 CurrentFloor = currentFloor,
-                RemainingTimer = remainingTimer
+                RemainingTimer = remainingTimer,
+                PendingNodeId = pendingNodeId ?? string.Empty
             }, false);
         }
 
@@ -593,6 +595,23 @@ namespace Game.Networking.Connection
             if (IsHost && _serverEditingPlayerIds.Contains(clientId))
             {
                 UpdateServerEditingPlayer(clientId, false);
+            }
+        }
+
+        public void ClearAllDeckEditingStatuses()
+        {
+            _serverEditingPlayerIds.Clear();
+            _activeEditingPlayerIds.Clear();
+
+            var empty = System.Array.Empty<ulong>();
+            OnDeckEditingStatusChanged?.Invoke(empty);
+
+            if (IsHost && IsReady)
+            {
+                InstanceFinder.ServerManager?.Broadcast(new SyncDeckEditingStatusBroadcast
+                {
+                    EditingClientIds = empty
+                }, false);
             }
         }
 

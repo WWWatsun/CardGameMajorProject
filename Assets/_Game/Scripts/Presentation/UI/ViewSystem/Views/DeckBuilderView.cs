@@ -29,6 +29,10 @@ namespace Game.Presentation.UI.ViewSystem.Views
         [SerializeField] private Button returnToMapButton;
         [SerializeField] private TextMeshProUGUI returnToMapButtonText;
 
+        private LeaderCardSO _lastSavedLeader;
+        private readonly List<CardDataSO> _lastSavedCards = new List<CardDataSO>();
+        private string _lastSavedDeckName;
+
         public DeckBuilderController Controller => controller;
         public Button ReturnToMapButton => returnToMapButton;
 
@@ -254,6 +258,11 @@ namespace Game.Presentation.UI.ViewSystem.Views
                 }
             }
 
+            _lastSavedLeader = currentLeader;
+            _lastSavedCards.Clear();
+            if (currentCards != null) _lastSavedCards.AddRange(currentCards);
+            _lastSavedDeckName = SelectedDeckHolder.SelectedDeckName;
+
             // 4. Ensure inventory owns at least the cards currently in the active deck
             if (PlayerRunInventory.Instance != null && currentCards != null)
             {
@@ -333,6 +342,56 @@ namespace Game.Presentation.UI.ViewSystem.Views
             NetworkActionDispatcher.Instance?.SubmitDeckEditingStatus(false);
         }
 
+        private void Update()
+        {
+            if (Game.Core.Map.MapSelectionUI.Instance != null)
+            {
+                Game.Core.Map.MapSelectionUI.Instance.TickActiveTimerInBackground();
+            }
+        }
+
+        public void ForceCancelAndRevertToLastSavedDeck()
+        {
+            LeaderCardSO revertLeader = _lastSavedLeader;
+            List<CardDataSO> revertCards = _lastSavedCards.Count == DeckBuilderModel.MaxDeckSize
+                ? new List<CardDataSO>(_lastSavedCards)
+                : null;
+            string revertName = _lastSavedDeckName;
+
+            if (revertLeader == null || revertCards == null || revertCards.Count != DeckBuilderModel.MaxDeckSize)
+            {
+                if (SelectedDeckHolder.LoadFromPrefs())
+                {
+                    revertLeader = SelectedDeckHolder.SelectedLeader;
+                    revertCards = SelectedDeckHolder.GetSelectedCards();
+                    revertName = SelectedDeckHolder.SelectedDeckName;
+                }
+            }
+
+            if (revertLeader != null && revertCards != null && revertCards.Count > 0)
+            {
+                if (!string.IsNullOrEmpty(revertName))
+                {
+                    SelectedDeckHolder.SelectedDeckName = revertName;
+                }
+                SelectedDeckHolder.SetLeaderAndDeck(revertLeader, revertCards);
+                SelectedDeckHolder.SaveToPrefs();
+
+                if (controller != null && controller.Model != null)
+                {
+                    controller.Model.LoadDeck(revertLeader, revertCards, SelectedDeckHolder.SelectedDeckName);
+                }
+
+                var combatDeckCtrl = FindFirstObjectByType<Game.Gameplay.Combat.PlayerDeckController>();
+                if (combatDeckCtrl != null)
+                {
+                    combatDeckCtrl.InitializeCombatDeck();
+                }
+            }
+
+            InstantHide();
+        }
+
         public void UpdateReturnButtonState()
         {
             if (returnToMapButton == null) return;
@@ -409,7 +468,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
                 {
                     UIEventBus.ShowView("MapSelectionView");
                 }
-                Game.Core.Map.MapSelectionUI.Instance?.OpenMapWithTimer(30f);
+                Game.Core.Map.MapSelectionUI.Instance?.ResumeMapAfterDeckEdit();
             });
         }
     }
