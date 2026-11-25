@@ -156,13 +156,14 @@ namespace Game.Networking.Server.Session
         }
 
         /// <summary>
-        /// Cấp khiên (Shield) cho mục tiêu.
+        /// Cấp khiên (Shield) cho mục tiêu (không vượt quá MaxHP).
         /// </summary>
         public int ApplyShield(PlayerSessionState player, int amount)
         {
             if (player == null || !player.IsAlive || amount <= 0) return 0;
-            player.CurrentShield += amount;
-            return amount;
+            int actual = Mathf.Min(amount, Mathf.Max(0, player.MaxHp - player.CurrentShield));
+            player.CurrentShield += actual;
+            return actual;
         }
 
         /// <summary>

@@ -19,6 +19,11 @@ namespace Game.Presentation.UI
         [SerializeField] private TextMeshProUGUI healthText;
         [SerializeField] private TextMeshProUGUI nameText;
 
+        [Header("Shield UI Bindings")]
+        [SerializeField] private GameObject shieldContainer;
+        [SerializeField] private Image shieldFillImage;
+        [SerializeField] private TextMeshProUGUI shieldText;
+
         [Header("Settings")]
         [SerializeField] private float tweenDuration = 0.25f;
 
@@ -27,6 +32,7 @@ namespace Game.Presentation.UI
         [SerializeField] private Color enemyHealthColor = new Color(0.92f, 0.25f, 0.25f, 1f); // Red for Enemies / Bosses
 
         private Tween _fillTween;
+        private Tween _shieldTween;
 
         private void Awake()
         {
@@ -41,6 +47,7 @@ namespace Game.Presentation.UI
             if (combatEntity != null)
             {
                 combatEntity.OnHealthChanged += HandleHealthChanged;
+                combatEntity.OnShieldChanged += HandleShieldChanged;
 
                 if (nameText != null)
                 {
@@ -49,6 +56,7 @@ namespace Game.Presentation.UI
 
                 UpdateFactionVisuals();
                 UpdateHealth(combatEntity.CurrentHp, combatEntity.MaxHp, immediate: true);
+                UpdateShield(combatEntity.CurrentShield, combatEntity.MaxHp, immediate: true);
             }
         }
 
@@ -57,13 +65,21 @@ namespace Game.Presentation.UI
             if (combatEntity != null)
             {
                 combatEntity.OnHealthChanged -= HandleHealthChanged;
+                combatEntity.OnShieldChanged -= HandleShieldChanged;
             }
             _fillTween?.Kill();
+            _shieldTween?.Kill();
         }
 
         private void HandleHealthChanged(int current, int max)
         {
             UpdateHealth(current, max, immediate: false);
+        }
+
+        private void HandleShieldChanged(int currentShield)
+        {
+            int maxHp = combatEntity != null ? combatEntity.MaxHp : 0;
+            UpdateShield(currentShield, maxHp, immediate: false);
         }
 
         public void UpdateHealth(int current, int max, bool immediate = false)
@@ -86,6 +102,37 @@ namespace Game.Presentation.UI
             if (healthText != null)
             {
                 healthText.text = $"{current} / {max}";
+            }
+        }
+
+        public void UpdateShield(int currentShield, int maxHp, bool immediate = false)
+        {
+            if (shieldContainer == null && shieldFillImage == null && shieldText == null) return;
+
+            int clampedShield = Mathf.Max(0, currentShield);
+            if (shieldContainer != null)
+            {
+                shieldContainer.SetActive(clampedShield > 0);
+            }
+
+            float targetRatio = maxHp > 0 ? Mathf.Clamp01((float)clampedShield / maxHp) : 0f;
+
+            if (shieldFillImage != null)
+            {
+                _shieldTween?.Kill();
+                if (immediate)
+                {
+                    shieldFillImage.fillAmount = targetRatio;
+                }
+                else
+                {
+                    _shieldTween = shieldFillImage.DOFillAmount(targetRatio, tweenDuration).SetEase(Ease.OutQuad);
+                }
+            }
+
+            if (shieldText != null)
+            {
+                shieldText.text = clampedShield.ToString();
             }
         }
 
@@ -120,17 +167,20 @@ namespace Game.Presentation.UI
             if (combatEntity != null)
             {
                 combatEntity.OnHealthChanged -= HandleHealthChanged;
+                combatEntity.OnShieldChanged -= HandleShieldChanged;
             }
             combatEntity = entity;
             if (combatEntity != null)
             {
                 combatEntity.OnHealthChanged += HandleHealthChanged;
+                combatEntity.OnShieldChanged += HandleShieldChanged;
                 if (nameText != null)
                 {
                     nameText.text = combatEntity.EntityName;
                 }
                 UpdateFactionVisuals();
                 UpdateHealth(combatEntity.CurrentHp, combatEntity.MaxHp, immediate: true);
+                UpdateShield(combatEntity.CurrentShield, combatEntity.MaxHp, immediate: true);
             }
         }
     }
