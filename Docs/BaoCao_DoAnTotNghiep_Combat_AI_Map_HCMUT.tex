@@ -1,0 +1,459 @@
+\documentclass[12pt,a4paper]{report}
+
+% ==================== PHONG CHU VA NGON NGU (XeLaTeX) ====================
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setmonofont[Scale=0.86]{Consolas}
+
+% ==================== KICH THUOC TRANG VA GIAN DONG ====================
+\usepackage[left=3.5cm,right=2.0cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% ==================== TOAN HOC, BANG BIEU VA DO HOA ====================
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+
+% ==================== HEADER, FOOTER VA HYPERREF ====================
+\usepackage{fancyhdr}
+\usepackage[hidelinks,unicode]{hyperref}
+
+% ==================== NHAN TIENG VIET CHUAN BAO CAO ====================
+\renewcommand{\chaptername}{Chương}
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình vẽ}
+\renewcommand{\listtablename}{Danh mục bảng biểu}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{Tài liệu tham khảo}
+
+% ==================== DINH DANG TRANG ====================
+\renewcommand{\chaptermark}[1]{\markboth{\MakeUppercase{#1}}{}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+\setlength{\headheight}{15pt}
+\sloppy
+
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+
+% Macro dinh dang ten thanh phan ky thuat
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\tcode}[1]{\texttt{\scriptsize #1}}
+
+\begin{document}
+
+% ==================== TRANG BIA (MAU CHUAN HCMUT) ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=2pt]
+        ([xshift=2.2cm,yshift=-1.6cm]current page.north west)
+        rectangle
+        ([xshift=-1.6cm,yshift=1.6cm]current page.south east);
+    \draw[line width=0.6pt]
+        ([xshift=2.35cm,yshift=-1.75cm]current page.north west)
+        rectangle
+        ([xshift=-1.75cm,yshift=1.75cm]current page.south east);
+\end{tikzpicture}
+
+\begin{center}
+    \vspace*{0.2cm}
+    {\normalsize\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH \par}
+    {\normalsize\bfseries TRƯỜNG ĐẠI HỌC BÁCH KHOA \par}
+    {\normalsize\bfseries KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH \par}
+    \vspace{0.3cm}
+    {-------------------- \textasteriskcentered{} -------------------- \par}
+
+    \vspace{2.0cm}
+    {\Large\bfseries BÁO CÁO ĐỒ ÁN TỐT NGHIỆP \par}
+    \vspace{0.8cm}
+    {\LARGE\bfseries XÂY DỰNG GAME THẺ BÀI NHẬP VAI TRỰC TUYẾN THỜI GIAN THỰC \par}
+    \vspace{0.6cm}
+    {\large\itshape Chuyên đề: Kiến trúc Hệ thống Chiến đấu, Mẫu thiết kế, Behavior Tree, Sinh bản đồ và Quản lý dữ liệu ScriptableObject \par}
+    \vspace{1.6cm}
+\end{center}
+
+\hspace{2.0cm}
+\begin{tabular}{@{}ll}
+    \textbf{NGÀNH:} & Khoa học máy tính \\[0.25cm]
+    \textbf{HỘI ĐỒNG:} & [Tên Hội đồng Đồ án Tốt nghiệp] \\[0.25cm]
+    \textbf{GVHD:} & [Học hàm/Học vị. Họ và tên GVHD] \\
+\end{tabular}
+
+\vspace{0.6cm}
+\begin{center}
+    {--- o0o ---}
+\end{center}
+\vspace{0.6cm}
+
+\hspace{2.0cm}
+\begin{tabular}{@{}ll}
+    \textbf{SVTH:} & [Họ và tên sinh viên - MSSV] \\
+\end{tabular}
+
+\vfill
+\begin{center}
+    {\normalsize\bfseries TP. HỒ CHÍ MINH, THÁNG 11/2026 \par}
+\end{center}
+\end{titlepage}
+
+% ==================== PHAN DAU (SO LA MA) ====================
+\pagenumbering{roman}
+
+\chapter*{Tóm tắt nội dung}
+\addcontentsline{toc}{chapter}{Tóm tắt nội dung}
+
+Báo cáo chuyên đề này trình bày chi tiết kiến trúc phần mềm và các cơ chế cốt lõi cấu thành nên phân hệ lối chơi (Gameplay) của trò chơi thẻ bài nhập vai trực tuyến thời gian thực phát triển trên nền tảng Unity Engine. Trọng tâm của tài liệu bao gồm năm phần chính: (1) Thiết kế và hiện thực \textbf{Hệ thống Chiến đấu (Combat System)} thời gian thực theo cơ chế hồi chiêu thuần túy (\textit{Cooldown-Only}) kết hợp thanh choáng (\textit{Break Gauge}) và hiệu ứng theo thời gian (\textit{DoT}); (2) Phân tích các \textbf{Mẫu thiết kế (Design Patterns)} được áp dụng nhằm giảm sự phụ thuộc giữa các tầng dữ liệu, nghiệp vụ và hiển thị; (3) Cơ chế điều khiển hành vi Boss tự chủ thông qua \textbf{Behavior Tree} (\code{com.unity.behavior}); (4) Thuật toán \textbf{Sinh bản đồ thủ tục (Procedural Map Generation)} theo dạng đồ thị phân tầng không giao cắt lấy cảm hứng từ \textit{Slay the Spire}; và (5) Kiến trúc \textbf{Hướng dữ liệu (Data-Driven)} dựa trên \code{ScriptableObject} giúp mở rộng thẻ bài, kỹ năng và cấu hình hệ thống linh hoạt.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+
+% ==============================================================================
+\chapter{Hệ thống Chiến đấu (Combat System)}
+\label{chap:combat_system}
+% ==============================================================================
+
+\section{Tổng quan kiến trúc chiến đấu}
+Hệ thống chiến đấu được thiết kế theo mô hình thời gian thực dựa trên hồi chiêu (\textit{Real-time Cooldown-Based Combat}), thay thế hoàn toàn cơ chế năng lượng (\textit{Energy/Mana}) và lượt đi tĩnh của game thẻ bài truyền thống. Người chơi điều khiển bộ bài trên tay tối đa 5 lá (\code{MaxHandSize = 5}), chờ hết thời gian hồi ban đầu (\code{InitialCooldown}) của từng lá để thi triển trực tiếp lên mục tiêu trong không gian đấu trường (\code{World\_Arena}).
+
+Toàn bộ phân hệ chiến đấu được tổ chức thành ba lớp trách nhiệm rõ ràng:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Lớp Thực thể (Entities):} Định nghĩa giao diện \code{ICombatEntity} và cây kế thừa từ \code{CombatEntityBase} xuống \code{PlayerCombatEntity}, \code{EnemyCombatEntity} và \code{BossCombatEntity}.
+    \item \textbf{Lớp Bộ bài và Lá bài (Deck \& Cards):} Tách biệt hoàn toàn thành lớp C\# thuần \code{CardDeckSystem} và thực thể phiên bản chạy \code{RuntimeCard}, được điều phối trong cảnh Unity bởi \code{PlayerDeckController}.
+    \item \textbf{Lớp Điều phối Trận đấu (Arena \& Wave Management):} Bao gồm \code{CombatArenaBootstrapper} (khởi tạo thực thể và UI không gian thế giới), \code{EnemyWaveManager} (triệu hồi quái, quản lý bể quái và trạng thái thắng/thua) và \code{TargetValidationHelper} (kiểm tra hợp lệ mục tiêu).
+\end{itemize}
+
+\section{Phân cấp Thực thể Chiến đấu}
+Mọi đơn vị tham gia giao tranh đều hiện thực giao diện \code{ICombatEntity}, cung cấp các thuộc tính nhận dạng (\code{EntityId}, \code{EntityName}, \code{FactionId} với \code{0} là phe người chơi và \code{1} là phe địch), chỉ số sinh tồn (\code{CurrentHp}, \code{MaxHp}, \code{CurrentShield}, \code{IsAlive}) cùng các phương thức tương tác chuẩn (\code{TakeDamage}, \code{RestoreHealth}, \code{ApplyBreakDamage}, \code{ApplyStatus}, \code{RemoveStatus}, \code{HasStatus}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.1cm and 0.8cm,
+    box/.style={rectangle, draw=black, rounded corners=3pt, minimum width=3.8cm, minimum height=0.95cm, align=center, font=\small},
+    iface/.style={box, dashed, fill=gray!10},
+    abs/.style={box, fill=blue!8},
+    conc/.style={box, fill=green!8},
+    arr/.style={-{Stealth[length=2.5mm]}, thick}
+]
+    \node[iface] (ientity) {\code{<<interface>>}\\ \textbf{\code{ICombatEntity}}};
+    \node[abs, below=1.0cm of ientity] (base) {\code{<<abstract>>}\\ \textbf{\code{CombatEntityBase}}};
+    \node[conc, below left=1.2cm and 1.2cm of base] (player) {\textbf{\code{PlayerCombatEntity}}\\ \scriptsize (Faction 0, liên kết Deck)};
+    \node[conc, below=1.2cm of base] (enemy) {\textbf{\code{EnemyCombatEntity}}\\ \scriptsize (Creep / Elite / Boss động)};
+    \node[conc, below right=1.2cm and 1.2cm of base] (boss) {\textbf{\code{BossCombatEntity}}\\ \scriptsize (Break Gauge, Behavior Tree)};
+
+    \draw[arr, dashed] (base) -- (ientity);
+    \draw[arr] (player.north) -- ++(0,0.45) -| (base.south);
+    \draw[arr] (enemy.north) -- (base.south);
+    \draw[arr] (boss.north) -- ++(0,0.45) -| (base.south);
+\end{tikzpicture}
+\caption{Biểu đồ phân cấp lớp Thực thể Chiến đấu}
+\label{fig:combat_entity_hierarchy}
+\end{figure}
+
+Lớp trừu tượng \code{CombatEntityBase} đảm nhiệm các cơ chế dùng chung:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Khấu trừ Khiên (Shield Absorption):} Trong \code{TakeDamage(DamageInfo)}, giá trị khiên (\code{StatusEffectType.Shield} lưu trong từ điển \code{\_activeStatuses}) được trừ trước khi sát thương tác động vào \code{currentHp}. Nếu \code{damageInfo.BreakGaugeDamage > 0}, hàm tự động chuyển tiếp sang \code{ApplyBreakDamage}.
+    \item \textbf{Hiệu ứng Sát thương theo thời gian (DoT):} Hỗ trợ ba trạng thái \code{Burn}, \code{Poison} và \code{Bleed} vận hành qua \code{Coroutine} độc lập trong \code{\_activeDotCoroutines}, tự động dừng và dọn dẹp khi giải hiệu ứng (\code{RemoveStatus}) hoặc hồi sinh (\code{Revive}).
+    \item \textbf{Đồng bộ trực tiếp từ Server:} Cung cấp \code{SetHealthDirectly} và \code{SetShieldDirectly} để client cập nhật trạng thái từ \textit{Authoritative Snapshot} mà không gây vòng lặp sự kiện ngược.
+\end{itemize}
+
+\section{Cơ chế Bộ bài Cooldown-Only và Vòng đời Lá bài}
+Khác với cơ chế tiêu hao năng lượng, lớp \code{RuntimeCard} đại diện cho mỗi lá bài trong trận đấu vận hành theo kiến trúc \textbf{Cooldown-Only}:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Chi phí duy nhất là thời gian chờ ban đầu:} Khi rút lên tay, \code{currentInitialCooldown} được khởi tạo bằng \code{cardData.InitialCooldown}. Ở mỗi khung hình, \code{CardDeckSystem.Update(deltaTime)} giảm dần bộ đếm này.
+    \item \textbf{Sẵn sàng và Thi triển:} Lá bài chỉ có thể đánh khi \code{IsReady} (\code{currentInitialCooldown <= 0f}). Khi thi triển xong, thẻ bài không có thời gian hồi tái sử dụng (\code{IsOnCooldown => false}), được đưa ngay vào \code{DiscardPile} và rút một lá thay thế từ \code{DrawPile}.
+    \item \textbf{Tái chế bộ bài:} Khi \code{DrawPile} cạn, toàn bộ \code{DiscardPile} được chuyển ngược lại \code{DrawPile} và xào ngẫu nhiên bằng \code{System.Random} (hỗ trợ truyền \code{seed} cố định để đồng bộ hoặc kiểm thử).
+    \item \textbf{Global Cooldown (GCD):} Hệ thống hỗ trợ tùy chọn độ trễ chung giữa hai lần đánh bài liên tiếp (mặc định \code{0.5s} trong \code{GameCoreSettingsSO}, có thể bật/tắt qua cờ \code{enableGlobalCooldown} trên \code{PlayerDeckController}).
+\end{itemize}
+
+\section{Hệ thống Break Gauge (Stagger) và Kiểm tra Mục tiêu}
+\subsection{Cơ chế Break Gauge}
+Cả \code{BossCombatEntity} và \code{EnemyCombatEntity} đều tích hợp thanh \textit{Break Gauge} nhằm tạo nhịp chiến thuật phối hợp:
+\begin{enumerate}[leftmargin=1.5em]
+    \item Khi nhận đòn đánh mang thuộc tính \code{BreakGaugeDamage}, chỉ số \code{currentBreakGauge} giảm tương ứng.
+    \item Khi thanh Break chạm ngưỡng \code{0}, thực thể bước vào trạng thái choáng (\code{\_isBroken = true}) kéo dài trong \code{breakDuration} giây (mặc định \code{4.0s} đối với Boss).
+    \item Trong thời gian bị choáng, mọi sát thương nhận vào đều được nhân với hệ số \code{breakVulnerabilityMultiplier} (mặc định \code{1.5f}) trong phương thức ghi đè \code{BossCombatEntity.TakeDamage}.
+\end{enumerate}
+
+\subsection{Quy tắc Kiểm tra Mục tiêu (\code{TargetValidationHelper})}
+Trước khi thi triển lá bài, hàm tĩnh \code{TargetValidationHelper.Validate(card, caster, target)} thực thi ba chốt kiểm tra:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Cấm tấn công đồng đội:} Nếu lá bài mang tính tấn công (\code{CardType.Attack}, \code{TargetType.SingleEnemy}, hoặc chứa \code{DamageEffectSO}/\code{BreakGaugeEffectSO}) mà \code{target.FactionId == caster.FactionId}, thao tác bị từ chối.
+    \item \textbf{Cấm hỗ trợ kẻ địch:} Nếu lá bài mang tính hỗ trợ (\code{TargetType.SingleAlly}, \code{TargetType.Self}, hoặc chứa \code{HealEffectSO}/\code{ShieldEffectSO}) mà khác phe, thao tác bị từ chối.
+    \item \textbf{Giới hạn tự thân:} Thẻ \code{TargetType.Self} bắt buộc \code{target == caster}.
+\end{enumerate}
+
+\section{Điều phối Đấu trường và Đợt Quái}
+\code{EnemyWaveManager} quản lý vòng đời quái vật thông qua 6 tọa độ triệu hồi cố định (\code{SpawnPositions}), các bể dữ liệu \code{creepPool}, \code{elitePool}, \code{bossPool} và phát sự kiện \code{OnAllEnemiesDefeated} khi toàn bộ kẻ địch trong phòng bị tiêu diệt để mở khóa tiến trình bản đồ.
+
+% ==============================================================================
+\chapter{Các Mẫu Thiết Kế (Design Patterns) Được Sử Dụng}
+\label{chap:design_patterns}
+% ==============================================================================
+
+Hệ thống áp dụng có chọn lọc các mẫu thiết kế hướng đối tượng nhằm đảm bảo tính mô-đun, khả năng mở rộng và tách biệt ranh giới giữa logic lõi với Unity Engine. Bảng~\ref{tab:design_patterns_summary} tổng hợp các mẫu thiết kế hiện diện trong mã nguồn.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp các Design Pattern được áp dụng trong dự án}
+\label{tab:design_patterns_summary}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.2cm}p{4.5cm}X@{}}
+\toprule
+\textbf{Design Pattern} & \textbf{Thành phần tiêu biểu} & \textbf{Mục đích sử dụng} \\
+\midrule
+Strategy Pattern & \code{CardEffectSO}, \code{BossSkillSO} và các lớp con & Đóng gói từng thuật toán hiệu ứng thẻ bài và kỹ năng Boss thành đối tượng hoán đổi được, gắn động qua Inspector. \\
+\addlinespace
+Observer Pattern \& Event Bus & \code{CombatEntityBase}, \code{CardDeckSystem}, \code{UIEventBus}, \code{GameEventSO} & Phát thông báo thay đổi HP, Shield, Break, Hand và chuyển cảnh UI mà không tạo tham chiếu cứng giữa Gameplay và UI. \\
+\addlinespace
+Singleton Pattern & \code{EnemyWaveManager}, \code{MapManager}, \code{UIViewManager}, \code{PlayerRunInventory} & Cung cấp điểm truy cập toàn cục duy nhất cho các trình quản lý trạng thái cấp phiên chơi hoặc quản lý giao diện. \\
+\addlinespace
+Template Method & \code{CombatEntityBase} $\rightarrow$ \code{BossCombatEntity}, \code{PlayerCombatEntity} & Định nghĩa khung xử lý chuẩn cho \code{TakeDamage}, \code{ApplyBreakDamage}, \code{Die} với các hook \code{virtual} cho lớp con mở rộng. \\
+\addlinespace
+Facade / Domain Separation & \code{PlayerDeckController} bao bọc \code{CardDeckSystem} & Tách logic bộ bài thành C\# thuần túy độc lập MonoBehaviour, phục vụ kiểm thử đơn vị và đồng bộ mạng. \\
+\addlinespace
+Parameter Object & \code{EffectContext}, \code{DamageInfo} & Gom nhóm ngữ cảnh thi triển và thông tin sát thương thành một cấu trúc bất biến/đóng gói gọn gàng khi truyền qua nhiều tầng. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Strategy Pattern với Đa hình ScriptableObject}
+Thay vì sử dụng cấu trúc rẽ nhánh \code{switch-case} cồng kềnh cho từng loại thẻ bài hay kỹ năng Boss, hệ thống định nghĩa lớp trừu tượng \code{CardEffectSO} với phương thức \code{Execute(ICombatEntity caster, ICombatEntity target, EffectContext context)}. Mỗi hiệu ứng cụ thể là một chiến lược độc lập:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Nhóm thẻ bài (9 chiến lược):} \code{DamageEffectSO}, \code{ShieldBashEffectSO} (kế thừa \code{DamageEffectSO} để cộng dồn sát thương theo khiên), \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, và \code{SummonEffectSO}.
+    \item \textbf{Nhóm kỹ năng Boss:} \code{BossSkillSO} định nghĩa hợp đồng \code{Execute(ICombatEntity boss, ICombatEntity target)} với các hiện thực cụ thể như \code{BossHeavyStrikeSkillSO} và \code{BossRegenerationSkillSO}.
+\end{itemize}
+Một lá bài (\code{CardDataSO}) chỉ cần giữ danh sách \code{List<CardEffectSO>}, cho phép nhà thiết kế kết hợp nhiều hiệu ứng tuần tự trên cùng một lá bài theo nguyên lý \textit{Open/Closed Principle (OCP)}.
+
+\section{Observer Pattern và Kiến trúc Event Bus}
+Cơ chế quan sát được triển khai ở hai cấp độ:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Cấp độ Thực thể (C\# Events):} \code{CombatEntityBase} phát các sự kiện \code{OnHealthChanged}, \code{OnShieldChanged}, \code{OnStatusChanged}, \code{OnDamageTaken}, \code{OnDeath}; \code{CardDeckSystem} phát \code{OnCardDrawn}, \code{OnCardPlayed}, \code{OnCardReady}, \code{OnHandUpdated}. Các thành phần hiển thị như \code{EntityWorldHealthBarUI}, \code{BossWorldUIController} và \code{EntityVisualAnimator} chỉ đăng ký lắng nghe để cập nhật giao diện và hoạt ảnh.
+    \item \textbf{Cấp độ Toàn cục (Event Bus \& Channel):} Lớp tĩnh \code{UIEventBus} cung cấp các kênh \code{ShowView}, \code{HideView}, \code{ToggleView} và \code{TriggerSignal(string, object)} giúp các hệ thống như \code{MapManager} mở giao diện cửa hàng (\code{PackOpeningView}) mà không cần biết chi tiết cài đặt của \code{UIViewManager}. Bên cạnh đó, \code{GameEventSO} cho phép tạo các kênh sự kiện dạng tài sản (\code{.asset}) để liên kết trực quan trong Unity Inspector.
+\end{enumerate}
+
+\section{Singleton, Template Method và Tách biệt Miền Nghiệp vụ}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Singleton:} Các lớp điều phối vòng đời cảnh như \code{MapManager} (sử dụng \code{DontDestroyOnLoad} để giữ tiến trình qua các màn), \code{EnemyWaveManager} và \code{UIViewManager} áp dụng mẫu Singleton kèm kiểm tra hủy bản sao trùng lặp trong \code{Awake()}.
+    \item \textbf{Template Method:} \code{CombatEntityBase} định nghĩa sẵn luồng khấu trừ khiên, trừ máu, kích hoạt DoT và kiểm tra tử vong trong \code{TakeDamage}. Lớp con \code{BossCombatEntity} chỉ ghi đè bước tính toán sát thương khi đang bị \textit{Break} rồi gọi lại \code{base.TakeDamage(modifiedDamage)}.
+    \item \textbf{Domain Separation:} Toàn bộ quy tắc xào bài, rút bài, hồi chiêu nằm trong lớp C\# thuần \code{CardDeckSystem}, còn \code{PlayerDeckController} đóng vai trò \textit{Facade/Adapter} nối vòng đời \code{Update(Time.deltaTime)} của Unity vào hệ thống lõi.
+\end{itemize}
+
+% ==============================================================================
+\chapter{Cơ chế Behavior Tree cho AI Boss}
+\label{chap:behavior_tree}
+% ==============================================================================
+
+\section{Kiến trúc Unity Behavior (\code{com.unity.behavior})}
+Hành vi tự chủ của Boss trong chiến đấu được xây dựng trên gói \textbf{Unity Behavior} (\code{com.unity.behavior}). Kiến trúc gồm ba thành phần phối hợp:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{\code{BehaviorGraphAgent}:} Thành phần gắn trên Prefab của Boss, chịu trách nhiệm thực thi đồ thị hành vi (\textit{Behavior Graph}) theo từng khung hình.
+    \item \textbf{\code{Blackboard}:} Vùng nhớ chia sẻ lưu trữ các biến trạng thái động như \code{player\_entity} (\code{GameObject}), \code{attack\_interval} (\code{float}), \code{attack\_damage} (\code{int}) và chỉ số kỹ năng \code{X}.
+    \item \textbf{Custom Nodes:} Các khối hành động (\code{Action}) và điều kiện (\code{Condition}) viết bằng C\# kế thừa từ \code{Unity.Behavior.Action} và \code{Unity.Behavior.Condition}, sử dụng thuộc tính \code{[SerializeReference] public BlackboardVariable<T>} để đọc/ghi dữ liệu từ Blackboard.
+\end{itemize}
+
+\section{Khởi tạo và Giao tiếp giữa \code{BossCombatEntity} và \code{BehaviorGraphAgent}}
+Trong phương thức \code{Start()} và \code{Initialize()} của \code{BossCombatEntity}, thực thể truy xuất \code{BehaviorGraphAgent} gắn trên cùng \code{GameObject} để nạp các thông số khởi tạo từ \code{BossesSO} vào Blackboard:
+\begin{itemize}[leftmargin=1.5em]
+    \item \code{SetVariableValue<GameObject>("player\_entity", targetPlayer.gameObject)}
+    \item \code{SetVariableValue<float>("attack\_interval", attackInterval)}
+    \item \code{SetVariableValue<int>("attack\_damage", attackDamage)}
+\end{itemize}
+Nhờ cơ chế này, cùng một đồ thị Behavior Tree có thể tái sử dụng cho nhiều Boss khác nhau với chỉ số tốc độ đánh và sát thương riêng biệt.
+
+\section{Các Custom Action và Condition Nodes}
+Hệ thống hiện thực 6 Action Nodes và 2 Condition Nodes chuyên biệt trong thư mục \code{Assets/\_Game/Scripts/AI/BehaviorTree/}:
+
+\begin{table}[H]
+\centering
+\caption{Danh sách các Custom Nodes trong Behavior Tree của Boss}
+\label{tab:bt_nodes}
+\small
+\begin{tabularx}{\textwidth}{@{}p{4.3cm}p{2.0cm}X@{}}
+\toprule
+\textbf{Tên lớp Node} & \textbf{Loại} & \textbf{Chức năng và tương tác với \code{BossCombatEntity}} \\
+\midrule
+\code{HpCheckCondition} & Condition & Trả về \code{true} khi \code{boss.CurrentHp <= 0} để chuyển nhánh sang hoạt ảnh thất bại/kết thúc trận. \\
+\addlinespace
+\code{CheckBreakCondition} & Condition & Trả về \code{true} khi \code{boss.CurrentBreakGauge <= 0} để ngắt chu kỳ tấn công và kích hoạt trạng thái choáng. \\
+\addlinespace
+\code{ApplyBreakAction} & Action & Gọi \code{boss.ApplyBreakFromBT()}, đếm ngược \code{BreakDuration} (mặc định 4s), cập nhật UI qua \code{UpdateBreakTimerFromBT}, đồng bộ \code{HostSession.Boss} nếu là Host và phục hồi qua \code{RemoveBreakFromBT()}. \\
+\addlinespace
+\code{SetRandomPlayerTargetAction} & Action & Tìm tất cả \code{PlayerCombatEntity} trong cảnh, chọn ngẫu nhiên một mục tiêu và gán vào biến Blackboard \code{Target}. \\
+\addlinespace
+\code{AttackTimerUiAction} & Action & Đếm ngược theo \code{boss.AttackInterval}, liên tục cập nhật thanh đếm thời gian tấn công qua \code{boss.UpdateAttackUIFromBT(timer, interval)}. \\
+\addlinespace
+\code{AttackTargetAction} & Action & Gọi \code{boss.PerformAttackFromBT(target)} để thực hiện đòn đánh thường hoặc đòn diện rộng (AOE). \\
+\addlinespace
+\code{BossSkillAction} & Action & Kích hoạt kỹ năng đặc biệt thứ \code{X} lên \code{Target} thông qua \code{boss.UseSpecialFromBT(X.Value, target)}. \\
+\addlinespace
+\code{WaitSecondsAction} & Action & Tạm dừng nhánh thực thi trong khoảng \code{X.Value} giây. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.9cm and 0.6cm,
+    box/.style={rectangle, draw=black, rounded corners=3pt, minimum width=2.7cm, minimum height=0.8cm, align=center, font=\scriptsize},
+    cond/.style={diamond, aspect=2.0, draw=black, fill=yellow!12, align=center, font=\scriptsize, inner sep=1pt},
+    act/.style={box, fill=blue!8},
+    brk/.style={box, fill=red!10},
+    arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+    \node[box, fill=gray!12] (root) {\textbf{Boss Behavior Loop}};
+    \node[cond, below left=1.0cm and 2.4cm of root] (hp) {\code{HP <= 0}?};
+    \node[cond, below=1.0cm of root] (brk) {\code{BreakGauge <= 0}?};
+    \node[act, below right=1.0cm and 2.4cm of root] (atk) {Chu kỳ Tấn công};
+
+    \node[brk, below=0.9cm of hp] (die) {Dừng hành vi /\\ Hoạt ảnh tử vong};
+    \node[brk, below=0.9cm of brk] (stun) {\code{ApplyBreakAction}\\ (Choáng \code{4s}, +50\% DMG)};
+    \node[act, below=0.9cm of atk] (seq) {\code{SetRandomPlayerTarget}\\ $\rightarrow$ \code{AttackTimerUI}\\ $\rightarrow$ \code{AttackTarget} / \code{BossSkill}};
+
+    \draw[arr] (root) -| (hp);
+    \draw[arr] (root) -- (brk);
+    \draw[arr] (root) -| (atk);
+    \draw[arr] (hp) -- node[left, font=\scriptsize]{Đúng} (die);
+    \draw[arr] (brk) -- node[left, font=\scriptsize]{Đúng} (stun);
+    \draw[arr] (atk) -- (seq);
+\end{tikzpicture}
+\caption{Luồng điều khiển hành vi Boss bằng Behavior Tree}
+\label{fig:boss_bt_flow}
+\end{figure}
+
+% ==============================================================================
+\chapter{Cơ chế Sinh Bản đồ Thủ tục (Map Generation)}
+\label{chap:map_generation}
+% ==============================================================================
+
+\section{Mô hình Dữ liệu Bản đồ}
+Hệ thống bản đồ màn chơi được thiết kế theo phong cách \textit{roguelike} phân tầng lấy cảm hứng từ \textit{Slay the Spire}, bao gồm ba thành phần dữ liệu chính trong \code{GameplayMap.cs}:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{\code{RoomType}:} Liệt kê 6 loại phòng gồm \code{Normal}, \code{Elite}, \code{Rest}, \code{Shop}, \code{Secret} và \code{Boss}.
+    \item \textbf{\code{RoomNode}:} Đại diện cho một nút trên bản đồ, lưu định danh \code{id} (dạng \code{node\_\{layer\}\_\{col\}}), chỉ số tầng \code{layer}, chỉ số cột \code{column}, loại phòng \code{roomType}, danh sách cạnh đi ra \code{outNodeIds}, danh sách mã quái \code{encounterIds} và tọa độ ngang chuẩn hóa \code{xPosition} $\in [0, 1]$.
+    \item \textbf{\code{GameplayMap}:} Chứa tổng số tầng \code{totalLayers}, từ điển tra cứu nhanh \code{Dictionary<string, RoomNode> nodes} và danh sách các tầng \code{List<List<RoomNode>> layers}.
+\end{itemize}
+
+\section{Quy trình Thuật toán Sinh Bản đồ 5 Bước}
+Phương thức \code{MapGenerator.GenerateMap()} sử dụng bộ sinh số ngẫu nhiên \code{System.Random(seed)} (tự sinh \code{seed} trong khoảng $[10000, 999999]$ nếu \code{seed == 0}) để đảm bảo tính tái lập bản đồ trong chế độ nhiều người chơi. Quy trình gồm 5 bước tuần tự:
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Bước 1 -- Khởi tạo Nút (\code{CreateNodes}):} Tạo bản đồ gồm \code{totalLayers = 10} tầng (chỉ số 0 đến 9). Tầng cuối cùng (tầng 9 -- Boss) luôn có duy nhất 1 nút. Các tầng còn lại sinh ngẫu nhiên từ \code{minNodesPerLayer = 2} đến \code{maxNodesPerLayer = 4} nút; riêng tầng 0 đảm bảo tối thiểu \code{pathCount = 3} nút để mỗi đường đi xuất phát từ một cột riêng biệt.
+    \item \textbf{Bước 2 -- Tạo Đường đi Đảm bảo Không Giao cắt (\code{CreatePaths}):} Khởi tạo \code{pathCount = 3} đường đi độc lập từ tầng 0 lên tầng Boss. Ở mỗi tầng, đường đi chọn ngẫu nhiên cột kế tiếp trong lân cận \code{[col - 1, col + 1]}. Trước khi nối cạnh, hàm \code{EnforceNonCrossingOrder} sắp xếp tăng dần mảng \code{nextColumns} (\code{Array.Sort}) và giới hạn biên, bảo toàn bất biến thứ tự $c_0 \le c_1 \le c_2$ để các đường dẫn không bao giờ cắt chéo nhau.
+    \item \textbf{Bước 3 -- Bổ sung Cạnh phụ và Chống Nút Mồ côi (\code{AddExtraConnections}):}
+    \begin{itemize}[leftmargin=1.2em]
+        \item Đảm bảo mọi nút (trừ tầng Boss) đều có ít nhất 1 cạnh đi ra và mọi nút từ tầng 1 trở lên đều có ít nhất 1 cạnh đi vào (nối từ cột gần nhất ở tầng trước nếu bị cô lập).
+        \item Thử thêm các cạnh nối tới cột kề cận ở tầng trên với xác suất $30\%$ (\code{rng.NextDouble() <= 0.3}) nếu kiểm tra \code{WouldCauseCrossover(layer, col, t)} trả về \code{false}. Hai cạnh $(fromCol \rightarrow toCol)$ và $(c \rightarrow otherToCol)$ giao nhau khi và chỉ khi:
+        \[
+            (fromCol < c \;\land\; toCol > otherToCol) \quad \lor \quad (fromCol > c \;\land\; toCol < otherToCol)
+        \]
+    \end{itemize}
+    \item \textbf{Bước 4 -- Gán Loại phòng và Quái vật (\code{AssignRoomTypes}, \code{PopulateNodeEncounter}):} Áp dụng các tầng cố định và phân phối trọng số như Bảng~\ref{tab:map_room_rules}. Sau khi xác định loại phòng, \code{PopulateNodeEncounter} lấy dữ liệu từ \code{CreepPool}, \code{ElitePool}, \code{BossPool} của \code{EnemyWaveManager} để điền \code{encounterIds} (từ tầng 5 trở đi với \code{layer >= 4}, phòng \code{Normal} sinh 2 quái Creep).
+    \item \textbf{Bước 5 -- Tính Tọa độ Hiển thị (\code{ComputeXPositions}):} Phân bố đều các nút trên mỗi tầng theo công thức \code{xPosition = (count == 1) ? 0.5f : (float)i / (count - 1)} để \code{MapSelectionUI} dựng giao diện cuộn trực quan.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Quy tắc phân bổ loại phòng theo tầng trong \code{MapGenerator}}
+\label{tab:map_room_rules}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.6cm}p{3.2cm}X@{}}
+\toprule
+\textbf{Vị trí Tầng} & \textbf{Loại phòng} & \textbf{Quy tắc / Trọng số} \\
+\midrule
+Tầng 0 (Khởi đầu) & \code{Normal} & Cố định $100\%$ quái thường để người chơi khởi động bộ bài. \\
+Tầng 1 -- 6 & Ngẫu nhiên có trọng số & \code{Normal} ($40\%$), \code{Elite} ($15\%$), \code{Rest} ($15\%$), \code{Shop} ($15\%$), \code{Secret} ($15\%$). \\
+Tầng 7 (\code{totalLayers - 3}) & \code{Secret} & Cố định tầng bí mật trước giai đoạn chuẩn bị cuối. \\
+Tầng 8 (\code{totalLayers - 2}) & \code{Rest} & Cố định trạm nghỉ hồi phục ngay trước khi gặp Boss. \\
+Tầng 9 (\code{totalLayers - 1}) & \code{Boss} & Cố định 1 nút Boss duy nhất hội tụ từ toàn bộ tầng 8. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Điều hướng và Xác thực Đường đi}
+Lớp \code{MapManager} quản lý trạng thái tiến trình (\code{currentFloor}, \code{currentRoom}). Khi người chơi chọn một nút trên \code{MapSelectionUI}, hàm \code{LegalNode(RoomNode)} kiểm tra: ở đầu lượt chơi (\code{currentRoom == null}), mọi nút ở \code{layer == 0} đều hợp lệ; ở các bước tiếp theo, nút đích chỉ hợp lệ nếu \code{node.id} nằm trong \code{currentRoom.outNodeIds}. Sau khi hợp lệ, \code{HandleNodeSelection} điều phối sang \code{EnemyWaveManager.SummonEncounter(node)} (phòng chiến đấu), \code{RestingNode} (phòng nghỉ), hoặc \code{PackOpeningView} (cửa hàng mở gói thẻ).
+
+% ==============================================================================
+\chapter{Cách Sử Dụng ScriptableObject (Kiến trúc Hướng Dữ liệu)}
+\label{chap:scriptable_objects}
+% ==============================================================================
+
+\section{Vai trò của ScriptableObject trong Dự án}
+Toàn bộ hệ thống áp dụng triết lý \textbf{Data-Driven Design}: tách biệt dữ liệu cấu hình tĩnh dưới dạng các tệp tài sản (\code{.asset}) kế thừa \code{ScriptableObject} khỏi các lớp thực thi trạng thái động (\code{MonoBehaviour} hoặc C\# thuần). Cách tiếp cận này mang lại ba lợi ích kỹ thuật trực tiếp:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Chia sẻ bộ nhớ theo mẫu Flyweight:} Nhiều bản thể \code{RuntimeCard} trong bộ bài hoặc nhiều đợt quái vật cùng tham chiếu tới một \code{CardDataSO} hay \code{EnemyDataSO} duy nhất mà không nhân bản dữ liệu tĩnh trong RAM.
+    \item \textbf{Cân bằng và mở rộng không cần sửa mã nguồn:} Nhà thiết kế game có thể tạo mới thẻ bài, hiệu ứng, quái vật, Boss hoặc điều chỉnh thông số trực tiếp trên Unity Inspector (được tổ chức trực quan bằng \code{NaughtyAttributes} như \code{[BoxGroup]}, \code{[ShowIf]}, \code{[ShowAssetPreview]}).
+    \item \textbf{Độc lập với Scene:} Các tệp \code{.asset} tồn tại ở cấp dự án (\code{Assets/\_Game/ScriptableObjects/}), cho phép dùng chung xuyên suốt từ màn hình xây dựng bộ bài (\textit{DeckBuilder}), mở gói bài (\textit{PackOpening}) đến màn chiến đấu (\textit{Combat}) và đồng bộ mạng qua ID.
+\end{enumerate}
+
+\section{Phân loại Hệ thống ScriptableObject}
+Qua kiểm tra toàn bộ mã nguồn, dự án tổ chức 25 lớp kế thừa \code{ScriptableObject} thành bốn nhóm chức năng chính được tổng hợp trong Bảng~\ref{tab:scriptable_objects}.
+
+\begin{table}[H]
+\centering
+\caption{Phân loại các nhóm ScriptableObject trong hệ thống}
+\label{tab:scriptable_objects}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.2cm}p{4.8cm}X@{}}
+\toprule
+\textbf{Nhóm chức năng} & \textbf{Các lớp \code{ScriptableObject}} & \textbf{Vai trò chính} \\
+\midrule
+Thẻ bài, Bộ bài \& Gói bài &
+\code{CardDataSO}, \code{CardDatabaseSO}, \code{PlayerDeckDataSO}, \code{LeaderCardSO}, \code{PassiveSkillSO}, \code{PackDataSO}, \code{StatusEffectSO} &
+Định nghĩa thuộc tính thẻ bài (ID, tên, \code{InitialCooldown}, \code{CastTime}, \code{TargetType}, \code{AIIntentTag}), kho thẻ toàn cục, bộ bài người chơi và cấu hình gói mở thẻ. \\
+\addlinespace
+Hiệu ứng Thẻ bài (Đa hình) &
+\code{CardEffectSO} (abstract) cùng 9 lớp con: \code{DamageEffectSO}, \code{ShieldBashEffectSO}, \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, \code{SummonEffectSO} &
+Đóng gói từng hành vi hiệu ứng thành tài sản độc lập, cho phép gắn danh sách nhiều hiệu ứng vào một \code{CardDataSO}. \\
+\addlinespace
+Quái vật, Boss \& Kỹ năng Boss &
+\code{EnemyDataSO}, \code{BossesSO}, \code{BossSkillSO} (abstract), \code{BossHeavyStrikeSkillSO}, \code{BossRegenerationSkillSO} &
+Lưu trữ chỉ số HP, ATK, \code{AttackInterval}, \code{BreakGauge}, màu sắc/tỷ lệ hiển thị và danh sách kỹ năng riêng của Boss. \\
+\addlinespace
+Cấu hình Hệ thống \& Giao diện &
+\code{GameCoreSettingsSO}, \code{GameEventSO}, \code{UIAnimationPresetSO} &
+Lưu luật chơi cốt lõi (\code{deckSize = 20}, \code{handSize = 5}, \code{globalCooldown = 0.5f}, \code{serverTickRate = 30}), kênh sự kiện UI và cấu hình hoạt ảnh. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cơ chế Liên kết Runtime}
+Trong quá trình vận hành, các \code{ScriptableObject} được nạp và liên kết vào thực thể theo mô hình tham chiếu một chiều:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Luồng Thẻ bài:} \code{PlayerDeckController} đọc \code{PlayerDeckDataSO} và \code{GameCoreSettingsSO}, chuyển từng \code{CardDataSO} thành đối tượng \code{RuntimeCard} để theo dõi \code{currentInitialCooldown} riêng biệt cho từng lá trên tay. Khi đánh bài, \code{CardDataSO.Effects} duyệt qua từng \code{CardEffectSO} và gọi \code{Execute(caster, target, context)}.
+    \item \textbf{Luồng Thực thể Địch:} \code{EnemyWaveManager} quét các \code{EnemyDataSO} và \code{BossesSO} vào các bể \code{creepPool}, \code{elitePool}, \code{bossPool}. Khi triệu hồi, phương thức \code{Initialize(data, id, spawnPos)} trên \code{EnemyCombatEntity} hoặc \code{BossCombatEntity} sao chép các chỉ số khởi đầu từ \code{ScriptableObject} sang biến trạng thái runtime để tránh làm thay đổi dữ liệu gốc của tệp \code{.asset}.
+\end{itemize}
+
+% ==============================================================================
+\chapter{Kết luận}
+\label{chap:conclusion}
+% ==============================================================================
+
+Hệ thống lối chơi của dự án đã được xây dựng trên nền tảng kiến trúc hướng đối tượng chặt chẽ và hướng dữ liệu. Việc kết hợp cơ chế chiến đấu \textit{Cooldown-Only} với thanh \textit{Break Gauge}, áp dụng đúng đắn các mẫu thiết kế (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Template Method}, \textit{Singleton}), sử dụng \textit{Behavior Tree} cho AI Boss, thuật toán sinh bản đồ 5 bước không giao cắt và hệ thống 25 lớp \code{ScriptableObject} đã tạo nên một kiến trúc rõ ràng, dễ bảo trì và sẵn sàng mở rộng nội dung mà không phá vỡ cấu trúc lõi.
+
+\end{document}
