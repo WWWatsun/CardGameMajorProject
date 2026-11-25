@@ -1752,7 +1752,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1201438523}
   - component: {fileID: 1201438522}
-  - component: {fileID: 1201438521}
   m_Layer: 0
   m_Name: '[Wave_Manager]'
   m_TagString: Untagged
@@ -1760,19 +1759,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1201438521
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1201438520}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0e927e6fcd6fe204087a393c5754260c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Game.Gameplay.Combat.DebugSummonUI
-  onlyShowOnHost: 0
 --- !u!114 &1201438522
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1922,7 +1908,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1302155471}
   - component: {fileID: 1302155470}
-  - component: {fileID: 1302155469}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -1930,19 +1915,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1302155469
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1302155468}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eb542a145ef321d4d8e2a70f49dfb89a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Game.Gameplay.Combat.DeckDebugTester
-  showDebugGUI: 0
 --- !u!114 &1302155470
 MonoBehaviour:
   m_ObjectHideFlags: 0
