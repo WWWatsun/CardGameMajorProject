@@ -36,6 +36,7 @@ namespace Game.DeckBuilder
         private readonly Dictionary<string, int> _copyCounts = new Dictionary<string, int>();
 
         public string DeckName { get; set; } = "New Custom Deck";
+        public bool UseRunInventoryLimits { get; set; } = true;
         public LeaderCardSO Leader { get; private set; }
         public IReadOnlyList<CardDataSO> Cards => _cards;
         public int CardCount => _cards.Count;
@@ -130,9 +131,9 @@ namespace Game.DeckBuilder
                 return false;
             }
 
-            if (Game.Core.Deck.PlayerRunInventory.Instance != null && Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
+            if (UseRunInventoryLimits && Game.Core.Deck.PlayerRunInventory.ExistingInstance != null && Game.Core.Deck.PlayerRunInventory.ExistingInstance.IsActive)
             {
-                int owned = Game.Core.Deck.PlayerRunInventory.Instance.GetOwnedCount(card);
+                int owned = Game.Core.Deck.PlayerRunInventory.ExistingInstance.GetOwnedCount(card);
                 if (GetCopyCount(card) >= owned)
                 {
                     failureReason = $"Bạn chỉ sở hữu {owned} bản sao của '{card.CardName}'. Hãy mở thêm gói bài để bổ sung!";

@@ -646,7 +646,11 @@ namespace Game.Networking.Connection
             var deckController = FindFirstObjectByType<PlayerDeckController>();
 
             string pId = "player_0"; // Luôn dùng format chuẩn "player_{clientId}" để khớp với NetworkCombatBridge
-            string pName = playerEntity != null ? playerEntity.EntityName : "Host Player";
+            string pName = Game.Core.Settings.GameSettingsManager.GetPlayerName();
+            if (string.IsNullOrWhiteSpace(pName))
+            {
+                pName = playerEntity != null ? playerEntity.EntityName : "Host Player";
+            }
             int pMaxHp = playerEntity != null ? playerEntity.MaxHp : 100;
             int pCurHp = playerEntity != null ? playerEntity.CurrentHp : pMaxHp;
 

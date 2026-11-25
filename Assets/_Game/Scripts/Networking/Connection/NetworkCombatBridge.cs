@@ -364,12 +364,13 @@ namespace Game.Networking.Connection
                 }
             }
 
-            localPlayerEntity.SetEntityInfo($"player_{LocalClientId}", $"Player {slotIndex + 1}");
+            string localName = Game.Core.Settings.GameSettingsManager.GetPlayerName();
+            localPlayerEntity.SetEntityInfo($"player_{LocalClientId}", localName);
 
             var healthUI = localPlayerEntity.GetComponentInChildren<EntityWorldHealthBarUI>();
             if (healthUI != null)
             {
-                healthUI.SetEntityName($"Player {slotIndex + 1}");
+                healthUI.SetEntityName(localName);
             }
         }
 
@@ -701,12 +702,13 @@ namespace Game.Networking.Connection
                         }
                     }
 
-                    localPlayerEntity.SetEntityInfo($"player_{myClientId}", $"Player {slotIndex + 1}");
+                    string localName = Game.Core.Settings.GameSettingsManager.GetPlayerName();
+                    localPlayerEntity.SetEntityInfo($"player_{myClientId}", localName);
 
                     var healthUI = localPlayerEntity.GetComponentInChildren<EntityWorldHealthBarUI>();
                     if (healthUI != null)
                     {
-                        healthUI.SetEntityName($"Player {slotIndex + 1}");
+                        healthUI.SetEntityName(localName);
                     }
 
                     // Nếu Server báo Player còn sống nhưng cục bộ bị chết

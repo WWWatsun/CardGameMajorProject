@@ -14,6 +14,7 @@ namespace Game.Core.Deck
     public class PlayerRunInventory : MonoBehaviour
     {
         private static PlayerRunInventory _instance;
+        public static PlayerRunInventory ExistingInstance => _instance;
         public static PlayerRunInventory Instance
         {
             get
@@ -34,10 +35,12 @@ namespace Game.Core.Deck
 
         private readonly Dictionary<string, int> _ownedCardCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly List<CardDataSO> _inventoryCards = new List<CardDataSO>();
+        private readonly HashSet<string> _newlyAcquiredCardKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _isInitialized = false;
 
         public bool IsActive => _isInitialized;
         public bool IsInitialized => _isInitialized;
+        public bool HasNewCards => _newlyAcquiredCardKeys.Count > 0;
         public IReadOnlyList<CardDataSO> InventoryCards => _inventoryCards;
         public IReadOnlyDictionary<string, int> OwnedCardCounts => _ownedCardCounts;
         public int TotalOwnedCount => _inventoryCards.Count;
@@ -143,6 +146,7 @@ namespace Game.Core.Deck
         {
             _ownedCardCounts.Clear();
             _inventoryCards.Clear();
+            _newlyAcquiredCardKeys.Clear();
 
             if (startingCards != null)
             {
@@ -163,7 +167,7 @@ namespace Game.Core.Deck
         /// <summary>
         /// Adds newly opened cards from a booster pack into the local player's inventory.
         /// </summary>
-        public void AddCards(IEnumerable<CardDataSO> newCards)
+        public void AddCards(IEnumerable<CardDataSO> newCards, bool markAsNew = true)
         {
             if (!_isInitialized)
             {
@@ -178,6 +182,10 @@ namespace Game.Core.Deck
                 if (card != null)
                 {
                     AddCardInternal(card);
+                    if (markAsNew)
+                    {
+                        _newlyAcquiredCardKeys.Add(GetCardKey(card));
+                    }
                     addedCount++;
                 }
             }
@@ -190,7 +198,7 @@ namespace Game.Core.Deck
         /// <summary>
         /// Adds a single card into the local player's inventory.
         /// </summary>
-        public void AddCard(CardDataSO card)
+        public void AddCard(CardDataSO card, bool markAsNew = true)
         {
             if (!_isInitialized)
             {
@@ -199,7 +207,25 @@ namespace Game.Core.Deck
 
             if (card == null) return;
             AddCardInternal(card);
+            if (markAsNew)
+            {
+                _newlyAcquiredCardKeys.Add(GetCardKey(card));
+            }
             _isInitialized = true;
+            OnInventoryUpdated?.Invoke();
+        }
+
+        public bool IsCardNew(CardDataSO card) => card != null && IsCardNew(GetCardKey(card));
+
+        public bool IsCardNew(string cardKey) => !string.IsNullOrEmpty(cardKey) && _newlyAcquiredCardKeys.Contains(cardKey);
+
+        /// <summary>
+        /// Clears all NEW card markers (e.g. when advancing to a new map node).
+        /// </summary>
+        public void ClearNewCardMarkers()
+        {
+            if (_newlyAcquiredCardKeys.Count == 0) return;
+            _newlyAcquiredCardKeys.Clear();
             OnInventoryUpdated?.Invoke();
         }
 
@@ -287,6 +313,7 @@ namespace Game.Core.Deck
         {
             _ownedCardCounts.Clear();
             _inventoryCards.Clear();
+            _newlyAcquiredCardKeys.Clear();
             _isInitialized = false;
             OnInventoryUpdated?.Invoke();
         }

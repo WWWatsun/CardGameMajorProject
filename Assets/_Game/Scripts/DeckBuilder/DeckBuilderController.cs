@@ -81,6 +81,7 @@ namespace Game.DeckBuilder
         public Button ChangeLeaderButton => changeLeaderButton;
 
         public event Action OnBottomBarRefreshed;
+        public event Action OnDeckSaved;
 
         private void Awake()
         {
@@ -669,6 +670,76 @@ namespace Game.DeckBuilder
 
             RefreshBottomBar();
             ShowTemporaryStatus($"<color=#55FF88><b>SAVED '{finalName}'</b> ({_model.CardCount}/{DeckBuilderModel.MaxDeckSize} cards with {_model.Leader.LeaderName})!</color>");
+            OnDeckSaved?.Invoke();
+        }
+
+        public void ConfigureForLobby(Action onBackClicked)
+        {
+            CanChangeLeader = true;
+            EnsureInitialized();
+
+            if (_model != null)
+            {
+                _model.UseRunInventoryLimits = false;
+            }
+
+            if (cardPoolPanel != null)
+            {
+                cardPoolPanel.UseRunInventoryLimits = false;
+                cardPoolPanel.CanSelectLeader = true;
+            }
+
+            if (saveDeckButton != null)
+            {
+                saveDeckButton.gameObject.SetActive(true);
+                var saveTxt = saveDeckButton.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (saveTxt != null) saveTxt.text = "LƯU BỘ BÀI";
+            }
+
+            Transform searchRoot = transform.Find("BottomBar") != null ? transform : GetComponentInParent<Canvas>(true)?.transform ?? transform;
+            Transform returnBtnTf = searchRoot.Find("BottomBar/Btn_ReturnToMap");
+            if (returnBtnTf != null && returnBtnTf.TryGetComponent<Button>(out var backBtn))
+            {
+                returnBtnTf.gameObject.SetActive(true);
+                backBtn.interactable = true;
+                backBtn.onClick.RemoveAllListeners();
+                if (onBackClicked != null)
+                {
+                    backBtn.onClick.AddListener(() => onBackClicked());
+                }
+                var backTxt = returnBtnTf.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (backTxt != null) backTxt.text = "QUAY LẠI";
+                if (returnBtnTf.TryGetComponent<Image>(out var backImg))
+                {
+                    backImg.color = new Color(0.22f, 0.26f, 0.34f, 1f);
+                }
+            }
+
+            RefreshAllUI();
+        }
+
+        public void SyncFromSelectedDeckHolder()
+        {
+            EnsureInitialized();
+            if (_model == null) return;
+
+            if (SelectedDeckHolder.SelectedLeader != null && SelectedDeckHolder.SelectedCards != null && SelectedDeckHolder.SelectedCards.Count > 0)
+            {
+                _model.LoadDeck(SelectedDeckHolder.SelectedLeader, SelectedDeckHolder.SelectedCards, SelectedDeckHolder.SelectedDeckName);
+            }
+            else if (SelectedDeckHolder.LoadFromPrefs(cardDatabase) && SelectedDeckHolder.SelectedLeader != null)
+            {
+                _model.LoadDeck(SelectedDeckHolder.SelectedLeader, SelectedDeckHolder.SelectedCards, SelectedDeckHolder.SelectedDeckName);
+            }
+
+            if (deckNameInput != null)
+            {
+                deckNameInput.SetTextWithoutNotify(_model.DeckName);
+            }
+
+            cardPoolPanel?.ResetFiltersToDefault();
+            cardInspectorPanel?.Clear(_model.Leader);
+            RefreshAllUI();
         }
 
         private void HandleModelLeaderChanged(LeaderCardSO leader)
@@ -768,6 +839,8 @@ namespace Game.DeckBuilder
         {
             if (statusMessageText == null) return;
             statusMessageText.text = message;
+
+            if (!gameObject.activeInHierarchy) return;
 
             if (_statusResetCoroutine != null)
             {
