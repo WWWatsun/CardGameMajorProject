@@ -13,9 +13,8 @@ namespace Game.Gameplay.UI
     /// </summary>
     public class InGameSettingsController : MonoBehaviour
     {
-        [Header("Root & Trigger")]
+        [Header("Root")]
         [SerializeField] private GameObject settingsPanel;
-        [SerializeField] private Button openSettingsButton;
 
         [Header("Settings Controls")]
         [SerializeField] private Slider volumeSlider;
@@ -44,7 +43,6 @@ namespace Game.Gameplay.UI
                 settingsPanel.SetActive(false);
             }
 
-            if (openSettingsButton != null) openSettingsButton.onClick.AddListener(ToggleSettings);
             if (volumeSlider != null) volumeSlider.onValueChanged.AddListener(OnVolumeChanged);
             if (fullscreenToggle != null) fullscreenToggle.onValueChanged.AddListener(OnFullscreenChanged);
             if (fps60Button != null) fps60Button.onClick.AddListener(() => SetFps(60));

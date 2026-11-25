@@ -431,6 +431,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
 
             Debug.Log("<color=#55ff88>[PackOpeningView] Navigating to DeckBuilderView...</color>");
             CombatViewSystemBootstrapper.Instance?.ResetRewardFlowFlag();
+            Game.Core.Map.MapSelectionUI.Instance?.StartBackgroundTimerSessionIfNotActive(30f);
 
             Hide(() =>
             {
@@ -467,7 +468,19 @@ namespace Game.Presentation.UI.ViewSystem.Views
                 {
                     UIEventBus.ShowView("MapSelectionView");
                 }
-                Game.Core.Map.MapSelectionUI.Instance?.OpenMapWithTimer(30f);
+                var mapUi = Game.Core.Map.MapSelectionUI.Instance;
+                if (mapUi != null)
+                {
+                    var netMgr = Game.Networking.Connection.NetworkConnectionManager.Instance;
+                    if (netMgr != null && !netMgr.IsHost && mapUi.HasActiveTimerSession)
+                    {
+                        mapUi.ShowSyncedMapForClient();
+                    }
+                    else
+                    {
+                        mapUi.OpenMapWithTimer(30f);
+                    }
+                }
             });
         }
 

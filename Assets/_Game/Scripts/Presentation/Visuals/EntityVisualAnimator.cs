@@ -35,7 +35,12 @@ namespace Game.Presentation.Visuals
 
         private CombatEntityBase _combatEntity;
         private Tween _colorTween;
+        private bool _isPlayingCastTween = false;
+        private float _lastCastAnimTime = -10f;
         private bool HasValidAnimator => animator != null && animator.runtimeAnimatorController != null;
+
+        public bool RecentlyPlayedCastAnimation(float windowSeconds = 0.25f) => (Time.unscaledTime - _lastCastAnimTime) <= windowSeconds;
+        public void SetBaseLocalPosition(Vector3 localPos) { _initialLocalPosition = localPos; }
 
         private void Awake()
         {
@@ -215,6 +220,8 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void PlayCardCastAnimation(RuntimeCard card, ICombatEntity target)
         {
+            _lastCastAnimTime = Time.unscaledTime;
+
             // If Animator is present, trigger Cast animation
             if (HasValidAnimator)
             {
@@ -227,26 +234,32 @@ namespace Game.Presentation.Visuals
                 if (!useProceduralTweenWithAnimator) return;
             }
 
+            if (!_isPlayingCastTween)
+            {
+                _initialLocalPosition = transform.localPosition;
+            }
             KillTransformTweens();
 
-            _initialLocalPosition = transform.localPosition;
             if (_initialScale == Vector3.zero) _initialScale = transform.localScale;
 
-            Vector3 lungeDir = Vector3.right;
+            Vector3 delta = Vector3.zero;
             bool isTargetValid = target != null && (!(target is UnityEngine.Object uo) || uo != null);
             if (isTargetValid && target.Transform != null)
             {
-                lungeDir = (target.Position - transform.position).normalized;
+                delta = target.Position - transform.position;
             }
 
-            Vector3 lungeTarget = _initialLocalPosition + lungeDir * lungeDistance;
+            Vector3 lungeTarget = delta.sqrMagnitude > 0.01f
+                ? _initialLocalPosition + delta.normalized * lungeDistance
+                : _initialLocalPosition + Vector3.up * (lungeDistance * 0.65f);
 
+            _isPlayingCastTween = true;
             Sequence castSeq = DOTween.Sequence();
 
             // 1. Squash anticipation
             castSeq.Append(transform.DOScale(new Vector3(_initialScale.x * 1.2f, _initialScale.y * 0.8f, _initialScale.z), 0.08f).SetEase(Ease.OutQuad));
 
-            // 2. Lunge forward + stretch
+            // 2. Lunge forward (or hop up for self-cast) + stretch
             castSeq.Append(transform.DOLocalMove(lungeTarget, castDuration * 0.4f).SetEase(Ease.OutQuad));
             castSeq.Join(transform.DOScale(new Vector3(_initialScale.x * 0.9f, _initialScale.y * 1.15f, _initialScale.z), castDuration * 0.3f));
 
@@ -255,8 +268,13 @@ namespace Game.Presentation.Visuals
             castSeq.Join(transform.DOScale(_initialScale, castDuration * 0.5f).SetEase(Ease.OutBack));
             castSeq.OnComplete(() =>
             {
+                _isPlayingCastTween = false;
                 transform.localPosition = _initialLocalPosition;
                 transform.localScale = _initialScale;
+            });
+            castSeq.OnKill(() =>
+            {
+                _isPlayingCastTween = false;
             });
 
             // Subtle flash tint
@@ -265,6 +283,22 @@ namespace Game.Presentation.Visuals
                 _colorTween?.Kill();
                 spriteRenderer.color = Color.white;
                 _colorTween = spriteRenderer.DOColor(_initialColor, castDuration);
+            }
+        }
+
+        public void PlaySupportEffectReaction(Color tintColor)
+        {
+            if (_initialScale == Vector3.zero) _initialScale = transform.localScale;
+            transform.DOPunchScale(Vector3.one * 0.16f, 0.28f, 6, 0.5f).OnComplete(() =>
+            {
+                transform.localScale = _initialScale;
+            });
+
+            if (spriteRenderer != null)
+            {
+                _colorTween?.Kill();
+                spriteRenderer.color = tintColor;
+                _colorTween = spriteRenderer.DOColor(_initialColor, 0.35f);
             }
         }
 

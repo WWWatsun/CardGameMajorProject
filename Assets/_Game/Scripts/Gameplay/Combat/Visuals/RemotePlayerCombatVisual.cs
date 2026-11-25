@@ -81,6 +81,23 @@ namespace Game.Gameplay.Combat.Visuals
             }
         }
 
+        public void SyncName(string displayName)
+        {
+            if (string.IsNullOrWhiteSpace(displayName)) return;
+            string trimmed = displayName.Trim();
+            if (string.Equals(playerName, trimmed, StringComparison.Ordinal)) return;
+
+            playerName = trimmed;
+            if (combatEntity != null)
+            {
+                combatEntity.SetEntityInfo($"player_{clientId}", playerName);
+            }
+            if (healthBarUI != null)
+            {
+                healthBarUI.SetEntityName(playerName);
+            }
+        }
+
         /// <summary>
         /// Kích hoạt hoạt ảnh tung chiêu khi đồng đội chơi một lá bài lên Boss hoặc mục tiêu.
         /// </summary>
@@ -100,6 +117,24 @@ namespace Game.Gameplay.Combat.Visuals
             if (combatEntity != null)
             {
                 combatEntity.SetHealthDirectly(currentHp, forceNotify: true);
+            }
+        }
+
+        /// <summary>
+        /// Cập nhật khiên của Remote Player từ Server Snapshot.
+        /// </summary>
+        public void SyncShield(int currentShield, int maxHp = 0)
+        {
+            if (combatEntity != null)
+            {
+                if (combatEntity.CurrentShield != currentShield)
+                {
+                    combatEntity.SetShieldDirectly(currentShield);
+                }
+            }
+            else if (healthBarUI != null)
+            {
+                healthBarUI.UpdateShield(currentShield, maxHp > 0 ? maxHp : 100, immediate: false);
             }
         }
     }

@@ -40,6 +40,8 @@ namespace Game.Networking.Connection
     {
         public int LeaderIndex;
         public bool IsReady;
+        public string PlayerName;
+        public string PackedDeckCardIds;
     }
 
     public struct SyncDeckSelectionsBroadcast : IBroadcast
@@ -47,6 +49,7 @@ namespace Game.Networking.Connection
         public ulong[] ClientIds;
         public int[] LeaderIndices;
         public bool[] ReadyStates;
+        public string PackedPlayerNames;
     }
 
     public struct RequestStateBroadcast : IBroadcast
@@ -62,6 +65,7 @@ namespace Game.Networking.Connection
         public string CurrentNodeId;
         public int CurrentFloor;
         public float RemainingTimer;
+        public string PendingNodeId;
     }
 
     public struct DeckEditingStatusBroadcast : IBroadcast
@@ -316,7 +320,7 @@ namespace Game.Networking.Connection
             }
         }
 
-        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer)
+        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer, string pendingNodeId = "")
         {
             if (!IsHost || !IsReady) return;
             EnsureBroadcastsRegistered();
@@ -326,7 +330,8 @@ namespace Game.Networking.Connection
                 IsMapOpen = isMapOpen,
                 CurrentNodeId = currentNodeId ?? string.Empty,
                 CurrentFloor = currentFloor,
-                RemainingTimer = remainingTimer
+                RemainingTimer = remainingTimer,
+                PendingNodeId = pendingNodeId ?? string.Empty
             }, false);
         }
 
@@ -412,22 +417,93 @@ namespace Game.Networking.Connection
             OnRoomMembersUpdated?.Invoke(msg.ClientIds);
         }
 
-        public void SubmitDeckSelection(ulong clientId, int leaderIndex, bool isReady)
+        public void SubmitLocalIdentityAndDeck(bool isReady = true)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            ulong myId = manager != null ? manager.LocalClientId : 0;
+            int leaderIndex = UnityEngine.PlayerPrefs.GetInt("Lobby_SelectedLeaderIndex", 0);
+
+            if (Game.Core.Deck.SelectedDeckHolder.SelectedLeader != null)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    var prebuilt = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(i);
+                    if (prebuilt != null && prebuilt.LeaderCard == Game.Core.Deck.SelectedDeckHolder.SelectedLeader)
+                    {
+                        leaderIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            string playerName = Game.Core.Settings.GameSettingsManager.GetPlayerName(NetworkConnectionManager.IsParrelSyncClone());
+            string[] cardIds = ExtractSelectedDeckCardIds(leaderIndex);
+            SubmitDeckSelection(myId, leaderIndex, isReady, playerName, cardIds);
+        }
+
+        private static string[] ExtractSelectedDeckCardIds(int leaderIndex)
+        {
+            var sourceCards = Game.Core.Deck.SelectedDeckHolder.SelectedCards;
+            if (sourceCards == null || sourceCards.Count == 0)
+            {
+                var prebuilt = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(leaderIndex);
+                sourceCards = prebuilt != null ? prebuilt.Cards : null;
+            }
+
+            if (sourceCards == null || sourceCards.Count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var ids = new System.Collections.Generic.List<string>(sourceCards.Count);
+            for (int i = 0; i < sourceCards.Count; i++)
+            {
+                var c = sourceCards[i];
+                if (c != null)
+                {
+                    ids.Add(!string.IsNullOrEmpty(c.CardId) ? c.CardId : c.CardName);
+                }
+            }
+            return ids.ToArray();
+        }
+
+        public void SubmitDeckSelection(ulong clientId, int leaderIndex, bool isReady, string playerName = null, string[] deckCardIds = null)
         {
             EnsureBroadcastsRegistered();
+            string resolvedName = !string.IsNullOrWhiteSpace(playerName)
+                ? playerName.Trim()
+                : Game.Core.Settings.GameSettingsManager.GetPlayerName(NetworkConnectionManager.IsParrelSyncClone());
+            string[] resolvedDeckIds = (deckCardIds != null && deckCardIds.Length > 0)
+                ? deckCardIds
+                : ExtractSelectedDeckCardIds(leaderIndex);
+
             if (IsHost)
             {
                 var manager = NetworkConnectionManager.Instance;
                 if (manager != null)
                 {
                     string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndex);
-                    manager.SetPlayerSelection(clientId, leaderIndex, lId, isReady);
+                    manager.SetPlayerSelection(clientId, leaderIndex, lId, isReady, resolvedName, resolvedDeckIds);
+                    ApplySelectionToHostSession(clientId);
                     BroadcastCurrentDeckSelections();
                 }
             }
             else if (IsReady)
             {
-                InstanceFinder.ClientManager?.Broadcast(new DeckSelectionBroadcast { LeaderIndex = leaderIndex, IsReady = isReady });
+                var manager = NetworkConnectionManager.Instance;
+                if (manager != null)
+                {
+                    string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(leaderIndex);
+                    manager.SetPlayerSelection(clientId, leaderIndex, lId, isReady, resolvedName, resolvedDeckIds);
+                }
+
+                InstanceFinder.ClientManager?.Broadcast(new DeckSelectionBroadcast
+                {
+                    LeaderIndex = leaderIndex,
+                    IsReady = isReady,
+                    PlayerName = resolvedName,
+                    PackedDeckCardIds = resolvedDeckIds != null ? string.Join(";", resolvedDeckIds) : string.Empty
+                });
             }
         }
 
@@ -438,8 +514,42 @@ namespace Game.Networking.Connection
             if (manager != null)
             {
                 string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(msg.LeaderIndex);
-                manager.SetPlayerSelection(senderId, msg.LeaderIndex, lId, msg.IsReady);
+                string[] deckIds = string.IsNullOrEmpty(msg.PackedDeckCardIds)
+                    ? Array.Empty<string>()
+                    : msg.PackedDeckCardIds.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+                manager.SetPlayerSelection(senderId, msg.LeaderIndex, lId, msg.IsReady, msg.PlayerName, deckIds);
+                ApplySelectionToHostSession(senderId);
                 BroadcastCurrentDeckSelections();
+            }
+        }
+
+        private void ApplySelectionToHostSession(ulong clientId)
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager == null || manager.HostSession == null) return;
+
+            var sessionPlayer = manager.HostSession.GetPlayer(clientId);
+            if (sessionPlayer == null) return;
+
+            sessionPlayer.PlayerName = manager.ResolvePlayerDisplayName(clientId);
+
+            if (clientId != 0)
+            {
+                var cards = manager.ResolvePlayerDeckCards(clientId);
+                if (cards != null && cards.Count > 0 && (sessionPlayer.DeckSystem == null || sessionPlayer.DeckSystem.HandCount == 0 || !manager.IsInCombatScene))
+                {
+                    if (sessionPlayer.DeckSystem == null)
+                    {
+                        sessionPlayer.DeckSystem = new Game.Core.Deck.CardDeckSystem();
+                    }
+                    sessionPlayer.DeckSystem.Initialize(cards, startingHand: 5, maxHand: 5);
+                }
+            }
+
+            if (manager.IsInCombatScene)
+            {
+                var snapshot = manager.HostSession.GenerateSnapshot();
+                HandleServerSnapshotGenerated(snapshot);
             }
         }
 
@@ -470,6 +580,7 @@ namespace Game.Networking.Connection
             var cIds = new ulong[connected.Count];
             var lIndices = new int[connected.Count];
             var rStates = new bool[connected.Count];
+            var pNames = new string[connected.Count];
 
             for (int i = 0; i < connected.Count; i++)
             {
@@ -479,11 +590,13 @@ namespace Game.Networking.Connection
                 {
                     lIndices[i] = sel.LeaderIndex;
                     rStates[i] = sel.IsReady;
+                    pNames[i] = manager.ResolvePlayerDisplayName(id);
                 }
                 else
                 {
                     lIndices[i] = 0;
                     rStates[i] = false;
+                    pNames[i] = manager.ResolvePlayerDisplayName(id);
                 }
             }
 
@@ -492,7 +605,8 @@ namespace Game.Networking.Connection
             {
                 ClientIds = cIds,
                 LeaderIndices = lIndices,
-                ReadyStates = rStates
+                ReadyStates = rStates,
+                PackedPlayerNames = string.Join("\n", pNames)
             }, false);
         }
 
@@ -502,11 +616,15 @@ namespace Game.Networking.Connection
             var manager = NetworkConnectionManager.Instance;
             if (manager != null && msg.ClientIds != null && msg.LeaderIndices != null && msg.ReadyStates != null)
             {
+                string[] names = string.IsNullOrEmpty(msg.PackedPlayerNames)
+                    ? Array.Empty<string>()
+                    : msg.PackedPlayerNames.Split('\n');
                 manager.SetSyncedRoomMembers(msg.ClientIds);
                 for (int i = 0; i < msg.ClientIds.Length; i++)
                 {
                     string lId = Game.Core.Deck.SelectedDeckHolder.GetLeaderName(msg.LeaderIndices[i]);
-                    manager.SetPlayerSelection(msg.ClientIds[i], msg.LeaderIndices[i], lId, msg.ReadyStates[i]);
+                    string pName = i < names.Length ? names[i] : null;
+                    manager.SetPlayerSelection(msg.ClientIds[i], msg.LeaderIndices[i], lId, msg.ReadyStates[i], pName);
                 }
             }
             OnDeckSelectionsUpdated?.Invoke(msg.ClientIds, msg.LeaderIndices, msg.ReadyStates);
@@ -593,6 +711,23 @@ namespace Game.Networking.Connection
             if (IsHost && _serverEditingPlayerIds.Contains(clientId))
             {
                 UpdateServerEditingPlayer(clientId, false);
+            }
+        }
+
+        public void ClearAllDeckEditingStatuses()
+        {
+            _serverEditingPlayerIds.Clear();
+            _activeEditingPlayerIds.Clear();
+
+            var empty = System.Array.Empty<ulong>();
+            OnDeckEditingStatusChanged?.Invoke(empty);
+
+            if (IsHost && IsReady)
+            {
+                InstanceFinder.ServerManager?.Broadcast(new SyncDeckEditingStatusBroadcast
+                {
+                    EditingClientIds = empty
+                }, false);
             }
         }
 

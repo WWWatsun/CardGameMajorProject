@@ -1,0 +1,115 @@
+\chapter{HIỆN THỰC PHÂN HỆ MẠNG}
+
+\section{Hiện thực khám phá phòng LAN tự động}
+
+Trong thực tế triển khai trò chơi trên máy tính cá nhân có cài đặt nhiều trình giả lập hoặc mạng riêng ảo (VMware, VirtualBox, WSL, Radmin VPN), việc chỉ gửi gói tin broadcast toàn cục tới địa chỉ \code{255.255.255.255} thường bị hệ điều hành định tuyến nhầm vào các card mạng ảo có độ ưu tiên cao hơn, khiến các máy trên cùng mạng Wi-Fi thật không nhìn thấy nhau. Để giải quyết triệt để vấn đề này, lớp \code{LanRoomDiscoveryService} hiện thực hàm \code{GetBroadcastAddresses} duyệt qua toàn bộ giao diện mạng đang hoạt động trên hệ điều hành, lọc bỏ giao diện loopback và tunnel, sau đó tự tính toán địa chỉ Directed Broadcast cho từng subnet theo phép toán nhị phân giữa địa chỉ IPv4 và mặt nạ mạng:
+\begin{equation}
+\text{Broadcast}_{\text{subnet}} = \text{IP} \lor (\neg \text{SubnetMask})
+\end{equation}
+
+Song song với cơ chế quét đa giao diện mạng, dịch vụ mở socket UDP phi đồng bộ trên cổng \code{47777} với chế độ cho phép tái sử dụng địa chỉ cục bộ. Thiết kế này mang lại hai lợi ích thực tế: vừa hỗ trợ chạy đồng thời nhiều cửa sổ game ngay trên một máy tính phát triển mà không xung đột cổng, vừa cho phép đọc toàn bộ các gói đang chờ trong bộ đệm mỗi khung hình mà không gây treo luồng chính của Unity. Về nhịp độ truyền tin, máy khách phát gói \code{Query} mỗi \code{2.0} giây khi đang duyệt phòng, Host phát quảng bá mỗi \code{1.5} giây hoặc trả lời tức thì khi nhận được truy vấn, và bất kỳ phòng nào không còn phản hồi sau \code{5.0} giây sẽ bị loại bỏ qua \code{ExpireRooms}. Đặc biệt, khi Host đóng phòng chủ động qua \code{StopAdvertising}, một bản tin \code{Goodbye} được phát đi ngay lập tức giúp danh sách phòng bên máy khách được làm sạch tức thì thay vì phải chờ hết thời hạn TTL.
+
+\section{Quản lý vòng đời kết nối, cấp phát cổng và đồng bộ cảnh}
+
+Lớp \code{NetworkConnectionManager} đóng vai trò bộ điều phối trung tâm tồn tại xuyên suốt giữa các cảnh. Thay vì giả định cổng mặc định luôn rảnh hoặc bắt người dùng cấu hình thủ công mỗi lần kiểm thử, hệ thống tích hợp các cơ chế tự thích nghi với môi trường chạy:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Tự động giải quyết xung đột cổng (\code{ResolveAvailablePort}):} Trước khi khởi chạy tầng vận chuyển Tugboat trên cổng mặc định \code{25303}, máy Host chủ động kiểm tra tính sẵn sàng của cổng thông qua \code{IsPortAvailable}. Nếu cổng đang bị tiến trình khác chiếm giữ, hệ thống tịnh tiến sang các cổng trống kế tiếp và lưu số cổng thực tế qua \code{SaveActiveHostPort} để các cửa sổ nhân bản ParrelSync (\code{IsParrelSyncClone}) tự động tra cứu qua \code{GetLastActiveHostPort} và kết nối chính xác ngay khi khởi chạy.
+    \item \textbf{Ưu tiên địa chỉ LAN vật lý (\code{GetLocalIpAddress}):} Lọc bỏ địa chỉ dải ảo và địa chỉ lỗi link-local để trích xuất đúng địa chỉ IPv4 nội bộ giúp người chơi chia sẻ mã phòng thuận tiện, đồng thời hàm \code{TryResolveEndpoint} hỗ trợ tách linh hoạt chuỗi địa chỉ IP kèm cổng từ giao diện kết nối trực tiếp.
+    \item \textbf{Khởi tạo phiên và điều phối mô phỏng 30~Hz:} Khi Host khởi động qua \code{StartHost}, hệ thống khởi tạo mới \code{HostCombatSession}, đăng ký sự kiện phát Snapshot sang \code{NetworkActionDispatcher}, mở kết nối mạng và kích hoạt quảng bá phòng LAN. Trong màn chiến đấu, vòng lặp trên máy Host đẩy xung mô phỏng cố định ở tần số 30~Hz xuống \code{HostCombatSession.Tick}, bảo đảm tiến độ hồi chiêu và hiệu ứng đồng nhất bất kể tốc độ khung hình hiển thị khác nhau giữa các máy mạnh và yếu.
+    \item \textbf{Chuyển cảnh đồng bộ và gắn kết thực thể (\code{LoadNetworkScene}, \code{BindCombatSceneEntities}):} Host điều phối việc chuyển cảnh đồng loạt cho toàn phòng thông qua cơ chế quản lý cảnh của FishNet (và tự động chuyển về nạp cảnh cục bộ khi chơi đơn). Ngay khi màn giao tranh mở lên, \code{BindCombatSceneEntities} liên kết nhân vật, Boss và bộ điều khiển bài vào cầu nối \code{NetworkCombatBridge}, đồng thời kích hoạt việc tải bộ bài khởi đầu lên máy chủ. Khi có thành viên gia nhập hoặc rời phòng (\code{HandleClientConnected}, \code{HandleClientDisconnected}), danh sách tổ đội và trạng thái chọn bài được đồng bộ lại ngay lập tức.
+\end{itemize}
+
+\section{Kênh trung chuyển tập trung và chống giả mạo danh tính}
+
+Để tránh hiện tượng logic gửi nhận RPC bị phân mảnh trên hàng chục đối tượng trong cảnh, toàn bộ lưu lượng sau kết nối được dẫn qua một đầu mối duy nhất là \code{NetworkActionDispatcher}. Trong lần khởi tạo, \code{EnsureBroadcastsRegistered} đăng ký toàn bộ 11 cặp xử lý cho các gói \code{IBroadcast} giữa Server và Client.
+
+Một điểm then chốt trong cách hiện thực lớp trung chuyển này là cơ chế \textbf{chống giả mạo danh tính người gửi (Anti-Impersonation)}. Nếu chỉ tin tưởng trường định danh đính kèm bên trong gói tin do máy khách gửi lên, kẻ gian có thể chỉnh sửa gói tin để đánh lá bài mạnh từ tay của đồng đội. Do đó, tại điểm tiếp nhận trên Host (\code{OnServerPlayCard} và \code{ProcessActionOnHost}), máy chủ luôn lấy định danh kết nối thật sự do FishNet xác thực ở tầng vận chuyển để ghi đè lên trường người gửi trước khi chuyển tiếp hành động vào phiên xử lý. Ngoài luồng đánh bài, lớp này còn cung cấp các điểm kéo trạng thái theo nhu cầu (\code{RequestRoomMembers}, \code{RequestSnapshot}, \code{RequestMapState}) giúp các máy khách vừa chuyển cảnh xong có thể chủ động xin đồng bộ bù ngay lập tức mà không sợ bỏ lỡ gói phát thanh trước đó.
+
+\section{Bộ kiểm duyệt bảo mật sáu lớp phía máy chủ}
+
+Mọi yêu cầu hành động hợp lệ về mặt cú pháp khi vào tới \code{HostCombatSession} đều phải vượt qua cổng kiểm duyệt \code{ActionValidator}. Kiến trúc của bộ xác thực được thiết kế theo mô hình đường ống dừng nhanh (Fail-Fast Pipeline), sắp xếp các chốt từ chi phí kiểm tra thấp đến cao nhằm tối ưu hiệu năng CPU trên máy Host khi nhiều người chơi thao tác dồn dập:
+
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{Chốt 1 -- Chống phát lại và xử lý trùng lặp:} Kiểm tra \code{ActionId} không rỗng và chưa từng xuất hiện trong cửa sổ trượt FIFO có sức chứa \code{2.000} định danh gần nhất. Cơ chế này ngăn chặn cả tấn công phát lại gói tin lẫn lỗi người chơi bấm lặp khi mạng rung lắc, đồng thời giới hạn dung lượng bộ nhớ tiêu thụ ở mức cố định thông qua \code{RecordActionId}.
+    \item \textbf{Chốt 2 -- Kiểm tra phiên tồn tại và khớp danh tính:} Xác nhận phiên của người chơi vẫn đang hoạt động trên máy chủ và định danh kết nối hoàn toàn trùng khớp với người sở hữu phiên.
+    \item \textbf{Chốt 3 -- Kiểm tra trạng thái sống và hiệu ứng khống chế:} Từ chối mọi yêu cầu xuất phát từ nhân vật đã bị hạ gục hoặc đang chịu hiệu ứng khống chế cứng như choáng (\code{Stun}) hay thôi miên (\code{Hypnosis}).
+    \item \textbf{Chốt 4 -- Giới hạn tốc độ gửi lệnh và hồi chiêu chung:} Áp đặt khoảng cách tối thiểu \code{80~ms} giữa hai lần ra lệnh liên tiếp từ cùng một người chơi để chặn ngập gói tin (Packet Flood) và kiểm tra điều kiện Global Cooldown.
+    \item \textbf{Chốt 5 -- Xác minh quyền sở hữu lá bài bốn tầng và dung sai hồi chiêu:} Trong \code{ValidatePlayCard}, máy chủ kiểm chứng lá bài được đánh có thực sự thuộc tay bài chính thức của người chơi trên máy chủ thông qua chuỗi đối chiếu dự phòng bốn tầng: (i) mã phiên bản duy nhất của lá bài trên tay, (ii) mã định danh hoặc tên lá bài tĩnh, (iii) vị trí ô bài trên tay, và (iv) tra cứu đối chiếu từ cơ sở dữ liệu tĩnh trên máy chủ. Sau khi xác định lá bài thật, máy chủ kiểm tra thời gian hồi chiêu còn lại trên máy chủ với biên độ dung sai độ trễ mạng \code{350~ms} (\code{LatencyToleranceSeconds}). Việc đưa vào biên độ dung sai nhỏ giúp trò chơi vừa chặn được hành vi bỏ qua hồi chiêu, vừa không từ chối oan khi người chơi nhấn đánh đúng khoảnh khắc đồng hồ hiển thị phía máy khách vừa chạm mức sẵn sàng.
+    \item \textbf{Chốt 6 -- Kiểm tra mục tiêu hợp lệ và tầm thi triển:} Đảm bảo trận đấu vẫn còn kẻ địch sống sót, mục tiêu được nhắm tới thực sự tồn tại và còn sống, đồng thời kiểm tra khoảng cách hình học giữa người thi triển và mục tiêu không vượt quá tầm đánh tối đa \code{35~m}. Phép so sánh được thực hiện bằng khoảng cách bình phương nhằm tránh phép tính căn bậc hai tốn kém.
+\end{enumerate}
+
+Kết quả kiểm duyệt được trả về qua cấu trúc \code{ValidationResult} kèm 11 mã lỗi phân biệt rõ ràng (\code{ValidationErrorCode}), hỗ trợ máy khách thông báo chính xác nguyên nhân từ chối tới người chơi.
+
+\section{Phiên chiến đấu có thẩm quyền và động cơ toán học}
+
+\subsection{Nguồn chân lý duy nhất trong \code{HostCombatSession}}
+
+Lớp \code{HostCombatSession} nắm giữ toàn bộ trạng thái thực tế của các thực thể trong trận (\code{PlayerSessionState}, \code{BossSessionState}, \code{EnemySessionState}) và trực tiếp cài đặt giao diện \code{ITargetQuery} phục vụ việc truy vấn của \code{ActionValidator}. Khi khởi đầu trận đấu hoặc chế độ đánh quái theo đợt (\code{StartSession}, \code{SetWaveCombatMode}), phiên làm sạch bộ nhớ chống trùng lặp của bộ xác thực và đăng ký các tay bài của người chơi qua \code{RegisterClientHand}.
+
+Trong quá trình thực thi một lá bài được duyệt (\code{ExecutePlayCard}), máy chủ \textbf{không sử dụng} bất kỳ chỉ số sát thương hay hồi máu nào có thể bị chỉnh sửa ở máy khách, mà tự tra cứu đối tượng \code{CardDataSO} gốc từ kho dữ liệu tĩnh thông qua \code{ResolveCardData}. Sau khi áp dụng hiệu ứng lên mục tiêu và tiêu thụ lá bài, chính máy chủ sẽ thực hiện rút lá bài thay thế mới từ cọc bài trên Host và đẩy các sự kiện giao tranh phát sinh vào hàng đợi để gửi đi trong bản chụp \code{GenerateSnapshot}. Bên cạnh sát thương chủ động từ người chơi, hàm \code{ApplyDirectDamageToPlayer} còn xử lý chuẩn xác đòn đánh ngược lại từ quái/Boss trên máy chủ, bao gồm cơ chế đỡ đòn chia sát thương (\code{DamageRedirect}) của nhân vật chống chịu và cơ chế phản sát thương (\code{Thorns}).
+
+\subsection{Mô hình toán học tính sát thương và Break Gauge trong \code{ServerCombatEngine}}
+
+Toàn bộ công thức chiến đấu cốt lõi được cô lập trong \code{ServerCombatEngine} để bảo đảm tính tất định. Khi người chơi tấn công Boss thông qua \code{ApplyAttackToBoss}, hệ số sát thương tổng hợp $M$ kết hợp đồng thời các hiệu ứng tăng/giảm công thủ và hệ số thưởng khi Boss bị phá vỡ thế trận ($B_{\text{mult}} = 1.5$, thời gian choáng mặc định $T_{\text{stun}} = 5.0\text{s}$):
+
+\begin{equation}
+M = \max\Big(0.1,\; \big(1.0 + \delta_{\text{atk}} - \delta_{\text{weak}} - \delta_{\text{def}} + \delta_{\text{bweak}}\big) \times k_{\text{broken}}\Big)
+\end{equation}
+
+trong đó:
+\begin{itemize}[leftmargin=1.5cm]
+    \item $\delta_{\text{atk}} = 0.25$ nếu người tấn công đang có trạng thái \code{AttackBuff}, ngược lại bằng $0$.
+    \item $\delta_{\text{weak}} = 0.25$ nếu người tấn công đang chịu suy yếu \code{Weakness}.
+    \item $\delta_{\text{def}} = 0.25$ nếu Boss đang có trạng thái tăng thủ \code{DefenseBuff}.
+    \item $\delta_{\text{bweak}} = 0.20$ nếu Boss đang chịu hiệu ứng dễ vỡ \code{BreakWeakness}.
+    \item $k_{\text{broken}} = 1.5$ khi Boss đang trong trạng thái bị phá vỡ thế trận, và bằng $1.0$ trong trạng thái bình thường.
+\end{itemize}
+
+Sát thương thực tế $D_{\text{final}} = \max(0, \text{round}(D_{\text{raw}} \cdot M))$ trước hết được hấp thụ vào lượng Giáp (Shield) hiện có của mục tiêu, phần sát thương dư còn lại mới trừ vào chỉ số máu (HP):
+\begin{equation}
+S_{\text{abs}} = \min(S_{\text{boss}}, D_{\text{final}}), \quad S'_{\text{boss}} = S_{\text{boss}} - S_{\text{abs}}, \quad \text{HP}'_{\text{boss}} = \max\big(0, \text{HP}_{\text{boss}} - (D_{\text{final}} - S_{\text{abs}})\big)
+\end{equation}
+
+Tương tự, công thức đối xứng được áp dụng khi Boss hoặc quái đánh vào người chơi qua \code{ApplyDamageToPlayer} (có xét \code{DefenseBuff} giảm 25\% và \code{Weakness} tăng 25\% sát thương nhận vào), bên cạnh các phép cộng khiên (\code{ApplyShield}) và hồi máu giới hạn theo máu tối đa (\code{ApplyHeal}).
+
+\section{Cầu nối đối chiếu phía máy khách và tối ưu trải nghiệm}
+
+Phía máy khách sử dụng \code{NetworkCombatBridge} làm tầng chuyển đổi và đối chiếu (Reconciliation Layer) giữa gói dữ liệu \code{GameSnapshotDto} thuần túy và các đối tượng hiển thị trong Unity Scene. Khi bước vào trận đấu, lớp này sắp xếp đội hình bốn người chơi vào bốn tọa độ và bốn màu sắc phân biệt (\code{PositionAndColorLocalPlayer}), tự động sinh mô hình đại diện cho các đồng đội ở xa (\code{SpawnRemotePlayerVisual}) và duy trì sổ đăng ký ánh xạ từng định danh thực thể tới đối tượng hiển thị tương ứng.
+
+Một thách thức đặc thù về trải nghiệm người dùng (UX) khi kết hợp dự đoán cục bộ và đồng bộ bằng Snapshot định kỳ là hiện tượng \textbf{nháy ngược lá bài trên tay (Card Flicker)}. Cụ thể, ngay lúc máy khách vừa bấm đánh một lá bài ở tích tắc hiện tại, các gói Snapshot cũ đang di chuyển trên đường truyền được Host xuất ra trước đó vài phần trăm giây có thể vẫn chứa lá bài đó. Nếu áp đặt thẳng bản chụp cũ lên giao diện, lá bài vừa biến mất sẽ bật ngược trở lại tay người chơi rồi lại biến mất ở gói tin kế tiếp. Để triệt tiêu hiện tượng này, \code{NetworkCombatBridge} duy trì một cửa sổ bảo vệ tạm thời dài \code{0.6} giây cho các lá bài vừa gửi đi: trong khoảng thời gian này, mọi Snapshot còn chứa lá bài đang chờ xử lý đều bị bỏ qua ở khâu khôi phục lá bài, chỉ xóa vùng đệm khi nhận được xác nhận bị máy chủ từ chối (\code{NotifyActionRejected}) hoặc khi trạng thái máy chủ đã cập nhật hoàn tất.
+
+Ngoài ra, quá trình đối chiếu (\code{ValidateAndReconcileState}) còn thực hiện bốn nhiệm vụ đồng bộ chi tiết: (1) thêm mới quái vật vừa sinh trên Host hoặc dọn quái đã bị tiêu diệt qua \code{ValidateAndReconcileEnemies}; (2) ép lại lượng máu, giáp và thanh Break của Boss qua \code{ValidateAndReconcileBoss}; (3) cập nhật sinh lực cho bản thân và các đồng đội qua \code{ValidateAndReconcilePlayers}; và (4) căn chỉnh lại thời gian hồi chiêu của các lá bài trên tay nếu độ lệch vượt ngưỡng \code{0.15} giây đồng thời vật chất hóa các lá bài mới rút từ máy chủ qua \code{ValidateAndReconcileHand}. Các hiệu ứng hình ảnh như hoạt ảnh tung chiêu, chữ sát thương bay và hiệu ứng vỡ thế trận được kích hoạt tuần tự thông qua \code{ProcessCombatEvent}, cuối cùng xét điều kiện Boss cuối bị hạ gục (\code{IsFinalMapBoss}) để mở bảng chiến thắng và cộng phần thưởng 100 xu.
+
+Song hành với cầu nối chiến đấu, \code{LobbyNetworkController} quản lý luồng sáu trạng thái giao diện ở sảnh chờ từ tìm phòng LAN đến lập đội, còn \code{NetworkHUD} cung cấp bảng theo dõi thông số mạng trực tiếp trong trận kèm nút tái kết nối và công cụ mô phỏng nhanh 2--4 người chơi trên một màn hình. Đặc biệt, hàm \code{ConfigureBossAuthority} bảo đảm bộ thực thi Behavior Tree (\code{Unity.Behavior}) của Boss chỉ hoạt động duy nhất trên máy Host, tránh tình trạng nhiều máy khách cùng tự suy luận hành vi Boss dẫn tới bất đồng bộ.
+
+\section{Tích hợp mạng xuyên suốt các phân hệ Gameplay và Giao diện}
+
+Kiến trúc mạng chỉ phát huy giá trị thực tiễn khi kết nối mượt mà vào các hệ thống gameplay hiện hữu mà vẫn bảo toàn chế độ chơi đơn ngoại tuyến. Bảng~\ref{tab:cross-module} tổng hợp các điểm tích hợp mạng bên ngoài mô-đun Networking.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash\scriptsize}p{4.5cm}>{\raggedright\arraybackslash\small}p{9.9cm}@{}}
+\caption{Tích hợp mạng xuyên suốt các phân hệ Gameplay và Giao diện} \label{tab:cross-module} \\
+\toprule
+{\small\textbf{Thành phần Gameplay / UI}} & \textbf{Cơ chế tích hợp và Ý nghĩa kỹ thuật} \\
+\midrule
+\endfirsthead
+\toprule
+{\small\textbf{Thành phần Gameplay / UI}} & \textbf{Cơ chế tích hợp và Ý nghĩa kỹ thuật} \\
+\midrule
+\endhead
+\code{PlayerDeckController} & Khi kết nối mạng, thao tác đánh bài đi qua \code{NetworkCombatBridge}. Riêng trên Remote Client, lá bài được tiêu thụ tạm thời để phản hồi thị giác ngay lập tức nhưng không tự rút lá mới ngẫu nhiên tại máy khách, tránh lệch mã phiên bản lá bài với máy chủ trước khi Snapshot chính thức trả bài thay thế về. \\
+\addlinespace
+\code{MapSelectionUI} & Máy Host phát hạt giống tạo bản đồ (\code{MapSeed}), tầng hiện tại, nút hiện tại và bộ đếm thời gian chọn đường qua \code{MapStateBroadcast} để mọi thành viên dựng cây bản đồ giống hệt nhau. Đồng thời, đồng hồ đếm ngược và nút chọn nút tự động tạm dừng khi có ít nhất một thành viên đang chỉnh sửa bộ bài. \\
+\addlinespace
+\code{DeckBuilderView} & Thông báo trạng thái đang sửa hoặc đã sửa xong bộ bài tới phòng thông qua \code{SubmitDeckEditingStatus}, bảo vệ thành viên khỏi việc bị chuyển cảnh đột ngột trong lúc đang sắp xếp lá bài. \\
+\addlinespace
+\code{DeckSelectionController} & Đồng bộ chỉ số nhân vật chủ lực và cờ sẵn sàng của từng người chơi qua \code{SubmitDeckSelection} để hiển thị nhất quán trên thanh tổ đội. \\
+\addlinespace
+\code{RestingNode} & Khi trạm nghỉ hồi phục 20\% sinh lực tối đa cho tổ đội, máy Host trực tiếp cộng máu vào trạng thái máy chủ trong \code{HostCombatSession} rồi phát ngay một Snapshot đồng bộ nhằm ngăn quá trình đối chiếu định kỳ kéo ngược lượng máu vừa hồi về mức cũ. \\
+\addlinespace
+\code{EnemyWaveManager} & Giữ quyền sinh đợt quái tập trung tại Host và xóa quái đã ngã xuống khỏi \code{HostCombatSession} kèm phát Snapshot tức thì để toàn phòng đồng bộ xóa xác quái. \\
+\addlinespace
+\code{BossCombatEntity \& EnemyCombatEntity} & Các hàm đồng bộ trạng thái trên Host đẩy sát thương do AI/Behavior Tree gây ra, máu tự hồi và bộ đếm tấn công vào \code{HostCombatSession} trước khi phát tán ra toàn phòng. \\
+\addlinespace
+\code{CombatViewSystemBootstrapper} & Kiểm tra \code{NetworkCombatBridge.IsFinalMapBoss} sau mỗi trận thắng để nhường quyền hiển thị màn hình chiến thắng tổng kết cho tầng mạng khi hạ Boss cuối, thay vì chỉ mở gói bài thưởng như các chặng quái trung gian. \\
+\bottomrule
+\end{longtable}

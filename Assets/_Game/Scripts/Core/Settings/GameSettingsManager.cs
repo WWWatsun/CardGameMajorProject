@@ -9,6 +9,7 @@ namespace Game.Core.Settings
     public static class GameSettingsManager
     {
         public const string PlayerNamePrefsKey = "Lobby_PlayerName";
+        public const string ClonePlayerNamePrefsKey = "Lobby_PlayerName_Clone";
         public const string VolumePrefsKey = "Lobby_MasterVolume";
         public const string FullscreenPrefsKey = "Lobby_Fullscreen";
         public const string FpsPrefsKey = "Lobby_TargetFps";
@@ -17,10 +18,41 @@ namespace Game.Core.Settings
         public const float DefaultMasterVolume = 0.85f;
         public const int DefaultTargetFps = 60;
 
-        public static string GetPlayerName(bool isClone = false)
+        public static bool DetectParrelSyncClone()
+        {
+#if UNITY_EDITOR
+            try
+            {
+                var type = System.Type.GetType("ParrelSync.ClonesManager, ParrelSync");
+                if (type != null)
+                {
+                    var method = type.GetMethod("IsClone", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    if (method != null && (bool)method.Invoke(null, null))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (System.Exception) { }
+#endif
+            string cmdLine = System.Environment.CommandLine;
+            return !string.IsNullOrEmpty(cmdLine) && cmdLine.IndexOf("_clone", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static string GetPlayerNameKey(bool isClone)
+        {
+            return isClone ? ClonePlayerNamePrefsKey : PlayerNamePrefsKey;
+        }
+
+        public static string GetPlayerName()
+        {
+            return GetPlayerName(DetectParrelSyncClone());
+        }
+
+        public static string GetPlayerName(bool isClone)
         {
             string fallback = isClone ? "Overlord_Clone" : DefaultPlayerName;
-            string saved = PlayerPrefs.GetString(PlayerNamePrefsKey, fallback);
+            string saved = PlayerPrefs.GetString(GetPlayerNameKey(isClone), fallback);
             if (string.IsNullOrWhiteSpace(saved))
             {
                 return fallback;
@@ -102,7 +134,7 @@ namespace Game.Core.Settings
             float clampedVolume = Mathf.Clamp01(masterVolume);
             int normalizedFps = targetFps <= 0 ? -1 : (targetFps == 120 ? 120 : 60);
 
-            PlayerPrefs.SetString(PlayerNamePrefsKey, sanitizedName);
+            PlayerPrefs.SetString(GetPlayerNameKey(isClone), sanitizedName);
             PlayerPrefs.SetFloat(VolumePrefsKey, clampedVolume);
             PlayerPrefs.SetInt(FullscreenPrefsKey, isFullscreen ? 1 : 0);
             PlayerPrefs.SetInt(FpsPrefsKey, normalizedFps);
