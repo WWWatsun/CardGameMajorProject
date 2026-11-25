@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using TMPro;
 using DG.Tweening;
 using Game.Core.Cards;
+using Game.Core.Deck;
 using Game.Presentation.UI;
 
 namespace Game.Gameplay.UI
@@ -51,6 +52,7 @@ namespace Game.Gameplay.UI
         // Runtime state
         private PackOpeningState _currentState = PackOpeningState.ReadyToOpen;
         private List<CardDataSO> _currentRolledCards = new List<CardDataSO>();
+        private PackOpeningSessionResult _currentSession = null;
         private int _revealedCount = 0;
 
         // Rest positions and rotations for 5 cards in a horizontal arc
@@ -183,6 +185,7 @@ namespace Game.Gameplay.UI
             _currentState = PackOpeningState.ReadyToOpen;
             _revealedCount = 0;
             _currentRolledCards.Clear();
+            _currentSession = null;
 
             // Hide inspection modal
             CloseInspector();
@@ -243,6 +246,12 @@ namespace Game.Gameplay.UI
                 return;
             }
 
+            if (PlayerRunInventory.Instance != null)
+            {
+                PlayerRunInventory.Instance.EnsureInitializedWithStartingDeck();
+                _currentSession = PlayerRunInventory.Instance.CreatePackOpeningSession(_currentRolledCards);
+            }
+
             SetStatusPrompt("OPENING PACK...");
 
             // Trigger pack shake and burst animation
@@ -277,7 +286,14 @@ namespace Game.Gameplay.UI
                     Vector3 restPos = i < DefaultSlotPositions.Length ? DefaultSlotPositions[i] : new Vector3((i - 2) * 220f, 0f, 0f);
                     Vector3 restRot = i < DefaultSlotRotations.Length ? DefaultSlotRotations[i] : Vector3.zero;
 
-                    cardSlots[i].Setup(_currentRolledCards[i], i, restPos, restRot);
+                    var slotStatus = (_currentSession != null && i < _currentSession.SlotStatuses.Count)
+                        ? _currentSession.SlotStatuses[i]
+                        : CardPackAcquisitionStatus.None;
+                    var copiesGained = (_currentSession != null && i < _currentSession.SlotCopiesGained.Count)
+                        ? _currentSession.SlotCopiesGained[i]
+                        : 1;
+
+                    cardSlots[i].Setup(_currentRolledCards[i], i, restPos, restRot, slotStatus, copiesGained);
                     cardSlots[i].AnimateDealIn(packOrigin, delay: i * 0.08f);
                 }
             }
@@ -336,10 +352,40 @@ namespace Game.Gameplay.UI
         {
             _currentState = PackOpeningState.AllRevealed;
 
+            if (PlayerRunInventory.Instance != null && _currentRolledCards != null && _currentRolledCards.Count > 0)
+            {
+                if (_currentSession != null)
+                {
+                    PlayerRunInventory.Instance.CommitPackOpeningSession(_currentSession, _currentRolledCards);
+                }
+                else
+                {
+                    PlayerRunInventory.Instance.AddCards(_currentRolledCards);
+                }
+            }
+
             if (revealAllButton != null) revealAllButton.gameObject.SetActive(false);
             if (openAgainButton != null) openAgainButton.gameObject.SetActive(true);
 
-            SetStatusPrompt("PACK COMPLETE! TAP ANY CARD TO INSPECT, OR OPEN AGAIN.");
+            int newCardsCount = 0;
+            int moreCopiesCount = 0;
+            if (_currentSession != null)
+            {
+                foreach (var st in _currentSession.SlotStatuses)
+                {
+                    if (st == CardPackAcquisitionStatus.New) newCardsCount++;
+                    else if (st == CardPackAcquisitionStatus.MoreCopies) moreCopiesCount++;
+                }
+            }
+
+            if (newCardsCount > 0 || moreCopiesCount > 0)
+            {
+                SetStatusPrompt($"PACK COMPLETE! {newCardsCount} NEW, {moreCopiesCount} EXTRA COPIES. TAP ANY CARD TO INSPECT, OR OPEN AGAIN.");
+            }
+            else
+            {
+                SetStatusPrompt("PACK COMPLETE! TAP ANY CARD TO INSPECT, OR OPEN AGAIN.");
+            }
         }
 
         private void HandleCardInspected(PackOpeningCardUI card)

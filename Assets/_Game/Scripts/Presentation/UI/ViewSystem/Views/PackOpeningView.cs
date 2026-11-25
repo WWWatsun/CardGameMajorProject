@@ -55,6 +55,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
         private PackDataSO _activePackData;
         private bool _isShopMode = false;
         private List<CardDataSO> _currentRolledCards = new List<CardDataSO>();
+        private PackOpeningSessionResult _currentSession = null;
         private int _revealedCount = 0;
         private bool _isOpeningInProgress = false;
         private bool _hasAddedToInventory = false;
@@ -175,6 +176,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
         {
             _revealedCount = 0;
             _currentRolledCards.Clear();
+            _currentSession = null;
             _isOpeningInProgress = false;
             _hasAddedToInventory = false;
 
@@ -288,6 +290,12 @@ namespace Game.Presentation.UI.ViewSystem.Views
                 return;
             }
 
+            if (PlayerRunInventory.Instance != null)
+            {
+                PlayerRunInventory.Instance.EnsureInitializedWithStartingDeck();
+                _currentSession = PlayerRunInventory.Instance.CreatePackOpeningSession(_currentRolledCards);
+            }
+
             if (statusPromptText != null)
             {
                 statusPromptText.text = "ĐANG XÉ GÓI BÀI...";
@@ -335,7 +343,14 @@ namespace Game.Presentation.UI.ViewSystem.Views
                     cardSlots[i].gameObject.SetActive(true);
                     Vector3 pos = i < defaultSlotPositions.Length ? defaultSlotPositions[i] : new Vector3((i - 2) * 220f, 0, 0);
                     Vector3 rot = i < defaultSlotRotations.Length ? defaultSlotRotations[i] : Vector3.zero;
-                    cardSlots[i].Setup(_currentRolledCards[i], i, pos, rot);
+                    var slotStatus = (_currentSession != null && i < _currentSession.SlotStatuses.Count)
+                        ? _currentSession.SlotStatuses[i]
+                        : CardPackAcquisitionStatus.None;
+                    var copiesGained = (_currentSession != null && i < _currentSession.SlotCopiesGained.Count)
+                        ? _currentSession.SlotCopiesGained[i]
+                        : 1;
+
+                    cardSlots[i].Setup(_currentRolledCards[i], i, pos, rot, slotStatus, copiesGained);
                     cardSlots[i].AnimateDealIn(packOrigin, delay: i * 0.08f);
                 }
             }
@@ -387,7 +402,14 @@ namespace Game.Presentation.UI.ViewSystem.Views
                 if (PlayerRunInventory.Instance != null && _currentRolledCards != null && _currentRolledCards.Count > 0)
                 {
                     PlayerRunInventory.Instance.EnsureInitializedWithStartingDeck();
-                    PlayerRunInventory.Instance.AddCards(_currentRolledCards);
+                    if (_currentSession != null)
+                    {
+                        PlayerRunInventory.Instance.CommitPackOpeningSession(_currentSession, _currentRolledCards);
+                    }
+                    else
+                    {
+                        PlayerRunInventory.Instance.AddCards(_currentRolledCards);
+                    }
                 }
             }
 
@@ -400,7 +422,36 @@ namespace Game.Presentation.UI.ViewSystem.Views
 
             if (statusPromptText != null)
             {
-                statusPromptText.text = "<color=#55ff88><b>ĐÃ THÊM 5 LÁ BÀI VÀO KHO ĐỒ! BẠN CÓ THỂ CHỈNH BỘ BÀI HOẶC TIẾP TỤC.</b></color>";
+                int newCardsCount = 0;
+                int moreCopiesCount = 0;
+                if (_currentSession != null)
+                {
+                    foreach (var st in _currentSession.SlotStatuses)
+                    {
+                        if (st == CardPackAcquisitionStatus.New) newCardsCount++;
+                        else if (st == CardPackAcquisitionStatus.MoreCopies) moreCopiesCount++;
+                    }
+                }
+
+                string summary;
+                if (newCardsCount > 0 && moreCopiesCount > 0)
+                {
+                    summary = $"{newCardsCount} LÁ BÀI MỚI (NEW) & +{moreCopiesCount} BẢN SAO THÊM";
+                }
+                else if (newCardsCount > 0)
+                {
+                    summary = $"{newCardsCount} LÁ BÀI MỚI (NEW)";
+                }
+                else if (moreCopiesCount > 0)
+                {
+                    summary = $"+{moreCopiesCount} BẢN SAO THÊM";
+                }
+                else
+                {
+                    summary = $"{_currentRolledCards?.Count ?? 5} LÁ BÀI";
+                }
+
+                statusPromptText.text = $"<color=#55ff88><b>ĐÃ THÊM {summary} VÀO KHO ĐỒ! BẠN CÓ THỂ CHỈNH BỘ BÀI HOẶC TIẾP TỤC.</b></color>";
             }
         }
 
