@@ -136,6 +136,22 @@ namespace Game.Presentation.UI
 
         private void Update()
         {
+            if (deckController == null)
+            {
+                deckController = FindFirstObjectByType<PlayerDeckController>();
+                if (deckController != null)
+                {
+                    HookDeckEvents();
+                    HookPlayerEvents();
+                    SyncWithCurrentHand();
+                }
+            }
+
+            if (deckController != null && deckController.Hand != null && deckController.Hand.Count > 0 && _spawnedCards.Count == 0)
+            {
+                HandleHandUpdated();
+            }
+
             // Auto-hide combat hand when full-screen Views or Map are active
             bool hasActiveScreenView = false;
             var uiMgr = Game.Presentation.UI.ViewSystem.UIViewManager.Instance;

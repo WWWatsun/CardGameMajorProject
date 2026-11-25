@@ -453,6 +453,8 @@ namespace Game.Presentation.UI.ViewSystem.Views
                     combatDeckCtrl.InitializeCombatDeck();
                 }
 
+                NetworkActionDispatcher.Instance?.SubmitLocalIdentityAndDeck(isReady: true);
+
                 Debug.Log($"<color=#55ff88><b>[DeckBuilderView] Saved deck ({model.CardCount}/20 cards) with {model.Leader?.LeaderName}. Returning to Map...</b></color>");
             }
 

@@ -72,12 +72,15 @@ namespace Game.Core.Map
         private string _pendingSelectedNodeId = string.Empty;
         private bool _hasActiveTimerSession = false;
         private float _timerDeadlineUnscaled = 0f;
+        private bool _wasMapOpenFromHost = false;
+        private string _lastSyncedRoomNodeId = string.Empty;
 
         public bool IsMapOpen => _isMapOpen;
         public Canvas RootCanvas => rootCanvas;
         public GameplayMap CurrentMap => map;
         public string PendingSelectedNodeId => _pendingSelectedNodeId;
         public bool HasActiveTimerSession => _hasActiveTimerSession;
+        public bool EffectiveBroadcastMapOpen => _isMapOpen || _hasActiveTimerSession;
 
         // Cached runtime procedural sprites
         private static Sprite _proceduralCircleSprite;
@@ -145,6 +148,15 @@ namespace Game.Core.Map
             }
 
             EnsureMapGenerator();
+
+            NetworkActionDispatcher.OnMapStateUpdated -= HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateUpdated += HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateRequested -= HandleServerMapStateRequested;
+            NetworkActionDispatcher.OnMapStateRequested += HandleServerMapStateRequested;
+            NetworkActionDispatcher.OnDeckEditingStatusChanged -= HandleDeckEditingStatusChanged;
+            NetworkActionDispatcher.OnDeckEditingStatusChanged += HandleDeckEditingStatusChanged;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
         }
 
         public void EnsureMapGenerator()
@@ -159,19 +171,11 @@ namespace Game.Core.Map
         protected override void OnEnable()
         {
             base.OnEnable();
-            NetworkActionDispatcher.OnMapStateUpdated += HandleClientMapStateUpdated;
-            NetworkActionDispatcher.OnMapStateRequested += HandleServerMapStateRequested;
-            NetworkActionDispatcher.OnDeckEditingStatusChanged += HandleDeckEditingStatusChanged;
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
         }
 
         protected override void OnDisable()
         {
             base.OnDisable();
-            NetworkActionDispatcher.OnMapStateUpdated -= HandleClientMapStateUpdated;
-            NetworkActionDispatcher.OnMapStateRequested -= HandleServerMapStateRequested;
-            NetworkActionDispatcher.OnDeckEditingStatusChanged -= HandleDeckEditingStatusChanged;
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
         }
 
         private void Start()
@@ -181,6 +185,10 @@ namespace Game.Core.Map
 
         protected override void OnDestroy()
         {
+            NetworkActionDispatcher.OnMapStateUpdated -= HandleClientMapStateUpdated;
+            NetworkActionDispatcher.OnMapStateRequested -= HandleServerMapStateRequested;
+            NetworkActionDispatcher.OnDeckEditingStatusChanged -= HandleDeckEditingStatusChanged;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
             base.OnDestroy();
             if (Instance == this)
             {
@@ -231,6 +239,8 @@ namespace Game.Core.Map
             map = null;
             _pendingSelectedNodeId = string.Empty;
             _hasActiveTimerSession = false;
+            _wasMapOpenFromHost = false;
+            _lastSyncedRoomNodeId = string.Empty;
             nodeRects.Clear();
             nodeImages.Clear();
 
@@ -804,7 +814,9 @@ namespace Game.Core.Map
         private bool IsHostPlayer()
         {
             var netManager = NetworkConnectionManager.Instance;
-            return netManager == null || !netManager.IsNetworkActive || netManager.IsHost;
+            if (netManager == null) return true;
+            if (netManager.IsClient) return false;
+            return !netManager.IsNetworkActive || netManager.IsHost;
         }
 
         private void ShowMapDialog(string message)
@@ -923,6 +935,8 @@ namespace Game.Core.Map
 
             _pendingSelectedNodeId = string.Empty;
             _hasActiveTimerSession = false;
+            _wasMapOpenFromHost = false;
+            _lastSyncedRoomNodeId = string.Empty;
 
             Debug.Log($"[MapSelectionUI] Host selected node {node.id} ({node.roomType}) -> advancing to Floor {node.layer + 1}");
             if (MapManager.Instance != null)
@@ -944,7 +958,23 @@ namespace Game.Core.Map
 
         private void AutoSelectNextNodeOnTimeout()
         {
+            if (map == null)
+            {
+                EnsureMapGenerator();
+                if (mapGenerator != null)
+                {
+                    map = mapGenerator.GenerateMap();
+                }
+            }
             if (map == null || MapManager.Instance == null) return;
+
+            var packView = Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance != null
+                ? Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance
+                : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.PackOpeningView>(FindObjectsInactive.Include);
+            if (packView != null && packView.gameObject.activeInHierarchy)
+            {
+                packView.InstantHide();
+            }
 
             var deckView = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
                 ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance
@@ -1043,6 +1073,24 @@ namespace Game.Core.Map
             SetMapVisible(false);
         }
 
+        public void StartBackgroundTimerSessionIfNotActive(float duration = 30f)
+        {
+            if (!IsHostPlayer() || _hasActiveTimerSession) return;
+
+            EnsureMapGenerator();
+            if (map == null && mapGenerator != null)
+            {
+                map = mapGenerator.GenerateMap();
+            }
+
+            float resolvedDuration = duration > 0f ? duration : selectionTimeLimit;
+            _hasActiveTimerSession = true;
+            _selectionTimer = resolvedDuration;
+            _timerDeadlineUnscaled = Time.unscaledTime + resolvedDuration;
+            _pendingSelectedNodeId = string.Empty;
+            BroadcastCurrentMapState();
+        }
+
         public void OpenMapWithTimer(float duration = 30f)
         {
             EnsureMapGenerator();
@@ -1059,10 +1107,18 @@ namespace Game.Core.Map
                 packView.InstantHide();
             }
 
-            float resolvedDuration = duration > 0f ? duration : selectionTimeLimit;
-            _hasActiveTimerSession = true;
-            _timerDeadlineUnscaled = Time.unscaledTime + resolvedDuration;
-            _pendingSelectedNodeId = string.Empty;
+            float resolvedDuration;
+            if (_hasActiveTimerSession && IsHostPlayer())
+            {
+                resolvedDuration = Mathf.Max(0.5f, _timerDeadlineUnscaled - Time.unscaledTime);
+            }
+            else
+            {
+                resolvedDuration = duration > 0f ? duration : selectionTimeLimit;
+                _hasActiveTimerSession = true;
+                _timerDeadlineUnscaled = Time.unscaledTime + resolvedDuration;
+                _pendingSelectedNodeId = string.Empty;
+            }
 
             if (UIViewManager.Instance != null && !string.IsNullOrEmpty(ViewId))
             {
@@ -1073,6 +1129,19 @@ namespace Game.Core.Map
             {
                 BroadcastCurrentMapState();
             }
+        }
+
+        public void ShowSyncedMapForClient()
+        {
+            float remaining = _hasActiveTimerSession
+                ? Mathf.Max(1f, _timerDeadlineUnscaled - Time.unscaledTime)
+                : selectionTimeLimit;
+
+            if (UIViewManager.Instance != null && !string.IsNullOrEmpty(ViewId))
+            {
+                UIViewManager.Instance.ShowView(ViewId);
+            }
+            SetMapVisible(true, remaining);
         }
 
         public void ResumeMapAfterDeckEdit()
@@ -1152,6 +1221,7 @@ namespace Game.Core.Map
             }
             else
             {
+                UIViewManager.Instance?.ClearCurrentScreen(this);
                 gameObject.SetActive(false);
             }
         }
@@ -1176,7 +1246,7 @@ namespace Game.Core.Map
 
             NetworkActionDispatcher.Instance?.BroadcastMapState(
                 mapGenerator.Seed,
-                _isMapOpen,
+                EffectiveBroadcastMapOpen,
                 curNodeId,
                 curFloor,
                 _selectionTimer,
@@ -1228,14 +1298,57 @@ namespace Game.Core.Map
                 }
             }
 
+            bool enteredNewCombatRoom = _wasMapOpenFromHost
+                || (!string.IsNullOrEmpty(msg.CurrentNodeId) && !string.Equals(msg.CurrentNodeId, _lastSyncedRoomNodeId, System.StringComparison.Ordinal));
+
             _pendingSelectedNodeId = msg.PendingNodeId ?? string.Empty;
             _hasActiveTimerSession = msg.IsMapOpen;
             if (msg.IsMapOpen)
             {
+                _wasMapOpenFromHost = true;
                 _timerDeadlineUnscaled = Time.unscaledTime + msg.RemainingTimer;
+                _selectionTimer = msg.RemainingTimer;
+
+                var packView = Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance != null
+                    ? Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance
+                    : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.PackOpeningView>(FindObjectsInactive.Include);
+                var deckView = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
+                    ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance
+                    : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.DeckBuilderView>(FindObjectsInactive.Include);
+
+                bool clientInPackFlow = (packView != null && packView.gameObject.activeInHierarchy && packView.IsVisible)
+                    || (Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance != null && Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance.IsRewardFlowActive);
+                bool clientInDeckBuilder = deckView != null && deckView.gameObject.activeInHierarchy && deckView.IsVisible;
+
+                if (clientInPackFlow || clientInDeckBuilder)
+                {
+                    // Cập nhật dữ liệu map & timer ngầm, KHÔNG che PackOpeningView / DeckBuilderView của Client
+                    return;
+                }
             }
             else
             {
+                _wasMapOpenFromHost = false;
+                if (!string.IsNullOrEmpty(msg.CurrentNodeId))
+                {
+                    _lastSyncedRoomNodeId = msg.CurrentNodeId;
+                }
+
+                if (!enteredNewCombatRoom)
+                {
+                    return;
+                }
+
+                Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance?.ResetRewardFlowFlag();
+
+                var packView = Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance != null
+                    ? Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance
+                    : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.PackOpeningView>(FindObjectsInactive.Include);
+                if (packView != null && packView.gameObject.activeInHierarchy)
+                {
+                    packView.Hide();
+                }
+
                 var deckView = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
                     ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance
                     : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.DeckBuilderView>(FindObjectsInactive.Include);
@@ -1249,6 +1362,10 @@ namespace Game.Core.Map
             if (msg.IsMapOpen)
             {
                 RefreshNodeVisuals();
+            }
+            else if (UIViewManager.Instance != null && !string.IsNullOrEmpty(ViewId))
+            {
+                UIViewManager.Instance.HideView(ViewId);
             }
         }
 

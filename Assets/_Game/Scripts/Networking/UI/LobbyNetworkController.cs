@@ -581,6 +581,10 @@ namespace Game.Networking.UI
             if (NetworkConnectionManager.Instance != null)
             {
                 NetworkConnectionManager.Instance.RoomName = $"Phòng của {_playerName}";
+                if (NetworkConnectionManager.Instance.IsConnected)
+                {
+                    SyncLocalLeaderSelectionToRoom(isReady: true);
+                }
             }
         }
 
@@ -681,12 +685,25 @@ namespace Game.Networking.UI
 
             ulong myId = manager.LocalClientId;
             string leaderName = SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex);
-            manager.SetPlayerSelection(myId, _selectedLeaderIndex, leaderName, isReady);
+            var cardIds = new List<string>();
+            if (_editingCards != null)
+            {
+                for (int i = 0; i < _editingCards.Count; i++)
+                {
+                    if (_editingCards[i] != null)
+                    {
+                        cardIds.Add(!string.IsNullOrEmpty(_editingCards[i].CardId) ? _editingCards[i].CardId : _editingCards[i].CardName);
+                    }
+                }
+            }
+
+            string[] idArray = cardIds.ToArray();
+            manager.SetPlayerSelection(myId, _selectedLeaderIndex, leaderName, isReady, _playerName, idArray);
 
             var dispatcher = NetworkActionDispatcher.Instance;
             if (dispatcher != null && (manager.IsHost || dispatcher.IsReady))
             {
-                dispatcher.SubmitDeckSelection(myId, _selectedLeaderIndex, isReady);
+                dispatcher.SubmitDeckSelection(myId, _selectedLeaderIndex, isReady, _playerName, idArray);
             }
         }
 
@@ -1401,7 +1418,9 @@ namespace Game.Networking.UI
                     {
                         if (isOccupied)
                         {
-                            string displayName = isLocalSlot ? $"{_playerName} (Bạn)" : $"Player {i + 1} (ID:{memberId})";
+                            var sel = manager != null ? manager.GetPlayerSelection(memberId) : default;
+                            string remoteName = !string.IsNullOrWhiteSpace(sel.PlayerName) ? sel.PlayerName : $"Player {i + 1} (ID:{memberId})";
+                            string displayName = isLocalSlot ? $"{_playerName} (Bạn)" : remoteName;
                             roomSlotNameTexts[i].text = $"<size=+2><b>{displayName}</b></size>";
                         }
                         else

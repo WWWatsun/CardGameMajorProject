@@ -61,6 +61,8 @@ namespace Game.Networking.Connection
         private bool _showVictoryDialog = false;
         private bool _victoryBtnPressed = false;
         private float _victoryShownAt = -1f;
+        private bool _isApplyingSnapshot = false;
+        private int _lastLocalSlotIndex = -1;
         private GUIStyle _winTitleStyle;
         private GUIStyle _winTitleShadowStyle;
         private GUIStyle _winSubStyle;
@@ -162,6 +164,7 @@ namespace Game.Networking.Connection
         {
             if (scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave"))
             {
+                _lastLocalSlotIndex = -1;
                 FindSceneReferencesIfMissing();
                 HookSceneEvents();
                 PositionAndColorLocalPlayer();
@@ -290,6 +293,7 @@ namespace Game.Networking.Connection
 
         private void HandlePlayerHealthChanged(int currentHp, int maxHp)
         {
+            if (_isApplyingSnapshot) return;
             var manager = NetworkConnectionManager.Instance;
             if (manager != null && manager.IsHost && manager.HostSession != null)
             {
@@ -304,6 +308,7 @@ namespace Game.Networking.Connection
 
         private void HandlePlayerShieldChanged(int currentShield)
         {
+            if (_isApplyingSnapshot) return;
             var manager = NetworkConnectionManager.Instance;
             if (manager != null && manager.IsHost && manager.HostSession != null)
             {
@@ -459,6 +464,7 @@ namespace Game.Networking.Connection
         {
             HasSnapshot = false;
             LatestSnapshot = default;
+            _lastLocalSlotIndex = -1;
             _pendingPlayedCardIds.Clear();
             _showVictoryDialog = false;
 
@@ -481,9 +487,17 @@ namespace Game.Networking.Connection
         /// </summary>
         public void ApplySnapshot(GameSnapshotDto snapshot)
         {
-            HasSnapshot = true;
-            LatestSnapshot = snapshot;
-            ValidateAndReconcileState(snapshot);
+            _isApplyingSnapshot = true;
+            try
+            {
+                HasSnapshot = true;
+                LatestSnapshot = snapshot;
+                ValidateAndReconcileState(snapshot);
+            }
+            finally
+            {
+                _isApplyingSnapshot = false;
+            }
         }
 
         /// <summary>
@@ -532,9 +546,10 @@ namespace Game.Networking.Connection
                 if (!_enemies.TryGetValue(dto.EntityId, out var enemy) || enemy == null)
                 {
                     // Nếu là Client, triệu hồi quái hiển thị dựa trên thông tin Snapshot từ Host
-                    if (!isHost && EnemyWaveManager.Instance != null)
+                    var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+                    if (!isHost && waveMgr != null)
                     {
-                        enemy = EnemyWaveManager.Instance.CreateEnemyFromDto(dto);
+                        enemy = waveMgr.CreateEnemyFromDto(dto);
                         if (enemy != null)
                         {
                             _enemies[dto.EntityId] = enemy;
@@ -593,9 +608,10 @@ namespace Game.Networking.Connection
             if (bossEntity == null)
             {
                 bossEntity = FindFirstObjectByType<BossCombatEntity>();
-                if (bossEntity == null && !isHost && EnemyWaveManager.Instance != null && bossDto.MaxHp > 0 && bossDto.CurrentHp > 0)
+                var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+                if (bossEntity == null && !isHost && waveMgr != null && bossDto.MaxHp > 0 && bossDto.CurrentHp > 0)
                 {
-                    bossEntity = EnemyWaveManager.Instance.CreateBossFromDto(bossDto);
+                    bossEntity = waveMgr.CreateBossFromDto(bossDto);
                 }
             }
 
@@ -685,9 +701,14 @@ namespace Game.Networking.Connection
                         localPlayerEntity.gameObject.SetActive(true);
                     }
 
-                    // Đặt vị trí và màu sắc theo đội hình
-                    localPlayerEntity.transform.position = PartySlots[slotIndex];
+                    // Đặt vị trí và màu sắc theo đội hình (chỉ đặt lại vị trí khi đổi slot để không cắt ngang tween đánh bài)
                     var anim = localPlayerEntity.GetComponentInChildren<EntityVisualAnimator>();
+                    if (_lastLocalSlotIndex != slotIndex)
+                    {
+                        _lastLocalSlotIndex = slotIndex;
+                        localPlayerEntity.transform.position = PartySlots[slotIndex];
+                        anim?.SetBaseLocalPosition(localPlayerEntity.transform.localPosition);
+                    }
                     if (anim != null)
                     {
                         anim.SetBaseColor(PlayerColors[slotIndex]);
@@ -702,7 +723,9 @@ namespace Game.Networking.Connection
                         }
                     }
 
-                    string localName = Game.Core.Settings.GameSettingsManager.GetPlayerName();
+                    string localName = !string.IsNullOrWhiteSpace(playerDto.PlayerName)
+                        ? playerDto.PlayerName
+                        : Game.Core.Settings.GameSettingsManager.GetPlayerName(NetworkConnectionManager.IsParrelSyncClone());
                     localPlayerEntity.SetEntityInfo($"player_{myClientId}", localName);
 
                     var healthUI = localPlayerEntity.GetComponentInChildren<EntityWorldHealthBarUI>();
@@ -741,6 +764,10 @@ namespace Game.Networking.Connection
                 else
                 {
                     // 2. REMOTE PLAYERS (Đồng đội trong phòng)
+                    string remoteName = !string.IsNullOrWhiteSpace(playerDto.PlayerName)
+                        ? playerDto.PlayerName
+                        : $"Player {slotIndex + 1}";
+
                     if (!_remotePlayers.TryGetValue(playerDto.ClientId, out var remoteVisual) || remoteVisual == null)
                     {
                         remoteVisual = SpawnRemotePlayerVisual(playerDto, slotIndex);
@@ -748,7 +775,9 @@ namespace Game.Networking.Connection
 
                     if (remoteVisual != null)
                     {
+                        remoteVisual.SyncName(remoteName);
                         remoteVisual.SyncHealth(playerDto.CurrentHp, playerDto.MaxHp);
+                        remoteVisual.SyncShield(playerDto.CurrentShield, playerDto.MaxHp);
                     }
                 }
             }
@@ -781,8 +810,11 @@ namespace Game.Networking.Connection
                 cloneSr.sortingOrder = 1;
             }
 
+            string resolvedName = !string.IsNullOrWhiteSpace(playerDto.PlayerName)
+                ? playerDto.PlayerName
+                : $"Player {slotIndex + 1}";
             var remoteVisual = clone.AddComponent<RemotePlayerCombatVisual>();
-            remoteVisual.Initialize(playerDto.ClientId, slotIndex, PlayerColors[slotIndex], $"Player {slotIndex + 1}");
+            remoteVisual.Initialize(playerDto.ClientId, slotIndex, PlayerColors[slotIndex], resolvedName);
 
             _remotePlayers[playerDto.ClientId] = remoteVisual;
             Debug.Log($"<color=#33ff33><b>[NetworkCombatBridge] Spawned Remote Player visual for Client {playerDto.ClientId} at Slot {slotIndex} ({spawnPos}) with color {PlayerColors[slotIndex]}.</b></color>");
@@ -792,7 +824,22 @@ namespace Game.Networking.Connection
 
         private void ValidateAndReconcileHand(PlayerNetworkDto playerDto, bool isHost = false)
         {
-            if (deckController == null || deckController.DeckSystem == null || playerDto.HandCards == null) return;
+            if (deckController == null)
+            {
+                FindSceneReferencesIfMissing();
+            }
+            if (deckController == null) return;
+            if (deckController.DeckSystem == null)
+            {
+                deckController.InitializeCombatDeck();
+            }
+            if (deckController.DeckSystem == null || playerDto.HandCards == null) return;
+
+            if (!isHost && playerDto.HandCards.Length == 0 && playerDto.DrawPileCount == 0 && playerDto.DiscardPileCount == 0)
+            {
+                NetworkActionDispatcher.Instance?.SubmitLocalIdentityAndDeck(isReady: true);
+                return;
+            }
 
             var deckSystem = deckController.DeckSystem;
             var localHand = deckSystem.Hand;
@@ -951,22 +998,8 @@ namespace Game.Networking.Connection
                         GetCombatEntity(evt.TargetEntityId)?.Transform?.GetComponentInChildren<EntityVisualAnimator>()?.PlayHitReaction();
                     }
 
-                    // Nếu SourceEntityId là Remote Player -> Kích hoạt animation tung chiêu lướt lên Boss/Enemy
-                    if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("player_"))
-                    {
-                        foreach (var kvp in _remotePlayers)
-                        {
-                            var remoteVisual = kvp.Value;
-                            if (remoteVisual != null && remoteVisual.CombatEntity != null && remoteVisual.CombatEntity.EntityId == evt.SourceEntityId)
-                            {
-                                ICombatEntity targetEnt = GetCombatEntity(evt.TargetEntityId) ?? bossEntity;
-                                remoteVisual.TriggerCardCast(null, targetEnt);
-                                break;
-                            }
-                        }
-                    }
                     // Nếu SourceEntityId là Enemy -> Quái tấn công Player (chạy animation trên Client)
-                    else if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("enemy_"))
+                    if (!string.IsNullOrEmpty(evt.SourceEntityId) && evt.SourceEntityId.StartsWith("enemy_"))
                     {
                         var enemyEnt = GetEnemyEntity(evt.SourceEntityId);
                         if (enemyEnt != null)
@@ -979,6 +1012,43 @@ namespace Game.Networking.Connection
                             }
                         }
                     }
+                    break;
+
+                case CombatEventType.CardPlayed:
+                    {
+                        ICombatEntity targetEnt = GetCombatEntity(evt.TargetEntityId);
+                        if (!string.IsNullOrEmpty(evt.SourceEntityId))
+                        {
+                            bool handledRemote = false;
+                            foreach (var kvp in _remotePlayers)
+                            {
+                                var remoteVisual = kvp.Value;
+                                if (remoteVisual != null && remoteVisual.CombatEntity != null && remoteVisual.CombatEntity.EntityId == evt.SourceEntityId)
+                                {
+                                    remoteVisual.TriggerCardCast(null, targetEnt);
+                                    handledRemote = true;
+                                    break;
+                                }
+                            }
+
+                            if (!handledRemote && localPlayerEntity != null && localPlayerEntity.EntityId == evt.SourceEntityId)
+                            {
+                                var localAnim = localPlayerEntity.GetComponentInChildren<EntityVisualAnimator>();
+                                if (localAnim != null && !localAnim.RecentlyPlayedCastAnimation(0.25f))
+                                {
+                                    localAnim.PlayCardCastAnimation(null, targetEnt);
+                                }
+                            }
+                        }
+                    }
+                    break;
+
+                case CombatEventType.ShieldApplied:
+                    GetCombatEntity(evt.TargetEntityId)?.Transform?.GetComponentInChildren<EntityVisualAnimator>()?.PlaySupportEffectReaction(new Color(0.35f, 0.80f, 1f, 1f));
+                    break;
+
+                case CombatEventType.HealApplied:
+                    GetCombatEntity(evt.TargetEntityId)?.Transform?.GetComponentInChildren<EntityVisualAnimator>()?.PlaySupportEffectReaction(new Color(0.35f, 1f, 0.45f, 1f));
                     break;
 
                 case CombatEventType.BossBreakTriggered:

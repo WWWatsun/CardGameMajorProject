@@ -288,7 +288,7 @@ namespace Game.Presentation.UI.ViewSystem
                 if (string.IsNullOrEmpty(_currentScreenId)) return false;
                 if (_viewsById.TryGetValue(_currentScreenId, out var view) && view != null)
                 {
-                    return view.IsVisible;
+                    return view.IsVisible && view.gameObject.activeInHierarchy;
                 }
                 return false;
             }

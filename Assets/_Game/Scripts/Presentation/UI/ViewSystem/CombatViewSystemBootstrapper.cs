@@ -37,6 +37,8 @@ namespace Game.Presentation.UI.ViewSystem
         private bool _isSubscribedToWaveManager = false;
         private bool _isRewardFlowActive = false;
 
+        public bool IsRewardFlowActive => _isRewardFlowActive;
+
         private void Awake()
         {
             if (_instance == null)
@@ -91,6 +93,13 @@ namespace Game.Presentation.UI.ViewSystem
             if (!_isSubscribedToWaveManager)
             {
                 SubscribeToWaveManager();
+            }
+
+            if (MapSelectionUI.Instance != null
+                && MapSelectionUI.Instance.HasActiveTimerSession
+                && !MapSelectionUI.Instance.gameObject.activeInHierarchy)
+            {
+                MapSelectionUI.Instance.TickActiveTimerInBackground();
             }
         }
 
@@ -168,7 +177,7 @@ namespace Game.Presentation.UI.ViewSystem
             // Hide Map if open
             MapSelectionUI.Instance?.SetMapVisible(false);
 
-            EnsureSystemsForActiveScene();
+            EnsureSystemsForActiveScene(initializeMap: false);
 
             // Ensure PackOpeningView exists and is registered in UIViewManager
             var uiMgr = UIViewManager.Instance != null ? UIViewManager.Instance : FindFirstObjectByType<UIViewManager>();
@@ -198,6 +207,8 @@ namespace Game.Presentation.UI.ViewSystem
             {
                 UIEventBus.ShowView("PackOpeningView", payload);
             }
+
+            MapSelectionUI.Instance?.StartBackgroundTimerSessionIfNotActive(30f);
         }
 
         private bool IsCombatSceneActiveOrLoaded(out Scene combatScene)
@@ -229,7 +240,7 @@ namespace Game.Presentation.UI.ViewSystem
             return name == "WaveCombat_Viet" || name == "BossWithBT_Viet" || name.Contains("Combat") || name.Contains("Wave");
         }
 
-        public void EnsureSystemsForActiveScene()
+        public void EnsureSystemsForActiveScene(bool initializeMap = true)
         {
             if (!IsCombatSceneActiveOrLoaded(out var combatScene))
             {
@@ -332,16 +343,19 @@ namespace Game.Presentation.UI.ViewSystem
                     uiMgr.RegisterView(mapUI);
                 }
 
-                mapUI.InitializeMapForCombatScene();
-
-                // If starting a fresh run (no room entered yet), make sure the map view is presented!
-                if (MapManager.Instance == null || MapManager.Instance.CurrentRoom == null)
+                if (initializeMap)
                 {
-                    if (uiMgr != null)
+                    mapUI.InitializeMapForCombatScene();
+
+                    // If starting a fresh run (no room entered yet), make sure the map view is presented!
+                    if (MapManager.Instance == null || MapManager.Instance.CurrentRoom == null)
                     {
-                        uiMgr.ShowView("MapSelectionView");
+                        if (uiMgr != null)
+                        {
+                            uiMgr.ShowView("MapSelectionView");
+                        }
+                        mapUI.OpenMapWithTimer();
                     }
-                    mapUI.OpenMapWithTimer();
                 }
             }
 

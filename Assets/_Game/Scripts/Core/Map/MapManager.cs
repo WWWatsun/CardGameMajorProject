@@ -109,7 +109,8 @@ public class MapManager : MonoBehaviour
     {
         if (node.roomType == RoomType.Normal || node.roomType == RoomType.Elite || node.roomType == RoomType.Boss)
         {
-            EnemyWaveManager.Instance.SummonEncounter(node);
+            var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+            waveMgr?.SummonEncounter(node);
         }
         else if (node.roomType == RoomType.Rest)
         {

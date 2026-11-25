@@ -709,8 +709,15 @@ namespace Game.Networking.Server.Session
                     }
                     else if (isSelfOrPlayerTarget)
                     {
-                        targetEntity = casterEntity;
+                        targetEntity = bridge.GetCombatEntity(targetId) ?? casterEntity;
                     }
+                }
+
+                // Bảo toàn trạng thái HP/Shield Authoritative trong HostCombatSession để CardDeckSystem.PlayCard không ghi đè hoặc cộng dồn 2 lần qua callback
+                var savedHpShield = new List<(PlayerSessionState State, int Hp, int Shield)>(_players.Count);
+                foreach (var pState in _players.Values)
+                {
+                    savedHpShield.Add((pState, pState.CurrentHp, pState.CurrentShield));
                 }
 
                 // Đảm bảo lá bài đã qua bước ActionValidator (có dung sai LatencyToleranceSeconds) luôn đủ điều kiện thi triển và rút lá mới trên Server
@@ -731,6 +738,12 @@ namespace Game.Networking.Server.Session
                     var handCard = player.DeckSystem.Hand[0];
                     handCard?.CompleteInitialCooldown();
                     player.DeckSystem.PlayCard(handCard, casterEntity, targetEntity);
+                }
+
+                for (int i = 0; i < savedHpShield.Count; i++)
+                {
+                    savedHpShield[i].State.CurrentHp = savedHpShield[i].Hp;
+                    savedHpShield[i].State.CurrentShield = savedHpShield[i].Shield;
                 }
             }
 
