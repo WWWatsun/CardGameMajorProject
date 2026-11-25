@@ -13,6 +13,7 @@ using Game.Networking.Shared.Contracts;
 using Game.Networking.Shared.DTOs;
 using Game.Core.Interfaces;
 using Game.Core.Inventory;
+using Game.Core.UI;
 
 namespace Game.Networking.Connection
 {
@@ -58,9 +59,18 @@ namespace Game.Networking.Connection
         private const int BossVictoryRewardCoins = 100;
 
         private bool _showVictoryDialog = false;
+        private bool _victoryBtnPressed = false;
+        private float _victoryShownAt = -1f;
         private GUIStyle _winTitleStyle;
+        private GUIStyle _winTitleShadowStyle;
         private GUIStyle _winSubStyle;
+        private GUIStyle _winRewardAmountStyle;
+        private GUIStyle _winRewardLabelStyle;
+        private GUIStyle _winBalanceStyle;
         private GUIStyle _winBtnStyle;
+        private Texture2D _winScrimTex;
+        private Texture2D _winGlowTex;
+        private Texture2D _winRaysTex;
 
         public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
         public IReadOnlyDictionary<string, EnemyCombatEntity> Enemies => _enemies;
@@ -268,6 +278,8 @@ namespace Game.Networking.Connection
             if (_showVictoryDialog) return;
 
             _showVictoryDialog = true;
+            _victoryBtnPressed = false;
+            _victoryShownAt = Time.unscaledTime;
             PlayerInventoryManager.AddCoins(BossVictoryRewardCoins);
         }
 
@@ -1001,68 +1013,377 @@ namespace Game.Networking.Connection
             }
         }
 
-        private void OnGUI()
+        private void EnsureVictoryStyles()
         {
-            if (!_showVictoryDialog) return;
+            DarkFantasyGuiTheme.EnsureInitialized();
 
-            GUI.color = new Color(0f, 0f, 0f, 0.75f);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            if (_winScrimTex == null)
+            {
+                _winScrimTex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+                {
+                    hideFlags = HideFlags.DontSave
+                };
+                Color scrim = new Color(0.02f, 0.03f, 0.06f, 0.84f);
+                _winScrimTex.SetPixels(new[] { scrim, scrim, scrim, scrim });
+                _winScrimTex.Apply();
+            }
 
-            float width = 440f;
-            float height = 240f;
-            float x = (Screen.width - width) * 0.5f;
-            float y = (Screen.height - height) * 0.5f;
+            if (_winGlowTex == null)
+            {
+                _winGlowTex = CreateRadialGlowTexture(96, new Color(0.95f, 0.72f, 0.22f, 1f));
+            }
+
+            if (_winRaysTex == null)
+            {
+                _winRaysTex = CreateSunburstTexture(128, new Color(1f, 0.84f, 0.34f, 1f));
+            }
 
             if (_winTitleStyle == null)
             {
+                Font titleFont = DarkFantasyGuiTheme.TitleFont;
+                Font uiFont = DarkFantasyGuiTheme.UiFont;
+                Font bodyFont = DarkFantasyGuiTheme.BodyFont != null ? DarkFantasyGuiTheme.BodyFont : uiFont;
+
                 _winTitleStyle = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 42,
+                    font = titleFont,
+                    fontSize = 36,
                     fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
                 };
+                _winTitleStyle.normal.textColor = new Color(1f, 0.89f, 0.48f, 1f);
+
+                _winTitleShadowStyle = new GUIStyle(_winTitleStyle);
+                _winTitleShadowStyle.normal.textColor = new Color(0f, 0f, 0f, 0.85f);
+
                 _winSubStyle = new GUIStyle(GUI.skin.label)
                 {
+                    font = uiFont,
+                    fontSize = 15,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+                _winSubStyle.normal.textColor = new Color(0.90f, 0.93f, 0.97f, 1f);
+
+                _winRewardLabelStyle = new GUIStyle(GUI.skin.label)
+                {
+                    font = bodyFont,
+                    fontSize = 12,
+                    alignment = TextAnchor.MiddleLeft,
+                    richText = true
+                };
+                _winRewardLabelStyle.normal.textColor = new Color(0.66f, 0.72f, 0.82f, 1f);
+
+                _winRewardAmountStyle = new GUIStyle(GUI.skin.label)
+                {
+                    font = titleFont != null ? titleFont : uiFont,
+                    fontSize = 22,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleLeft,
+                    richText = true
+                };
+                _winRewardAmountStyle.normal.textColor = new Color(1f, 0.86f, 0.36f, 1f);
+
+                _winBalanceStyle = new GUIStyle(GUI.skin.label)
+                {
+                    font = uiFont,
+                    fontSize = 13,
+                    alignment = TextAnchor.MiddleRight,
+                    richText = true
+                };
+                _winBalanceStyle.normal.textColor = new Color(0.76f, 0.81f, 0.90f, 1f);
+            }
+
+            if (_winBtnStyle == null)
+            {
+                _winBtnStyle = new GUIStyle(DarkFantasyGuiTheme.PrimaryButtonStyle)
+                {
+                    font = DarkFantasyGuiTheme.UiFont,
                     fontSize = 16,
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter
                 };
-                _winBtnStyle = new GUIStyle(GUI.skin.button)
-                {
-                    fontSize = 18,
-                    fontStyle = FontStyle.Bold
-                };
             }
 
-            GUI.Box(new Rect(x, y, width, height), GUIContent.none);
-            GUILayout.BeginArea(new Rect(x + 20, y + 20, width - 40, height - 40));
+            // Re-sync button state backgrounds in case Unity cleared unpersisted textures across scene loads
+            var baseBtn = DarkFantasyGuiTheme.PrimaryButtonStyle;
+            if (_winBtnStyle.normal.background == null) _winBtnStyle.normal.background = baseBtn.normal.background;
+            if (_winBtnStyle.hover.background == null) _winBtnStyle.hover.background = baseBtn.hover.background;
+            if (_winBtnStyle.active.background == null) _winBtnStyle.active.background = baseBtn.active.background;
+            if (_winBtnStyle.focused.background == null) _winBtnStyle.focused.background = baseBtn.hover.background;
+        }
 
-            GUILayout.Label("<color=#ffd700>🏆 WIN 🏆</color>", _winTitleStyle);
-            GUILayout.Space(10);
-            GUILayout.Label("<color=#ffffff>ĐÃ TIÊU DIỆT BOSS THÀNH CÔNG! <color=#ffcc00>+100 coin</color></color>", _winSubStyle);
+        private static Texture2D CreateRadialGlowTexture(int size, Color glowColor)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave
+            };
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
+                    float a = Mathf.Pow(1f - d, 2.2f);
+                    tex.SetPixel(x, y, new Color(glowColor.r, glowColor.g, glowColor.b, a));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D CreateSunburstTexture(int size, Color rayColor)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave
+            };
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r >= 1f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+                    float angle = Mathf.Atan2(dy, dx);
+                    float rays = 0.5f + 0.5f * Mathf.Cos(angle * 10f);
+                    rays = Mathf.Pow(rays, 2.2f);
+                    float falloff = Mathf.Pow(1f - r, 1.8f);
+                    tex.SetPixel(x, y, new Color(rayColor.r, rayColor.g, rayColor.b, rays * falloff));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private void DrawVictoryEmbers(Rect cardRect, float time, float alpha)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            const int count = 14;
+            for (int i = 0; i < count; i++)
+            {
+                float seed = i * 1.6180339f;
+                float speed = 0.14f + (i % 4) * 0.045f;
+                float life = Mathf.Repeat(time * speed + seed, 1f);
+                float baseX = cardRect.x - 40f + Mathf.Repeat(seed * 237.3f, cardRect.width + 80f);
+                float driftX = Mathf.Sin(time * 1.7f + seed * 6.28f) * 14f;
+                float px = baseX + driftX;
+                float py = cardRect.yMax + 24f - life * (cardRect.height + 110f);
+                float size = 6f + (i % 3) * 4f;
+                float fade = Mathf.Sin(life * Mathf.PI);
+
+                GUI.color = new Color(1f, 0.88f, 0.44f, fade * 0.65f * alpha);
+                GUI.DrawTexture(new Rect(px - size * 0.5f, py - size * 0.5f, size, size), _winGlowTex, ScaleMode.StretchToFill);
+            }
+        }
+
+        private void ReturnToLobbyFromVictory()
+        {
+            _showVictoryDialog = false;
+            _victoryBtnPressed = false;
+            Game.Core.Map.MapSelectionUI.Instance?.ResetMapSession();
+            MapManager.Instance?.ResetProgress();
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null)
+            {
+                manager.LoadNetworkScene("Lobby_Viet");
+            }
+            else
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+            }
+        }
+
+        private static float EaseOutCubic(float x)
+        {
+            float c = Mathf.Clamp01(x);
+            return 1f - Mathf.Pow(1f - c, 3f);
+        }
+
+        private void OnGUI()
+        {
+            if (!_showVictoryDialog) return;
+
+            EnsureVictoryStyles();
+
+            float now = Time.unscaledTime;
+            float elapsed = _victoryShownAt >= 0f ? Mathf.Max(0f, now - _victoryShownAt) : 1f;
+            float cardEase = EaseOutCubic(elapsed / 0.28f);
+            float crestEase = EaseOutCubic((elapsed - 0.06f) / 0.28f);
+            float rewardEase = EaseOutCubic((elapsed - 0.14f) / 0.28f);
+            float btnEase = EaseOutCubic((elapsed - 0.22f) / 0.26f);
+            float coinCountProgress = EaseOutCubic((elapsed - 0.16f) / 0.45f);
+            int displayedCoins = Mathf.RoundToInt(BossVictoryRewardCoins * coinCountProgress);
+
+            Color prevColor = GUI.color;
+            Matrix4x4 prevMatrix = GUI.matrix;
+
+            // Fullscreen dark scrim
+            GUI.color = new Color(1f, 1f, 1f, cardEase);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _winScrimTex, ScaleMode.StretchToFill);
+
+            float width = 520f;
+            float height = 352f;
+            float x = (Screen.width - width) * 0.5f;
+            float y = (Screen.height - height) * 0.5f + Mathf.Lerp(12f, 0f, cardEase);
+            Rect cardRect = new Rect(x, y, width, height);
+
+            float modalScale = Mathf.Lerp(0.94f, 1f, cardEase);
+            Vector2 modalCenter = cardRect.center;
+            GUIUtility.ScaleAroundPivot(new Vector2(modalScale, modalScale), modalCenter);
+
+            // Floating golden embers behind/around dialog
+            DrawVictoryEmbers(cardRect, now, cardEase);
+
+            // Rotating sunburst rays + warm pulsing backlight behind top-center crest
+            Vector2 crestPivot = new Vector2(modalCenter.x, cardRect.y - 2f);
+            Matrix4x4 beforeRaysMatrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(now * 10f, crestPivot);
+            GUI.color = new Color(1f, 1f, 1f, 0.16f * crestEase);
+            GUI.DrawTexture(new Rect(crestPivot.x - 170f, crestPivot.y - 170f, 340f, 340f), _winRaysTex, ScaleMode.StretchToFill);
+            GUI.matrix = beforeRaysMatrix;
+
+            float glowPulse = 0.24f + 0.09f * Mathf.Sin(now * 2.2f);
+            GUI.color = new Color(1f, 1f, 1f, glowPulse * cardEase);
+            GUI.DrawTexture(new Rect(modalCenter.x - 165f, cardRect.y - 82f, 330f, 224f), _winGlowTex, ScaleMode.StretchToFill);
+
+            // Main dark-fantasy framed card
+            GUI.color = new Color(1f, 1f, 1f, cardEase);
+            GUI.Box(cardRect, GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
+
+            // Top-center overlapping crest medallion with staggered scale
+            float crestSize = 72f;
+            Rect crestRect = new Rect(modalCenter.x - crestSize * 0.5f, cardRect.y - crestSize * 0.44f, crestSize, crestSize);
+            Matrix4x4 beforeCrestMatrix = GUI.matrix;
+            float crestScale = Mathf.Lerp(0.78f, 1f, crestEase);
+            GUIUtility.ScaleAroundPivot(new Vector2(crestScale, crestScale), crestRect.center);
+            GUI.color = new Color(1f, 1f, 1f, crestEase);
+            GUI.Box(crestRect, GUIContent.none, DarkFantasyGuiTheme.SubPanelStyle);
+            DarkFantasyGuiTheme.DrawIcon(
+                new Rect(crestRect.x + 15f, crestRect.y + 15f, crestSize - 30f, crestSize - 30f),
+                "trophy-cup",
+                new Color(1f, 0.88f, 0.44f, crestEase));
+
+            // Flanking laurel accents beside crest
+            Color laurelTint = new Color(0.84f, 0.66f, 0.26f, 0.92f * crestEase);
+            DarkFantasyGuiTheme.DrawIcon(new Rect(crestRect.x - 38f, crestRect.y + 20f, 28f, 28f), "laurel-crown", laurelTint);
+            DarkFantasyGuiTheme.DrawIcon(new Rect(crestRect.xMax + 10f, crestRect.y + 20f, 28f, 28f), "laurel-crown", laurelTint);
+            GUI.matrix = beforeCrestMatrix;
+
+            // Inner content area (concentric padding: 28px)
+            Rect innerRect = new Rect(cardRect.x + 28f, cardRect.y + 42f, width - 56f, height - 68f);
+            GUILayout.BeginArea(innerRect);
+
+            // Title with crisp dark bevel drop shadow
+            GUI.color = new Color(1f, 1f, 1f, cardEase);
+            Rect titleRect = GUILayoutUtility.GetRect(innerRect.width, 46f);
+            GUI.Label(new Rect(titleRect.x, titleRect.y + 2f, titleRect.width, titleRect.height), "CHIẾN THẮNG", _winTitleShadowStyle);
+            GUI.Label(titleRect, "CHIẾN THẮNG", _winTitleStyle);
+
+            GUILayout.Space(2f);
+            GUILayout.Label("ĐÃ TIÊU DIỆT BOSS THÀNH CÔNG", _winSubStyle, GUILayout.Height(24f));
+
+            GUILayout.Space(12f);
+            DarkFantasyGuiTheme.DrawGoldDivider(2f);
+            GUILayout.Space(16f + Mathf.Lerp(8f, 0f, rewardEase));
+
+            // Concentric reward pill with staggered fade + animated coin count-up
+            GUI.color = new Color(1f, 1f, 1f, rewardEase);
+            GUILayout.BeginHorizontal(DarkFantasyGuiTheme.SubPanelStyle, GUILayout.Height(72f));
+            GUILayout.Space(6f);
+
+            Rect coinIconRect = GUILayoutUtility.GetRect(36f, 36f, GUILayout.Width(36f), GUILayout.Height(36f));
+            coinIconRect.y += 10f;
+            DarkFantasyGuiTheme.DrawIcon(coinIconRect, "two-coins", new Color(1f, 0.85f, 0.34f, rewardEase));
+
+            GUILayout.Space(10f);
+            GUILayout.BeginVertical();
+            GUILayout.Space(4f);
+            GUILayout.Label("PHẦN THƯỞNG CHIẾN THẮNG", _winRewardLabelStyle, GUILayout.Height(18f));
+            GUILayout.Label($"+{displayedCoins} Coin", _winRewardAmountStyle, GUILayout.Height(28f));
+            GUILayout.EndVertical();
+
+            GUILayout.FlexibleSpace();
+            GUILayout.BeginVertical();
+            GUILayout.Space(16f);
+            GUILayout.Label($"Tổng: <color=#ffe27a><b>{PlayerInventoryManager.Coins:N0}</b></color>", _winBalanceStyle, GUILayout.Width(135f), GUILayout.Height(24f));
+            GUILayout.EndVertical();
+            GUILayout.Space(6f);
+            GUILayout.EndHorizontal();
 
             GUILayout.FlexibleSpace();
 
-            GUI.backgroundColor = new Color(0.2f, 0.75f, 0.35f, 1f);
-            if (GUILayout.Button("QUAY LẠI PHÒNG CHỜ", _winBtnStyle, GUILayout.Height(50)))
+            // Primary CTA with hover aura + 0.96 tactile press scale
+            GUI.color = new Color(1f, 1f, 1f, btnEase);
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            Rect btnRect = GUILayoutUtility.GetRect(340f, 52f, GUILayout.Width(340f), GUILayout.Height(52f));
+            bool isHovered = Event.current.type != EventType.Layout && btnRect.Contains(Event.current.mousePosition);
+            if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && isHovered)
             {
-                _showVictoryDialog = false;
-                Game.Core.Map.MapSelectionUI.Instance?.ResetMapSession();
-                MapManager.Instance?.ResetProgress();
-                var manager = NetworkConnectionManager.Instance;
-                if (manager != null)
-                {
-                    manager.LoadNetworkScene("Lobby_Viet");
-                }
-                else
-                {
-                    UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
-                }
+                _victoryBtnPressed = true;
             }
-            GUI.backgroundColor = Color.white;
+            else if (Event.current.type == EventType.MouseUp && Event.current.button == 0)
+            {
+                _victoryBtnPressed = false;
+            }
+            bool isPressed = _victoryBtnPressed && isHovered;
+
+            if (isHovered && Event.current.type == EventType.Repaint)
+            {
+                GUI.color = new Color(1f, 0.92f, 0.55f, 0.22f * btnEase);
+                GUI.DrawTexture(new Rect(btnRect.x - 18f, btnRect.y - 10f, btnRect.width + 36f, btnRect.height + 20f), _winGlowTex, ScaleMode.StretchToFill);
+                GUI.color = new Color(1f, 1f, 1f, btnEase);
+            }
+
+            Matrix4x4 beforeBtnMatrix = GUI.matrix;
+            if (isPressed)
+            {
+                GUIUtility.ScaleAroundPivot(new Vector2(0.96f, 0.96f), btnRect.center);
+            }
+
+            if (GUI.Button(btnRect, "   QUAY LẠI PHÒNG CHỜ", _winBtnStyle))
+            {
+                GUI.matrix = beforeBtnMatrix;
+                GUILayout.EndHorizontal();
+                GUILayout.EndArea();
+                GUI.matrix = prevMatrix;
+                GUI.color = prevColor;
+                ReturnToLobbyFromVictory();
+                return;
+            }
+
+            if (Event.current.type == EventType.Repaint)
+            {
+                DarkFantasyGuiTheme.DrawIcon(
+                    new Rect(btnRect.x + 22f, btnRect.y + (btnRect.height - 20f) * 0.5f, 20f, 20f),
+                    "exit-door",
+                    new Color(0.96f, 0.90f, 0.72f, btnEase));
+            }
+            GUI.matrix = beforeBtnMatrix;
+
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
 
             GUILayout.EndArea();
+
+            GUI.matrix = prevMatrix;
+            GUI.color = prevColor;
         }
     }
 }
