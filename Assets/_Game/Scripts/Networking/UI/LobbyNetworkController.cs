@@ -7,6 +7,7 @@ using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.Core.Inventory;
+using Game.DeckBuilder;
 using Game.Networking.Connection;
 using Game.Networking.Discovery;
 using Game.Networking.Shared.DTOs;
@@ -122,11 +123,11 @@ namespace Game.Networking.UI
         [SerializeField] private Image settingsFps120Bg;
         [SerializeField] private Button settingsFpsUnlimitedButton;
         [SerializeField] private Image settingsFpsUnlimitedBg;
-        [SerializeField] private TMP_InputField settingsPortInput;
         [SerializeField] private Button settingsCancelButton;
         [SerializeField] private Button settingsSaveButton;
 
         [Header("uGUI - Deck Editor Elements")]
+        [SerializeField] private DeckBuilderController lobbyDeckBuilder;
         [SerializeField] private Button deckEditorBackButton;
         [SerializeField] private Button[] deckEditorLeaderTabs = new Button[4];
         [SerializeField] private Image[] deckEditorLeaderTabBgs = new Image[4];
@@ -162,13 +163,9 @@ namespace Game.Networking.UI
         [SerializeField] private Image[] roomQuickLeaderBgs = new Image[4];
         [SerializeField] private Button roomCustomizeDeckButton;
         [SerializeField] private Button roomLeaveButton;
-        [SerializeField] private Toggle roomSkipDeckSelectionToggle;
         [SerializeField] private Button roomStartBattleButton;
         [SerializeField] private TextMeshProUGUI roomClientWaitingText;
 
-        private const string PlayerNamePrefsKey = "Lobby_PlayerName";
-        private const string VolumePrefsKey = "Lobby_MasterVolume";
-        private const string FpsPrefsKey = "Lobby_TargetFps";
         private const string LeaderIdxPrefsKey = "Lobby_SelectedLeaderIndex";
 
         private LobbyState _currentState = LobbyState.TitleScreen;
@@ -182,6 +179,7 @@ namespace Game.Networking.UI
         // Player Profile & Settings State
         private string _playerName = "Overlord_VN";
         private float _masterVolume = 0.85f;
+        private bool _isFullscreen = false;
         private int _targetFps = 60;
         private int _selectedLeaderIndex = 0;
 
@@ -206,7 +204,6 @@ namespace Game.Networking.UI
         {
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 60;
 
             var eventSystem = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
             if (eventSystem != null && !eventSystem.gameObject.activeSelf)
@@ -226,6 +223,7 @@ namespace Game.Networking.UI
 
             LoadUserSettings();
             InitializeActiveDeck();
+            EnsureLobbyDeckBuilderWired();
         }
 
         private void Start()
@@ -265,7 +263,7 @@ namespace Game.Networking.UI
             }
             else
             {
-                _statusMessage = "<color=#55ff55>Sẵn sàng tạo phòng (Host) hoặc tham gia (Join).</color>";
+                _statusMessage = "";
                 SetState(LobbyState.TitleScreen);
             }
 
@@ -274,6 +272,10 @@ namespace Game.Networking.UI
 
         private void OnDestroy()
         {
+            if (lobbyDeckBuilder != null)
+            {
+                lobbyDeckBuilder.OnDeckSaved -= HandleLobbyDeckBuilderSaved;
+            }
             StopRoomDiscovery();
             UnhookNetworkEvents();
         }
@@ -282,11 +284,26 @@ namespace Game.Networking.UI
         {
             _currentState = newState;
 
+            if (_currentState == LobbyState.Settings)
+            {
+                LoadUserSettings();
+            }
+
             if (titleScreenPanel != null) titleScreenPanel.SetActive(_currentState == LobbyState.TitleScreen);
             if (mainMenuPanel != null) mainMenuPanel.SetActive(_currentState == LobbyState.MainMenu || _currentState == LobbyState.Connecting);
             if (settingsPanel != null) settingsPanel.SetActive(_currentState == LobbyState.Settings);
             if (deckEditorPanel != null) deckEditorPanel.SetActive(_currentState == LobbyState.DeckEditor);
             if (inRoomPanel != null) inRoomPanel.SetActive(_currentState == LobbyState.InRoom);
+
+            if (_currentState == LobbyState.DeckEditor)
+            {
+                EnsureLobbyDeckBuilderWired();
+                if (lobbyDeckBuilder != null)
+                {
+                    lobbyDeckBuilder.ConfigureForLobby(() => SetState(_returnStateAfterSubMenu));
+                    lobbyDeckBuilder.SyncFromSelectedDeckHolder();
+                }
+            }
 
             RefreshUI();
         }
@@ -343,7 +360,6 @@ namespace Game.Networking.UI
             if (settingsFps60Button != null) settingsFps60Button.onClick.AddListener(() => SetFps(60));
             if (settingsFps120Button != null) settingsFps120Button.onClick.AddListener(() => SetFps(120));
             if (settingsFpsUnlimitedButton != null) settingsFpsUnlimitedButton.onClick.AddListener(() => SetFps(-1));
-            if (settingsPortInput != null) settingsPortInput.onValueChanged.AddListener(v => { _portInput = v; ushort.TryParse(v, out targetPort); });
             if (settingsCancelButton != null) settingsCancelButton.onClick.AddListener(() => { LoadUserSettings(); SetState(_returnStateAfterSubMenu); });
             if (settingsSaveButton != null) settingsSaveButton.onClick.AddListener(() => { SaveUserSettings(); SetState(_returnStateAfterSubMenu); });
 
@@ -401,7 +417,6 @@ namespace Game.Networking.UI
             }
             if (roomCustomizeDeckButton != null) roomCustomizeDeckButton.onClick.AddListener(() => { _returnStateAfterSubMenu = LobbyState.InRoom; SetState(LobbyState.DeckEditor); });
             if (roomLeaveButton != null) roomLeaveButton.onClick.AddListener(LeaveRoom);
-            if (roomSkipDeckSelectionToggle != null) roomSkipDeckSelectionToggle.onValueChanged.AddListener(v => skipDeckSelectionSceneOnStart = v);
             if (roomStartBattleButton != null) roomStartBattleButton.onClick.AddListener(StartGameFromRoom);
         }
 
@@ -457,28 +472,40 @@ namespace Game.Networking.UI
 
         private void OnVolumeSliderChanged(float val)
         {
-            _masterVolume = val;
-            AudioListener.volume = _masterVolume;
-            if (settingsVolumeLabel != null) settingsVolumeLabel.text = $"Âm lượng tổng ({Mathf.RoundToInt(_masterVolume * 100)}%):";
+            _masterVolume = Mathf.Clamp01(val);
+            Game.Core.Settings.GameSettingsManager.ApplyVolume(_masterVolume);
+            if (settingsVolumeLabel != null) settingsVolumeLabel.text = $"<b>Âm lượng tổng ({Mathf.RoundToInt(_masterVolume * 100)}%):</b>";
         }
 
         private void OnFullscreenToggleChanged(bool val)
         {
-            Screen.fullScreen = val;
+            _isFullscreen = val;
+            Game.Core.Settings.GameSettingsManager.ApplyDisplayMode(_isFullscreen);
         }
 
         private void SetFps(int fps)
         {
-            _targetFps = fps;
-            Application.targetFrameRate = _targetFps;
+            _targetFps = fps <= 0 ? -1 : fps;
+            Game.Core.Settings.GameSettingsManager.ApplyTargetFps(_targetFps);
             RefreshSettingsFpsHighlights();
         }
 
         private void RefreshSettingsFpsHighlights()
         {
-            if (settingsFps60Bg != null) settingsFps60Bg.color = (_targetFps == 60) ? new Color(0.2f, 0.85f, 0.35f, 1f) : new Color(0.3f, 0.35f, 0.45f, 1f);
-            if (settingsFps120Bg != null) settingsFps120Bg.color = (_targetFps == 120) ? new Color(0.2f, 0.85f, 0.35f, 1f) : new Color(0.3f, 0.35f, 0.45f, 1f);
-            if (settingsFpsUnlimitedBg != null) settingsFpsUnlimitedBg.color = (_targetFps <= 0) ? new Color(0.2f, 0.85f, 0.35f, 1f) : new Color(0.3f, 0.35f, 0.45f, 1f);
+            ApplyFpsButtonStyle(settingsFps60Bg, _targetFps == 60);
+            ApplyFpsButtonStyle(settingsFps120Bg, _targetFps == 120);
+            ApplyFpsButtonStyle(settingsFpsUnlimitedBg, _targetFps <= 0);
+        }
+
+        private static void ApplyFpsButtonStyle(Image bg, bool active)
+        {
+            if (bg == null) return;
+            bg.color = active ? new Color(0.12f, 0.36f, 0.22f, 1f) : new Color(0.14f, 0.17f, 0.24f, 1f);
+            Transform border = bg.transform.Find("BorderOverlay");
+            if (border != null && border.TryGetComponent<Image>(out var borderImg))
+            {
+                borderImg.color = active ? new Color(0.83f, 0.69f, 0.22f, 0.85f) : new Color(0.27f, 0.31f, 0.42f, 0.55f);
+            }
         }
 
         private void OnLibraryAddClicked(int index)
@@ -518,44 +545,46 @@ namespace Game.Networking.UI
 
         private void LoadUserSettings()
         {
-            string defaultName = _isClone ? "Overlord_Clone" : "Overlord_VN";
-            _playerName = PlayerPrefs.GetString(PlayerNamePrefsKey, defaultName);
-            _masterVolume = PlayerPrefs.GetFloat(VolumePrefsKey, 0.85f);
-            _targetFps = PlayerPrefs.GetInt(FpsPrefsKey, 60);
+            _playerName = Game.Core.Settings.GameSettingsManager.GetPlayerName(_isClone);
+            _masterVolume = Game.Core.Settings.GameSettingsManager.GetMasterVolume();
+            _isFullscreen = Game.Core.Settings.GameSettingsManager.GetFullscreen();
+            _targetFps = Game.Core.Settings.GameSettingsManager.GetTargetFps();
             _selectedLeaderIndex = Mathf.Clamp(PlayerPrefs.GetInt(LeaderIdxPrefsKey, 0), 0, 3);
             if (!SelectedDeckHolder.IsLeaderUnlocked(_selectedLeaderIndex))
             {
                 _selectedLeaderIndex = 0;
             }
 
-            AudioListener.volume = _masterVolume;
-            Application.targetFrameRate = _targetFps;
+            Game.Core.Settings.GameSettingsManager.ApplyVolume(_masterVolume);
+            Game.Core.Settings.GameSettingsManager.ApplyTargetFps(_targetFps);
+            if (PlayerPrefs.HasKey(Game.Core.Settings.GameSettingsManager.FullscreenPrefsKey) && Screen.fullScreen != _isFullscreen)
+            {
+                Game.Core.Settings.GameSettingsManager.ApplyDisplayMode(_isFullscreen);
+            }
 
-            if (settingsPlayerNameInput != null) settingsPlayerNameInput.text = _playerName;
-            if (settingsVolumeSlider != null) settingsVolumeSlider.value = _masterVolume;
-            if (settingsVolumeLabel != null) settingsVolumeLabel.text = $"Âm lượng tổng ({Mathf.RoundToInt(_masterVolume * 100)}%):";
-            if (settingsFullscreenToggle != null) settingsFullscreenToggle.isOn = Screen.fullScreen;
-            if (settingsPortInput != null) settingsPortInput.text = targetPort.ToString();
+            if (settingsPlayerNameInput != null) settingsPlayerNameInput.SetTextWithoutNotify(_playerName);
+            if (settingsVolumeSlider != null) settingsVolumeSlider.SetValueWithoutNotify(_masterVolume);
+            if (settingsVolumeLabel != null) settingsVolumeLabel.text = $"<b>Âm lượng tổng ({Mathf.RoundToInt(_masterVolume * 100)}%):</b>";
+            if (settingsFullscreenToggle != null) settingsFullscreenToggle.SetIsOnWithoutNotify(_isFullscreen);
             RefreshSettingsFpsHighlights();
         }
 
         private void SaveUserSettings()
         {
-            if (string.IsNullOrWhiteSpace(_playerName))
-                _playerName = "Overlord_VN";
+            string fallback = _isClone ? "Overlord_Clone" : Game.Core.Settings.GameSettingsManager.DefaultPlayerName;
+            _playerName = string.IsNullOrWhiteSpace(_playerName) ? fallback : _playerName.Trim();
 
-            PlayerPrefs.SetString(PlayerNamePrefsKey, _playerName.Trim());
-            PlayerPrefs.SetFloat(VolumePrefsKey, _masterVolume);
-            PlayerPrefs.SetInt(FpsPrefsKey, _targetFps);
+            Game.Core.Settings.GameSettingsManager.SaveAndApply(_playerName, _masterVolume, _isFullscreen, _targetFps, _isClone);
             PlayerPrefs.SetInt(LeaderIdxPrefsKey, _selectedLeaderIndex);
             PlayerPrefs.Save();
-
-            AudioListener.volume = _masterVolume;
-            Application.targetFrameRate = _targetFps;
 
             if (NetworkConnectionManager.Instance != null)
             {
                 NetworkConnectionManager.Instance.RoomName = $"Phòng của {_playerName}";
+                if (NetworkConnectionManager.Instance.IsConnected)
+                {
+                    SyncLocalLeaderSelectionToRoom(isReady: true);
+                }
             }
         }
 
@@ -656,12 +685,25 @@ namespace Game.Networking.UI
 
             ulong myId = manager.LocalClientId;
             string leaderName = SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex);
-            manager.SetPlayerSelection(myId, _selectedLeaderIndex, leaderName, isReady);
+            var cardIds = new List<string>();
+            if (_editingCards != null)
+            {
+                for (int i = 0; i < _editingCards.Count; i++)
+                {
+                    if (_editingCards[i] != null)
+                    {
+                        cardIds.Add(!string.IsNullOrEmpty(_editingCards[i].CardId) ? _editingCards[i].CardId : _editingCards[i].CardName);
+                    }
+                }
+            }
+
+            string[] idArray = cardIds.ToArray();
+            manager.SetPlayerSelection(myId, _selectedLeaderIndex, leaderName, isReady, _playerName, idArray);
 
             var dispatcher = NetworkActionDispatcher.Instance;
             if (dispatcher != null && (manager.IsHost || dispatcher.IsReady))
             {
-                dispatcher.SubmitDeckSelection(myId, _selectedLeaderIndex, isReady);
+                dispatcher.SubmitDeckSelection(myId, _selectedLeaderIndex, isReady, _playerName, idArray);
             }
         }
 
@@ -835,7 +877,7 @@ namespace Game.Networking.UI
                     }
 
                     _connectionTimeoutAt = 0f;
-                    _statusMessage = "<color=#ff5555>Quá thời gian kết nối (Timeout). Hãy kiểm tra lại IP/Port hoặc Radmin VPN.</color>";
+                    _statusMessage = "<color=#ff5555>Quá thời gian kết nối (Timeout). Vui lòng kiểm tra lại địa chỉ phòng.</color>";
                     StartRoomDiscovery();
                     SetState(LobbyState.MainMenu);
                 }
@@ -1021,28 +1063,77 @@ namespace Game.Networking.UI
         // =========================================================================
         // uGUI Refresh Functions
         // =========================================================================
+        private void EnsureLobbyDeckBuilderWired()
+        {
+            if (lobbyDeckBuilder == null && deckEditorPanel != null)
+            {
+                lobbyDeckBuilder = deckEditorPanel.GetComponentInChildren<DeckBuilderController>(true);
+            }
+
+            if (lobbyDeckBuilder != null)
+            {
+                lobbyDeckBuilder.OnDeckSaved -= HandleLobbyDeckBuilderSaved;
+                lobbyDeckBuilder.OnDeckSaved += HandleLobbyDeckBuilderSaved;
+            }
+        }
+
+        private void HandleLobbyDeckBuilderSaved()
+        {
+            _editingCards.Clear();
+            if (SelectedDeckHolder.SelectedCards != null)
+            {
+                _editingCards.AddRange(SelectedDeckHolder.SelectedCards);
+            }
+
+            if (SelectedDeckHolder.SelectedLeader != null)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(i);
+                    if (prebuilt != null && prebuilt.LeaderCard == SelectedDeckHolder.SelectedLeader)
+                    {
+                        _selectedLeaderIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            PlayerPrefs.SetInt(LeaderIdxPrefsKey, _selectedLeaderIndex);
+            PlayerPrefs.Save();
+
+            SyncLocalLeaderSelectionToRoom(isReady: true);
+            _statusMessage = $"<color=#55ff55>Đã lưu Thủ lĩnh {SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex)} & Bộ bài ({_editingCards.Count}/{SelectedDeckHolder.RequiredDeckSize} lá)!</color>";
+            SetState(_returnStateAfterSubMenu);
+        }
+
         public void RefreshUI()
         {
             RefreshTitleScreenUI();
             RefreshLobbyBrowserUI();
-            RefreshDeckEditorUI();
+            if (lobbyDeckBuilder == null)
+            {
+                RefreshDeckEditorUI();
+            }
             RefreshInRoomUI();
         }
 
         private void RefreshTitleScreenUI()
         {
             string leaderName = SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex);
+            int reqSize = SelectedDeckHolder.RequiredDeckSize;
             if (titleDeckButtonText != null)
             {
-                titleDeckButtonText.text = $"BỘ BÀI & THỦ LĨNH ({leaderName} • {_editingCards.Count}/20)";
+                titleDeckButtonText.text = $"BỘ BÀI & THỦ LĨNH ({leaderName} • <mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace>)";
             }
             if (titleStatusText != null)
             {
+                bool showStatus = !string.IsNullOrEmpty(_statusMessage) && (_isClone || _statusMessage.Contains("#ff"));
+                titleStatusText.gameObject.SetActive(showStatus);
                 titleStatusText.text = _statusMessage;
             }
 
-            if (profilePlayerNameText != null) profilePlayerNameText.text = $"<b>Tên người chơi:</b> <color=#ffffff>{_playerName}</color>";
-            if (profileCoinsText != null) profileCoinsText.text = $"<b>Số dư Coin:</b> <color=#ffcc00><b>{PlayerInventoryManager.Coins:N0}</b></color>";
+            if (profilePlayerNameText != null) profilePlayerNameText.text = $"<b>Tên người chơi:</b> <size=+3><b><color=#ffffff>{_playerName}</color></b></size>";
+            if (profileCoinsText != null) profileCoinsText.text = $"<b>Số dư Coin:</b> <color=#ffcc00><b><mspace=0.52em>{PlayerInventoryManager.Coins:N0}</mspace> Coin</b></color>";
             if (profileLeaderText != null)
             {
                 Color lCol = SelectedDeckHolder.GetLeaderColor(_selectedLeaderIndex);
@@ -1051,18 +1142,17 @@ namespace Game.Networking.UI
             }
             if (profileDeckStatusText != null)
             {
-                bool valid = _editingCards.Count == SelectedDeckHolder.RequiredDeckSize;
-                string st = valid ? $"<color=#55ff55><b>{_editingCards.Count}/20 Lá (Hợp lệ [OK])</b></color>" : $"<color=#ff5555><b>{_editingCards.Count}/20 Lá (Chưa đủ!)</b></color>";
+                bool valid = _editingCards.Count == reqSize;
+                string st = valid ? $"<color=#55ff55><b><mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace> Lá (Hợp lệ)</b></color>" : $"<color=#ff5555><b><mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace> Lá (Chưa đủ!)</b></color>";
                 profileDeckStatusText.text = $"<b>Bộ bài:</b> {st}";
             }
             if (profileIpText != null)
             {
-                string localIp = NetworkConnectionManager.GetLocalIpAddress();
-                profileIpText.text = $"<b>IP Máy (LAN/VPN):</b> <color=#33ccff>{localIp}:{targetPort}</color>";
+                profileIpText.gameObject.SetActive(false);
             }
             if (profileLanRoomsText != null)
             {
-                profileLanRoomsText.text = $"<b>Phòng LAN phát hiện:</b> <color=#55ff55>{_discoveredRooms.Count} phòng</color>";
+                profileLanRoomsText.gameObject.SetActive(false);
             }
 
             if (titleQuickLeaderBgs != null)
@@ -1070,14 +1160,16 @@ namespace Game.Networking.UI
                 for (int i = 0; i < titleQuickLeaderBgs.Length; i++)
                 {
                     bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                    bool isSel = (_selectedLeaderIndex == i);
                     if (titleQuickLeaderBgs[i] != null)
                     {
-                        bool isSel = (_selectedLeaderIndex == i);
-                        titleQuickLeaderBgs[i].color = isSel ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.25f, 0.3f, 0.4f, 1f) : new Color(0.15f, 0.15f, 0.18f, 0.6f));
+                        titleQuickLeaderBgs[i].color = isSel ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.20f, 0.24f, 0.34f, 1f) : new Color(0.14f, 0.15f, 0.19f, 0.6f));
                     }
                     if (titleQuickLeaderButtons != null && i < titleQuickLeaderButtons.Length && titleQuickLeaderButtons[i] != null)
                     {
                         titleQuickLeaderButtons[i].interactable = isUnlocked;
+                        Transform ic = titleQuickLeaderButtons[i].transform.Find("Icon");
+                        if (ic != null) ic.gameObject.SetActive(isSel);
                     }
                 }
             }
@@ -1140,7 +1232,7 @@ namespace Game.Networking.UI
             bool isConnecting = (_currentState == LobbyState.Connecting);
             if (directJoinButtonText != null)
             {
-                directJoinButtonText.text = isConnecting ? $"⏳ ĐANG KẾT NỐI... (HỦY)" : "🚀 KẾT NỐI VÀO PHÒNG NÀY (JOIN)";
+                directJoinButtonText.text = isConnecting ? "ĐANG KẾT NỐI... (HỦY)" : "KẾT NỐI VÀO PHÒNG NÀY";
             }
             if (directJoinButtonBg != null)
             {
@@ -1155,7 +1247,7 @@ namespace Game.Networking.UI
                 detectedHostText.gameObject.SetActive(_activeHostDetected);
                 if (_activeHostDetected)
                 {
-                    detectedHostText.text = $"<color=#55ff55>🟢 Phát hiện Host trên máy này tại cổng: <b>{_detectedHostPort}</b></color>";
+                    detectedHostText.text = $"<color=#55ff55>Phát hiện Host đang mở tại cổng: <b>{_detectedHostPort}</b></color>";
                 }
             }
         }
@@ -1182,7 +1274,8 @@ namespace Game.Networking.UI
             bool canSave = _editingCards.Count == SelectedDeckHolder.RequiredDeckSize;
             if (deckEditorSaveButtonText != null)
             {
-                deckEditorSaveButtonText.text = canSave ? "Lưu Bộ Bài (20/20)" : $"Tự Bù & Lưu ({_editingCards.Count}/20)";
+                int req = SelectedDeckHolder.RequiredDeckSize;
+                deckEditorSaveButtonText.text = canSave ? $"Lưu Bộ Bài ({req}/{req})" : $"Tự Bù & Lưu ({_editingCards.Count}/{req})";
             }
 
             var db = SelectedDeckHolder.GetDatabase();
@@ -1286,11 +1379,19 @@ namespace Game.Networking.UI
             {
                 string localIp = NetworkConnectionManager.GetLocalIpAddress();
                 string endpointStr = isHost ? $"{localIp}:{targetPort}" : $"{targetIp}:{targetPort}";
-                roomEndpointText.text = $"Địa chỉ phòng (LAN/VPN): <b><color=#33ccff>{endpointStr}</color></b>  |  Thành viên: <color=#55ff55><b>{currentCount}/4</b></color>";
+                roomEndpointText.text = $"Địa chỉ phòng: <b><color=#66d4ff>{endpointStr}</color></b>  |  Thành viên: <color=#55ff88><b><mspace=0.52em>{currentCount}/4</mspace></b></color>";
             }
 
-            if (roomWaveCombatBg != null) roomWaveCombatBg.color = (combatSceneName == "WaveCombat_Viet") ? new Color(0.2f, 0.75f, 1.0f, 1f) : Color.gray;
-            if (roomBossRaidBg != null) roomBossRaidBg.color = (combatSceneName == "BossWithBT_Viet") ? new Color(1.0f, 0.45f, 0.25f, 1f) : Color.gray;
+            if (roomWaveCombatBg != null) roomWaveCombatBg.color = (combatSceneName == "WaveCombat_Viet") ? new Color(0.16f, 0.54f, 0.78f, 1f) : new Color(0.24f, 0.27f, 0.34f, 1f);
+            if (roomBossRaidBg != null) roomBossRaidBg.color = (combatSceneName == "BossWithBT_Viet") ? new Color(0.78f, 0.36f, 0.18f, 1f) : new Color(0.24f, 0.27f, 0.34f, 1f);
+
+            Color[] slotColors = new Color[]
+            {
+                new Color(0.30f, 0.65f, 1.00f, 1f),
+                new Color(1.00f, 0.52f, 0.20f, 1f),
+                new Color(0.80f, 0.40f, 1.00f, 1f),
+                new Color(0.20f, 0.85f, 0.45f, 1f)
+            };
 
             if (roomSlotObjects != null)
             {
@@ -1302,22 +1403,29 @@ namespace Game.Networking.UI
                     ulong memberId = (i < _roomMembers.Count) ? _roomMembers[i] : (ulong)i;
                     bool isLocalSlot = isOccupied && (memberId == myClientId);
 
+                    Color sCol = slotColors[i % slotColors.Length];
+                    Transform stripe = roomSlotObjects[i].transform.Find("SlotStripe");
+                    if (stripe != null) stripe.gameObject.SetActive(isOccupied);
+
                     if (roomSlotBadgeTexts != null && i < roomSlotBadgeTexts.Length && roomSlotBadgeTexts[i] != null)
                     {
                         string roleBadge = (i == 0) ? "<color=#ffcc00>[HOST]</color>" : "<color=#88ccff>[MEMBER]</color>";
-                        roomSlotBadgeTexts[i].text = isOccupied ? $"<b>SLOT {i + 1}</b> {roleBadge}" : $"<color=#666666>[ ] SLOT {i + 1} (TRỐNG)</color>";
+                        string sHex = ColorUtility.ToHtmlStringRGB(sCol);
+                        roomSlotBadgeTexts[i].text = isOccupied ? $"<color=#{sHex}>●</color> <b>SLOT {i + 1}</b> {roleBadge}" : $"<color=#667080>○ SLOT {i + 1} (TRỐNG)</color>";
                     }
 
                     if (roomSlotNameTexts != null && i < roomSlotNameTexts.Length && roomSlotNameTexts[i] != null)
                     {
                         if (isOccupied)
                         {
-                            string displayName = isLocalSlot ? $"{_playerName} (Bạn)" : $"Player {i + 1} (ID:{memberId})";
-                            roomSlotNameTexts[i].text = $"<b>{displayName}</b>";
+                            var sel = manager != null ? manager.GetPlayerSelection(memberId) : default;
+                            string remoteName = !string.IsNullOrWhiteSpace(sel.PlayerName) ? sel.PlayerName : $"Player {i + 1} (ID:{memberId})";
+                            string displayName = isLocalSlot ? $"{_playerName} (Bạn)" : remoteName;
+                            roomSlotNameTexts[i].text = $"<size=+2><b>{displayName}</b></size>";
                         }
                         else
                         {
-                            roomSlotNameTexts[i].text = "<color=#777777><i>Đang chờ...</i></color>";
+                            roomSlotNameTexts[i].text = "<color=#778090><i>Đang chờ người chơi khác...</i></color>";
                         }
                     }
 
@@ -1329,17 +1437,20 @@ namespace Game.Networking.UI
                             int leaderIdx = isLocalSlot ? _selectedLeaderIndex : sel.LeaderIndex;
                             string lName = SelectedDeckHolder.GetLeaderName(leaderIdx);
                             string lHex = ColorUtility.ToHtmlStringRGB(SelectedDeckHolder.GetLeaderColor(leaderIdx));
-                            roomSlotLeaderTexts[i].text = $"<color=#{lHex}><b>{lName}</b></color>\n<b>20 / 20 Lá</b>";
+                            int reqSize = SelectedDeckHolder.RequiredDeckSize;
+                            roomSlotLeaderTexts[i].text = $"<color=#9aa4b8><size=-2>Thủ lĩnh xuất trận:</size></color>\n<size=+3><b><color=#{lHex}>{lName}</color></b></size>\nBộ bài: <color=#55ff88><b><mspace=0.52em>{reqSize}/{reqSize}</mspace> Lá</b></color>";
                         }
                         else
                         {
-                            roomSlotLeaderTexts[i].text = "<color=#555555>OPEN SLOT</color>";
+                            roomSlotLeaderTexts[i].text = "<color=#556070>OPEN SLOT</color>";
                         }
                     }
 
                     if (roomSlotStatusTexts != null && i < roomSlotStatusTexts.Length && roomSlotStatusTexts[i] != null)
                     {
-                        roomSlotStatusTexts[i].text = isOccupied ? "<color=#55ff55><b>[OK] SẴN SÀNG CHIẾN ĐẤU</b></color>" : "";
+                        roomSlotStatusTexts[i].text = isOccupied ? "<color=#55ff88><b>SẴN SÀNG CHIẾN ĐẤU</b></color>" : "";
+                        Transform stIcon = roomSlotStatusTexts[i].transform.Find("Icon");
+                        if (stIcon != null) stIcon.gameObject.SetActive(isOccupied);
                     }
                 }
             }
@@ -1349,22 +1460,18 @@ namespace Game.Networking.UI
                 for (int i = 0; i < roomQuickLeaderBgs.Length; i++)
                 {
                     bool isUnlocked = SelectedDeckHolder.IsLeaderUnlocked(i);
+                    bool active = (_selectedLeaderIndex == i);
                     if (roomQuickLeaderBgs[i] != null)
                     {
-                        bool active = (_selectedLeaderIndex == i);
-                        roomQuickLeaderBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.3f, 0.35f, 0.45f, 1f) : new Color(0.18f, 0.18f, 0.2f, 0.6f));
+                        roomQuickLeaderBgs[i].color = active ? SelectedDeckHolder.GetLeaderColor(i) : (isUnlocked ? new Color(0.20f, 0.24f, 0.34f, 1f) : new Color(0.14f, 0.15f, 0.19f, 0.6f));
                     }
                     if (roomQuickLeaderButtons != null && i < roomQuickLeaderButtons.Length && roomQuickLeaderButtons[i] != null)
                     {
                         roomQuickLeaderButtons[i].interactable = isUnlocked;
+                        Transform ic = roomQuickLeaderButtons[i].transform.Find("Icon");
+                        if (ic != null) ic.gameObject.SetActive(active);
                     }
                 }
-            }
-
-            if (roomSkipDeckSelectionToggle != null)
-            {
-                roomSkipDeckSelectionToggle.gameObject.SetActive(isHost);
-                roomSkipDeckSelectionToggle.isOn = skipDeckSelectionSceneOnStart;
             }
 
             if (roomStartBattleButton != null)

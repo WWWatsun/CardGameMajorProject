@@ -36,6 +36,7 @@ namespace Game.Core.Deck
     public class PlayerRunInventory : MonoBehaviour
     {
         private static PlayerRunInventory _instance;
+        public static PlayerRunInventory ExistingInstance => _instance;
         public static PlayerRunInventory Instance
         {
             get
@@ -61,6 +62,7 @@ namespace Game.Core.Deck
 
         public bool IsActive => _isInitialized;
         public bool IsInitialized => _isInitialized;
+        public bool HasNewCards => _lastPackSession != null && _lastPackSession.CardStatuses.Count > 0;
         public IReadOnlyList<CardDataSO> InventoryCards => _inventoryCards;
         public IReadOnlyDictionary<string, int> OwnedCardCounts => _ownedCardCounts;
         public int TotalOwnedCount => _inventoryCards.Count;
@@ -330,7 +332,7 @@ namespace Game.Core.Deck
         /// Adds newly opened cards from a booster pack into the local player's inventory.
         /// Automatically computes and commits a pack opening session if one was not already created.
         /// </summary>
-        public void AddCards(IEnumerable<CardDataSO> newCards)
+        public void AddCards(IEnumerable<CardDataSO> newCards, bool markAsNew = true)
         {
             if (!_isInitialized)
             {
@@ -340,23 +342,48 @@ namespace Game.Core.Deck
             if (newCards == null) return;
 
             var cardsList = newCards as IReadOnlyList<CardDataSO> ?? new List<CardDataSO>(newCards);
-            var session = CreatePackOpeningSession(cardsList);
-            CommitPackOpeningSession(session, cardsList);
+            if (markAsNew)
+            {
+                var session = CreatePackOpeningSession(cardsList);
+                CommitPackOpeningSession(session, cardsList);
+            }
+            else
+            {
+                int addedCount = 0;
+                foreach (var card in cardsList)
+                {
+                    if (card != null)
+                    {
+                        AddCardInternal(card);
+                        addedCount++;
+                    }
+                }
+                _isInitialized = true;
+                Debug.Log($"<color=#55ff88>[PlayerRunInventory] Added {addedCount} cards. Total owned: {_inventoryCards.Count} cards.</color>");
+                OnInventoryUpdated?.Invoke();
+            }
         }
 
         /// <summary>
         /// Adds a single card into the local player's inventory.
         /// </summary>
-        public void AddCard(CardDataSO card)
+        public void AddCard(CardDataSO card, bool markAsNew = true)
         {
-            if (!_isInitialized)
-            {
-                EnsureInitializedWithStartingDeck();
-            }
-
             if (card == null) return;
-            AddCardInternal(card);
-            _isInitialized = true;
+            AddCards(new[] { card }, markAsNew);
+        }
+
+        public bool IsCardNew(CardDataSO card) => GetLastSessionCardStatus(card) == CardPackAcquisitionStatus.New;
+
+        public bool IsCardNew(string cardKey) => GetLastSessionCardStatus(cardKey) == CardPackAcquisitionStatus.New;
+
+        /// <summary>
+        /// Clears all NEW / +copy card markers (e.g. when advancing to a new map node).
+        /// </summary>
+        public void ClearNewCardMarkers()
+        {
+            if (_lastPackSession == null) return;
+            _lastPackSession = null;
             OnInventoryUpdated?.Invoke();
         }
 

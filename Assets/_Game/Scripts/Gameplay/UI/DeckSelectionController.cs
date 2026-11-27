@@ -276,7 +276,7 @@ namespace Game.Gameplay.UI
                 }
 
                 string leaderName = leader != null ? leader.LeaderName : deck.DeckName;
-                _statusFeedback = $"<color=#55ff55>Đã chọn: <b>{leaderName}</b> (Bộ bài 20 lá sẵn sàng)</color>";
+                _statusFeedback = $"<color=#55ff55>Đã chọn: <b>{leaderName}</b> (Bộ bài {SelectedDeckHolder.RequiredDeckSize} lá sẵn sàng)</color>";
 
                 var manager = NetworkConnectionManager.Instance;
                 if (manager != null && manager.IsNetworkActive)
@@ -332,7 +332,7 @@ namespace Game.Gameplay.UI
             var currentDeck = GetCurrentDeck();
             if (currentDeck == null || currentDeck.CardCount != SelectedDeckHolder.RequiredDeckSize)
             {
-                _statusFeedback = "<color=#ff4444>Bộ bài chưa đủ 20 lá!</color>";
+                _statusFeedback = $"<color=#ff4444>Bộ bài chưa đủ {SelectedDeckHolder.RequiredDeckSize} lá!</color>";
                 RefreshBottomBar();
                 return;
             }
@@ -367,7 +367,7 @@ namespace Game.Gameplay.UI
 
             _isClientReady = true;
             string lName = currentDeck.LeaderCard != null ? currentDeck.LeaderCard.LeaderName : "Thủ lĩnh";
-            _statusFeedback = $"<color=#55ff55><b>[OK] ĐÃ CHỌN {lName}! ĐANG CHỜ HOST BẤM PLAY...</b></color>";
+            _statusFeedback = $"<color=#55ff55><b>ĐÃ CHỌN {lName}! ĐANG CHỜ HOST...</b></color>";
 
             var manager = NetworkConnectionManager.Instance;
             if (manager != null && manager.IsNetworkActive)
@@ -491,11 +491,11 @@ namespace Game.Gameplay.UI
                 {
                     if (isSelected)
                     {
-                        leaderSelectButtonTexts[i].text = "[OK] ĐANG CHỌN";
+                        leaderSelectButtonTexts[i].text = "ĐANG CHỌN";
                     }
                     else if (!isUnlocked)
                     {
-                        leaderSelectButtonTexts[i].text = "🔒 CHƯA MỞ KHÓA";
+                        leaderSelectButtonTexts[i].text = "CHƯA MỞ KHÓA";
                     }
                     else
                     {
@@ -535,7 +535,8 @@ namespace Game.Gameplay.UI
 
             if (deckHeaderTitleText != null)
             {
-                deckHeaderTitleText.text = $"<b>BỘ BÀI 20 LÁ CỦA {lName.ToUpper()} (<color=#55ff55>{cardCount} / 20 LÁ</color>)</b>";
+                int req = SelectedDeckHolder.RequiredDeckSize;
+                deckHeaderTitleText.text = $"<b>BỘ BÀI CỦA {lName.ToUpper()} (<color=#55ff55>{cardCount} / {req} LÁ</color>)</b>";
             }
 
             if (deckCompositionSummaryText != null && currentDeck != null)
@@ -671,9 +672,10 @@ namespace Game.Gameplay.UI
                 }
                 else
                 {
-                    bottomStatusText.text = count == SelectedDeckHolder.RequiredDeckSize
-                        ? $"<color=#55ff55><b>[OK] Đã chọn: {lName} ({count}/20 lá bài chuẩn). Sẵn sàng vào trận!</b></color>"
-                        : $"<color=#ffaa00><b>[!] Cần đủ 20 lá để vào trận (Hiện có: {count}/20).</b></color>";
+                    int req = SelectedDeckHolder.RequiredDeckSize;
+                    bottomStatusText.text = count == req
+                        ? $"<color=#55ff55><b>Đã chọn: {lName} ({count}/{req} lá). Sẵn sàng vào trận!</b></color>"
+                        : $"<color=#ffaa00><b>Cần đủ {req} lá để vào trận (Hiện có: {count}/{req}).</b></color>";
                 }
             }
 
@@ -704,8 +706,8 @@ namespace Game.Gameplay.UI
                     bool canStart = count == SelectedDeckHolder.RequiredDeckSize;
                     actionButton.interactable = canStart;
                     actionButtonText.text = allClientsReady
-                        ? "PLAY (TẤT CẢ SẴN SÀNG - VÀO TRẬN)"
-                        : "PLAY (VÀO TRẬN - CHỜ THÊM BẠN HOẶC START)";
+                        ? "VÀO TRẬN"
+                        : "VÀO TRẬN (CHỜ ĐỒNG ĐỘI)";
 
                     if (actionButtonBg != null)
                     {

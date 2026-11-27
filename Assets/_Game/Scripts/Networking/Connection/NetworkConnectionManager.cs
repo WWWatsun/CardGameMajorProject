@@ -34,13 +34,22 @@ namespace Game.Networking.Connection
         public int LeaderIndex;
         public string LeaderId;
         public bool IsReady;
+        public string PlayerName;
+        public string[] DeckCardIds;
 
         public PlayerDeckSelection(ulong clientId, int leaderIndex, string leaderId, bool isReady)
+            : this(clientId, leaderIndex, leaderId, isReady, null, null)
+        {
+        }
+
+        public PlayerDeckSelection(ulong clientId, int leaderIndex, string leaderId, bool isReady, string playerName, string[] deckCardIds)
         {
             ClientId = clientId;
             LeaderIndex = leaderIndex;
             LeaderId = leaderId ?? "";
             IsReady = isReady;
+            PlayerName = playerName ?? "";
+            DeckCardIds = deckCardIds;
         }
     }
 
@@ -110,9 +119,12 @@ namespace Game.Networking.Connection
         private readonly Dictionary<ulong, PlayerDeckSelection> _playerSelections = new Dictionary<ulong, PlayerDeckSelection>();
         public IReadOnlyDictionary<ulong, PlayerDeckSelection> PlayerSelections => _playerSelections;
 
-        public void SetPlayerSelection(ulong clientId, int leaderIndex, string leaderId, bool isReady)
+        public void SetPlayerSelection(ulong clientId, int leaderIndex, string leaderId, bool isReady, string playerName = null, string[] deckCardIds = null)
         {
-            _playerSelections[clientId] = new PlayerDeckSelection(clientId, leaderIndex, leaderId, isReady);
+            _playerSelections.TryGetValue(clientId, out var prev);
+            string resolvedName = !string.IsNullOrWhiteSpace(playerName) ? playerName.Trim() : prev.PlayerName;
+            string[] resolvedDeck = (deckCardIds != null && deckCardIds.Length > 0) ? deckCardIds : prev.DeckCardIds;
+            _playerSelections[clientId] = new PlayerDeckSelection(clientId, leaderIndex, leaderId, isReady, resolvedName, resolvedDeck);
         }
 
         public PlayerDeckSelection GetPlayerSelection(ulong clientId)
@@ -121,7 +133,72 @@ namespace Game.Networking.Connection
             {
                 return sel;
             }
-            return new PlayerDeckSelection(clientId, 0, "Valeria", false);
+            return new PlayerDeckSelection(clientId, 0, "Valeria", false, null, null);
+        }
+
+        public string ResolvePlayerDisplayName(ulong clientId)
+        {
+            if (_playerSelections.TryGetValue(clientId, out var sel) && !string.IsNullOrWhiteSpace(sel.PlayerName))
+            {
+                return sel.PlayerName.Trim();
+            }
+
+            if (clientId == 0 && (IsHost || !IsNetworkActive))
+            {
+                return Game.Core.Settings.GameSettingsManager.GetPlayerName(IsParrelSyncClone());
+            }
+
+            return $"Player {clientId + 1}";
+        }
+
+        public List<CardDataSO> ResolvePlayerDeckCards(ulong clientId)
+        {
+            var resolved = new List<CardDataSO>();
+            var selection = GetPlayerSelection(clientId);
+
+            if (selection.DeckCardIds != null && selection.DeckCardIds.Length > 0)
+            {
+                for (int i = 0; i < selection.DeckCardIds.Length; i++)
+                {
+                    var card = HostCombatSession.ResolveCardData(selection.DeckCardIds[i], null, null);
+                    if (card != null)
+                    {
+                        resolved.Add(card);
+                    }
+                }
+                if (resolved.Count > 0) return resolved;
+            }
+
+            var deckData = SelectedDeckHolder.GetPrebuiltDeck(selection.LeaderIndex);
+            if (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
+            {
+                resolved.AddRange(deckData.Cards);
+                return resolved;
+            }
+
+            if (CachedStarterCards != null && CachedStarterCards.Count > 0)
+            {
+                resolved.AddRange(CachedStarterCards);
+                return resolved;
+            }
+
+            var defaultPrebuilt = SelectedDeckHolder.GetPrebuiltDeck(0);
+            if (defaultPrebuilt != null && defaultPrebuilt.Cards != null && defaultPrebuilt.Cards.Count > 0)
+            {
+                resolved.AddRange(defaultPrebuilt.Cards);
+                return resolved;
+            }
+
+            var db = SelectedDeckHolder.GetDatabase();
+            if (db != null && db.AllCards != null && db.AllCards.Count > 0)
+            {
+                for (int i = 0; i < SelectedDeckHolder.RequiredDeckSize; i++)
+                {
+                    resolved.Add(db.AllCards[i % db.AllCards.Count]);
+                }
+            }
+
+            return resolved;
         }
 
         // Authoritative Host Session (chỉ hoạt động khi role == Host hoặc Server)
@@ -646,7 +723,11 @@ namespace Game.Networking.Connection
             var deckController = FindFirstObjectByType<PlayerDeckController>();
 
             string pId = "player_0"; // Luôn dùng format chuẩn "player_{clientId}" để khớp với NetworkCombatBridge
-            string pName = playerEntity != null ? playerEntity.EntityName : "Host Player";
+            string pName = Game.Core.Settings.GameSettingsManager.GetPlayerName();
+            if (string.IsNullOrWhiteSpace(pName))
+            {
+                pName = playerEntity != null ? playerEntity.EntityName : "Host Player";
+            }
             int pMaxHp = playerEntity != null ? playerEntity.MaxHp : 100;
             int pCurHp = playerEntity != null ? playerEntity.CurrentHp : pMaxHp;
 
@@ -819,6 +900,7 @@ namespace Game.Networking.Connection
             Debug.Log($"<color=#55ff55><b>[NetworkConnectionManager] Local Client ({myId}) successfully connected to Host session!</b></color>");
 
             NetworkCombatBridge.Instance?.SetLocalClientId(myId);
+            NetworkActionDispatcher.Instance?.SubmitLocalIdentityAndDeck(isReady: true);
             NetworkActionDispatcher.Instance?.RequestRoomMembers();
             NetworkActionDispatcher.Instance?.RequestSnapshot();
             OnClientConnected?.Invoke(myId);
@@ -842,12 +924,9 @@ namespace Game.Networking.Connection
 
             if (IsHost && HostSession != null && clientId != 0)
             {
-                var selection = GetPlayerSelection(clientId);
-                var deckData = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(selection.LeaderIndex);
-                var cardsToUse = (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
-                    ? deckData.Cards
-                    : CachedStarterCards;
-                HostSession.AddPlayer(clientId, $"Player {clientId}", cardsToUse, 100);
+                var cardsToUse = ResolvePlayerDeckCards(clientId);
+                string pName = ResolvePlayerDisplayName(clientId);
+                HostSession.AddPlayer(clientId, pName, cardsToUse, 100);
 
                 if (IsInCombatScene)
                 {
@@ -1053,13 +1132,10 @@ namespace Game.Networking.Connection
                     var deckData = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(selection.LeaderIndex);
                     int bonusHp = (deckData != null && deckData.LeaderCard != null) ? deckData.LeaderCard.BaseBonusHp : 100;
                     int finalMaxHp = 100 + bonusHp;
-                    string leaderName = deckData != null && deckData.LeaderCard != null ? deckData.LeaderCard.LeaderName : "Leader";
-                    string pName = (cId == 0) ? $"Host ({leaderName})" : $"Player {cId} ({leaderName})";
+                    string pName = ResolvePlayerDisplayName(cId);
 
                     var existingPlayer = HostSession.GetPlayer(cId);
-                    var cardsForPlayer = (deckData != null && deckData.Cards != null && deckData.Cards.Count > 0)
-                        ? deckData.Cards
-                        : CachedStarterCards;
+                    var cardsForPlayer = ResolvePlayerDeckCards(cId);
                     if (existingPlayer == null)
                     {
                         CardDeckSystem customDeck = (cId == 0 && deckController != null) ? deckController.DeckSystem : null;
@@ -1129,6 +1205,7 @@ namespace Game.Networking.Connection
                 }
 
                 var dispatcher = NetworkActionDispatcher.Instance != null ? NetworkActionDispatcher.Instance : FindFirstObjectByType<NetworkActionDispatcher>();
+                dispatcher?.SubmitLocalIdentityAndDeck(isReady: true);
                 dispatcher?.RequestSnapshot();
             }
         }

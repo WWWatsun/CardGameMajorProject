@@ -19,8 +19,10 @@ namespace Game.Networking.UI
         [SerializeField] private bool showHUD = true;
         [SerializeField] private bool isMinimized = false;
 
+#if UNITY_EDITOR
         private string targetPortInput = "7777";
         private bool isReconnecting = false;
+#endif
 
         [Header("Scene References")]
         [SerializeField] private BehaviorGraphAgent bossBehaviorAgent;
@@ -36,7 +38,9 @@ namespace Game.Networking.UI
             if (manager != null)
             {
                 targetPort = NetworkConnectionManager.GetLastActiveHostPort(manager.ServerPort);
+#if UNITY_EDITOR
                 targetPortInput = targetPort.ToString();
+#endif
                 manager.OnRoleStarted += HandleRoleStarted;
                 if (manager.IsConnected)
                 {
@@ -59,6 +63,7 @@ namespace Game.Networking.UI
             ConfigureBossAuthority(role == NetworkRole.Host);
         }
 
+#if UNITY_EDITOR
         private System.Collections.IEnumerator ReconnectRoutine(string ip, ushort port)
         {
             if (isReconnecting) yield break;
@@ -345,6 +350,7 @@ namespace Game.Networking.UI
 
             GUILayout.EndArea();
         }
+#endif
 
         private void ConfigureBossAuthority(bool isHost)
         {

@@ -1,0 +1,41 @@
+\chapter{TỔNG QUAN}
+
+\section{Lý do chọn đề tài}
+
+Thể loại trò chơi thẻ bài kết hợp roguelike (như \textit{Slay the Spire}) đã chứng minh sức hút lớn nhờ chiều sâu chiến thuật trong việc xây dựng bộ bài và thích nghi qua từng chặng bản đồ. Tuy nhiên, phần lớn các sản phẩm thuộc thể loại này hiện nay vẫn trung thành với lối chơi theo lượt (turn-based) và thiên về trải nghiệm chơi đơn. Khi mở rộng sang chế độ trực tuyến nhiều người chơi theo cơ chế \textbf{chiến đấu thời gian thực dựa trên hồi chiêu}, các thách thức kỹ thuật tăng lên rõ rệt: nhiều người chơi có thể cùng lúc tung lá bài vào cùng một mục tiêu, thời gian hồi chiêu của từng lá bài trôi liên tục theo từng khung hình, và bất kỳ sai lệch nhỏ nào giữa các máy cũng dẫn tới tình trạng lệch trạng thái (desync).
+
+Bên cạnh trải nghiệm giải trí, đề tài xuất phát từ nhu cầu xây dựng một hệ thống phần mềm phân tán thời gian thực có tính kỷ luật kỹ thuật cao. Trong nhiều dự án game trực tuyến quy mô nhỏ, logic mạng thường bị trộn lẫn trực tiếp vào giao diện người dùng hoặc dựa vào sự tin tưởng ngầm định đối với phía máy khách, dẫn đến khó kiểm thử tự động và dễ bị khai thác gian lận. Việc nghiên cứu kiến trúc máy chủ có thẩm quyền tập trung (Host-Authoritative) kết hợp kiểm duyệt nhiều lớp phía máy chủ và tách biệt hoàn toàn khỏi lớp trình diễn đồ họa mang lại giá trị học thuật rõ nét, phù hợp với yêu cầu của một Đồ án Tốt nghiệp ngành Khoa học máy tính.
+
+\section{Mục tiêu đề tài}
+
+Mục tiêu tổng quát của phân hệ mạng trong đồ án là xây dựng hạ tầng kết nối và đồng bộ nhiều người chơi ổn định, an toàn và có khả năng kiểm thử cao cho trò chơi thẻ bài nhập vai thời gian thực 2--4 người chơi trên mạng LAN. Cụ thể, đề tài hướng tới bốn mục tiêu kỹ thuật trọng tâm sau:
+
+\begin{enumerate}[leftmargin=1.5cm]
+    \item \textbf{Khám phá phòng và kết nối thuận tiện trong mạng nội bộ:} Người chơi có thể tự động tìm thấy phòng chơi trong cùng mạng LAN mà không cần cấu hình địa chỉ IP thủ công, đồng thời vẫn hỗ trợ kết nối trực tiếp theo địa chỉ IP/cổng khi cần thiết.
+    \item \textbf{Bảo đảm tính nhất quán trạng thái xuyên suốt vòng đời trận đấu:} Duy trì trạng thái đồng nhất giữa tối đa bốn người chơi từ lúc vào phòng chờ, chọn nhân vật chủ lực, tùy chỉnh bộ bài, biểu quyết chọn đường trên bản đồ roguelike cho tới giao tranh thời gian thực và tổng kết phần thưởng.
+    \item \textbf{Thiết lập cơ chế xác thực và chống gian lận phía máy chủ:} Tuyệt đối không tin tưởng dữ liệu tính toán từ phía máy khách; mọi hành động đánh bài đều phải đi qua hàng rào kiểm duyệt đa lớp trên máy Host trước khi ảnh hưởng tới trạng thái trận đấu.
+    \item \textbf{Đảm bảo khả năng bảo trì và kiểm thử tự động:} Tách biệt miền logic mạng khỏi thành phần hiển thị của Unity để xây dựng được bộ kiểm thử đơn vị độc lập cho các quy tắc xác thực, công thức chiến đấu và cơ chế đối chiếu trạng thái.
+\end{enumerate}
+
+\section{Phạm vi đề tài}
+
+Trong khuôn khổ báo cáo chuyên đề này, phạm vi nghiên cứu và hiện thực tập trung vào toàn bộ phân hệ mạng nhiều người chơi và các điểm giao tiếp với gameplay trên nền tảng PC:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Phạm vi hạ tầng mạng:} Hiện thực mô hình Host-Authoritative (Listen-Server) cho tổ đội 2--4 người chơi trong mạng LAN và môi trường đa cửa sổ cục bộ (ParrelSync), bao gồm dịch vụ khám phá phòng UDP và tầng truyền tải tin cậy/không tin cậy của FishNet.
+    \item \textbf{Phạm vi đồng bộ gameplay:} Đồng bộ danh sách thành viên, lựa chọn bộ bài/tướng chủ lực, trạng thái khóa bản đồ khi thành viên đang sửa bài, hạt giống tạo bản đồ và bộ đếm thời gian chọn đường, toàn bộ phiên chiến đấu với Boss và đợt quái vật, cùng hàng rào xác thực hành động phía máy chủ.
+    \item \textbf{Phạm vi ngoài đề tài hiện tại:} Việc triển khai máy chủ chuyên dụng (Dedicated Server) trên hạ tầng đám mây công cộng qua Internet và cơ chế chuyển quyền điều phối (Host Migration) khi máy chủ đột ngột ngắt kết nối được định hướng ở giai đoạn phát triển tiếp theo.
+\end{itemize}
+
+\section{Cấu trúc báo cáo}
+
+Phần nội dung chính của báo cáo được tổ chức thành bảy chương liên kết chặt chẽ giữa phân hệ lối chơi (Gameplay) và phân hệ mạng nhiều người chơi:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Chương 1 -- Tổng quan:} Trình bày lý do chọn đề tài, mục tiêu, phạm vi kỹ thuật và cấu trúc tổng thể của đồ án.
+    \item \textbf{Chương 2 -- Kiến thức nền tảng và Kiến trúc phần mềm:} Giới thiệu cơ chế game thẻ bài thời gian thực, công nghệ Unity và FishNet, mô hình Host-Authoritative, nguyên lý tách biệt miền nghiệp vụ, các mẫu thiết kế (Design Patterns) và kiến trúc hướng dữ liệu ScriptableObject.
+    \item \textbf{Chương 3 -- Thiết kế và Hiện thực Hệ thống Gameplay:} Trình bày chi tiết hệ thống chiến đấu \textit{Cooldown-Only} và thanh \textit{Break Gauge}, trí tuệ nhân tạo Boss sử dụng \textit{Behavior Tree} (\code{com.unity.behavior}), và thuật toán sinh bản đồ thủ tục 5 bước không giao cắt.
+    \item \textbf{Chương 4 -- Phương pháp và Thiết kế Hệ thống Mạng:} Phân tích bài toán đồng bộ thời gian thực, kiến trúc mạng năm tầng, giao thức truyền tải, mẫu luồng kiểm duyệt và vòng đời phiên chơi.
+    \item \textbf{Chương 5 -- Hiện thực Phân hệ Mạng và Tích hợp Gameplay:} Trình bày hiện thực khám phá phòng LAN qua UDP, cấp phát cổng, chống giả mạo, sáu lớp kiểm duyệt, động cơ toán học trên Host và tích hợp đồng bộ bản đồ, bộ bài, trạm nghỉ.
+    \item \textbf{Chương 6 -- Kiểm thử và Đánh giá:} Tổng hợp kết quả bộ kiểm thử đơn vị không giao diện, kiểm thử tích hợp đa cửa sổ và đánh giá chất lượng kiến trúc.
+    \item \textbf{Chương 7 -- Tổng kết:} Đúc kết các kết quả đạt được ở cả hai phân hệ Gameplay và Mạng, chỉ ra hạn chế hiện tại và đề xuất hướng phát triển tương lai.
+\end{itemize}
+

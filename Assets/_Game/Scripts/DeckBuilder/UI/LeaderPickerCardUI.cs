@@ -33,6 +33,7 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private Button selectButton;
 
         private LeaderCardSO _leader;
+        private bool _isLocked;
 
         public LeaderCardSO Leader => _leader;
 
@@ -148,8 +149,22 @@ namespace Game.DeckBuilder.UI
             }
         }
 
+        public void SetLocked(bool locked)
+        {
+            _isLocked = locked;
+            if (selectButton != null)
+            {
+                selectButton.interactable = !locked;
+            }
+            if (cardBackground != null)
+            {
+                cardBackground.color = locked ? new Color(0.16f, 0.16f, 0.19f, 0.55f) : Color.white;
+            }
+        }
+
         private void HandleClicked()
         {
+            if (_isLocked) return;
             if (_leader != null)
             {
                 OnSelected?.Invoke(_leader);

@@ -78,6 +78,7 @@ namespace Game.DeckBuilder.UI
         public event Action<DeckBuilderCardThumbnailUI, PointerEventData> OnCardDragEnded;
 
         public bool CanSelectLeader { get; set; } = true;
+        public bool UseRunInventoryLimits { get; set; } = true;
 
         private void Awake()
         {
@@ -86,18 +87,20 @@ namespace Game.DeckBuilder.UI
 
         private void OnEnable()
         {
-            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            var inv = Game.Core.Deck.PlayerRunInventory.ExistingInstance;
+            if (inv != null)
             {
-                Game.Core.Deck.PlayerRunInventory.Instance.OnInventoryUpdated -= HandleInventoryUpdated;
-                Game.Core.Deck.PlayerRunInventory.Instance.OnInventoryUpdated += HandleInventoryUpdated;
+                inv.OnInventoryUpdated -= HandleInventoryUpdated;
+                inv.OnInventoryUpdated += HandleInventoryUpdated;
             }
         }
 
         private void OnDisable()
         {
-            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            var inv = Game.Core.Deck.PlayerRunInventory.ExistingInstance;
+            if (inv != null)
             {
-                Game.Core.Deck.PlayerRunInventory.Instance.OnInventoryUpdated -= HandleInventoryUpdated;
+                inv.OnInventoryUpdated -= HandleInventoryUpdated;
             }
         }
 
@@ -175,6 +178,20 @@ namespace Game.DeckBuilder.UI
                 if (matches)
                 {
                     cardUI.SetSelected(false);
+                    bool locked = false;
+                    if (!UseRunInventoryLimits)
+                    {
+                        for (int idx = 0; idx < 4; idx++)
+                        {
+                            var pre = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(idx);
+                            if (pre != null && pre.LeaderCard == leader)
+                            {
+                                locked = !Game.Core.Deck.SelectedDeckHolder.IsLeaderUnlocked(idx);
+                                break;
+                            }
+                        }
+                    }
+                    cardUI.SetLocked(locked);
                     visibleCount++;
                 }
             }
@@ -229,8 +246,11 @@ namespace Game.DeckBuilder.UI
                     continue;
                 }
 
-                int ownedCopies = (Game.Core.Deck.PlayerRunInventory.Instance != null && Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
-                    ? Game.Core.Deck.PlayerRunInventory.Instance.GetOwnedCount(card)
+                var runInv = UseRunInventoryLimits ? Game.Core.Deck.PlayerRunInventory.ExistingInstance : null;
+                bool useInv = runInv != null && runInv.IsActive;
+
+                int ownedCopies = useInv
+                    ? runInv.GetOwnedCount(card)
                     : DeckBuilderModel.MaxCopiesPerCard;
 
                 if (ownedCopies <= 0)
@@ -252,10 +272,11 @@ namespace Game.DeckBuilder.UI
 
                     CardPackAcquisitionStatus acqStatus = CardPackAcquisitionStatus.None;
                     int copiesGained = 0;
-                    if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+                    var invForBadge = Game.Core.Deck.PlayerRunInventory.ExistingInstance;
+                    if (invForBadge != null)
                     {
-                        acqStatus = Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCardStatus(card);
-                        copiesGained = Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCopiesGained(card);
+                        acqStatus = invForBadge.GetLastSessionCardStatus(card);
+                        copiesGained = invForBadge.GetLastSessionCopiesGained(card);
                     }
                     thumb.SetAcquisitionStatus(acqStatus, copiesGained);
 
@@ -412,12 +433,13 @@ namespace Game.DeckBuilder.UI
         /// </summary>
         public void EnsureInventoryCardsInPool()
         {
-            if (Game.Core.Deck.PlayerRunInventory.Instance == null || !Game.Core.Deck.PlayerRunInventory.Instance.IsActive)
+            var runInv = UseRunInventoryLimits ? Game.Core.Deck.PlayerRunInventory.ExistingInstance : null;
+            if (runInv == null || !runInv.IsActive)
             {
                 return;
             }
 
-            var invCards = Game.Core.Deck.PlayerRunInventory.Instance.InventoryCards;
+            var invCards = runInv.InventoryCards;
             if (invCards == null || invCards.Count == 0) return;
 
             for (int i = 0; i < invCards.Count; i++)

@@ -22,7 +22,7 @@ namespace Game.Gameplay.Combat.Entities
         protected override void Awake()
         {
             entityId = "player_hero";
-            entityName = "Player";
+            entityName = Game.Core.Settings.GameSettingsManager.GetPlayerName();
             factionId = 0; // Ally/Player Team
 
             base.Awake();
