@@ -1103,6 +1103,9 @@ namespace Game.Networking.Connection
                     return;
                 }
 
+                HostSession.ResetForNewMatch();
+                _serverTickTimer = 0f;
+
                 if (bossEntity != null && HostSession.Boss != null)
                 {
                     HostSession.Boss.EntityId = bossEntity.EntityId;

@@ -29,6 +29,8 @@ namespace Game.Networking.Server.Session
         private readonly Dictionary<StatusEffectType, float> _activeStatuses = new Dictionary<StatusEffectType, float>();
         public IReadOnlyDictionary<StatusEffectType, float> ActiveStatuses => _activeStatuses;
 
+        public void ClearStatuses() => _activeStatuses.Clear();
+
         public PlayerSessionState(ulong clientId, string entityId, string playerName, int maxHp, CardDeckSystem deckSystem = null)
         {
             ClientId = clientId;
