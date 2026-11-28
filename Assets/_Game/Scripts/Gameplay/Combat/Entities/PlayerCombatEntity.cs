@@ -39,6 +39,12 @@ namespace Game.Gameplay.Combat.Entities
             {
                 deckController.SetCombatEntity(this);
             }
+
+            if (GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() == null &&
+                Game.Core.Deck.SelectedDeckHolder.SelectedLeader != null)
+            {
+                ApplyLeaderVisuals(Game.Core.Deck.SelectedDeckHolder.SelectedLeader);
+            }
         }
 
         protected virtual void OnDestroy()
@@ -105,6 +111,26 @@ namespace Game.Gameplay.Combat.Entities
         {
             base.SetShieldDirectly(newShield);
             FetchShieldFromCombatEntity();
+        }
+
+        public void ApplyLeaderVisuals(LeaderCardSO leader)
+        {
+            if (leader == null || leader.AnimatorController == null) return;
+            var anim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
+            if (anim != null)
+            {
+                anim.SetAnimatorController(leader.AnimatorController);
+            }
+        }
+
+        public void SetAnimatorController(RuntimeAnimatorController controller)
+        {
+            if (controller == null) return;
+            var anim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
+            if (anim != null)
+            {
+                anim.SetAnimatorController(controller);
+            }
         }
 
         protected override void Die()

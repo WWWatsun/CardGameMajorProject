@@ -260,6 +260,7 @@ namespace Game.Editor.BossHub
             // ── Section 4: VFX & SFX ──────────────────────────────────────────
             EditorGUILayout.BeginVertical(BossHubStyles.Box);
             EditorGUILayout.LabelField("4. Visuals & Sound Effects", BossHubStyles.SubHeader);
+            EditorGUILayout.PropertyField(_serializedBoss.FindProperty("animatorController"), new GUIContent("Animator Controller"));
             EditorGUILayout.PropertyField(_serializedBoss.FindProperty("castVfxPrefab"),   new GUIContent("Cast VFX Prefab"));
             EditorGUILayout.PropertyField(_serializedBoss.FindProperty("impactVfxPrefab"), new GUIContent("Impact VFX Prefab"));
             EditorGUILayout.PropertyField(_serializedBoss.FindProperty("castSound"),       new GUIContent("Cast Audio Clip"));

@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: atk_chain_lightning
   cardName: Chain Lightning
   description: Deal 35 damage, leaping to up to 2 additional nearby targets.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 471299d1af156104eb6456e51edacfbc, type: 3}
   rarity: 2
   element: 4
   cardType: 0

@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: atk_blizzard_blast
   cardName: Blizzard Blast
   description: Deal 22 damage to all enemies and Slow them by 35% for 4s.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: fc26979618a9a864b9392fa5fd1c9613, type: 3}
   rarity: 3
   element: 2
   cardType: 0

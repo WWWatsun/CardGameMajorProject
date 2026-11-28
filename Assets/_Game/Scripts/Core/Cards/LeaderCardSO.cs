@@ -14,6 +14,9 @@ namespace Game.Core.Cards
         [BoxGroup("1. Leader Identity")]
         [ShowAssetPreview]
         [SerializeField] private Sprite leaderPortrait;
+        [BoxGroup("1. Leader Identity")]
+        [Tooltip("Assign an AnimatorOverrideController (inheriting from BaseCharacter) for this leader's combat animations.")]
+        [SerializeField] private RuntimeAnimatorController animatorController;
         [BoxGroup("1. Leader Identity"), ResizableTextArea]
         [SerializeField] private string characterLore;
 
@@ -44,6 +47,7 @@ namespace Game.Core.Cards
         public string LeaderId => leaderId;
         public string LeaderName => leaderName;
         public Sprite LeaderPortrait => leaderPortrait;
+        public RuntimeAnimatorController AnimatorController => animatorController;
         public string CharacterLore => characterLore;
 
         public int BaseBonusHp => baseBonusHp;

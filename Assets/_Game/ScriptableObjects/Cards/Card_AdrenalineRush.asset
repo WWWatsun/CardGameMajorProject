@@ -16,7 +16,7 @@ MonoBehaviour:
   cardName: Adrenaline Rush
   description: Increase ally attack/cast speed by 35% and reduce current ICDs by
     0.5s for 4s.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 43379e1f0548b8249a3d16e9ec14357d, type: 3}
   rarity: 2
   element: 4
   cardType: 1

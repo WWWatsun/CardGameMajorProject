@@ -16,7 +16,7 @@ MonoBehaviour:
   cardName: Blessing of Vitality
   description: Increase an ally's Max HP by 25 for the remainder of the battle and
     heal them for 25.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 92f55f7fb4b6bd04195d94d272a401e9, type: 3}
   rarity: 1
   element: 5
   cardType: 1

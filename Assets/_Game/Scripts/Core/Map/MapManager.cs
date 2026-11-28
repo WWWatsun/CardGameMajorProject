@@ -58,6 +58,9 @@ public class MapManager : MonoBehaviour
         currentFloor = floor;
     }
 
+    public static event System.Action<RoomNode> OnCombatRoomEntered;
+    public static event System.Action OnRunReset;
+
     public void SetNode(RoomNode node)
     {
         bool isEnteringNewNode = node != null && (currentRoom == null || !string.Equals(currentRoom.id, node.id, System.StringComparison.Ordinal));
@@ -65,6 +68,10 @@ public class MapManager : MonoBehaviour
         if (isEnteringNewNode)
         {
             Game.Core.Deck.PlayerRunInventory.Instance?.ClearNewCardMarkers();
+            if (node.roomType == RoomType.Normal || node.roomType == RoomType.Elite || node.roomType == RoomType.Boss)
+            {
+                OnCombatRoomEntered?.Invoke(node);
+            }
         }
     }
 
@@ -73,6 +80,7 @@ public class MapManager : MonoBehaviour
         currentFloor = 0;
         currentRoom = null;
         Game.Core.Deck.PlayerRunInventory.Instance?.ClearNewCardMarkers();
+        OnRunReset?.Invoke();
     }
 
     // ─────────────────────────────────────────────

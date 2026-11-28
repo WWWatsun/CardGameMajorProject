@@ -16,7 +16,7 @@ MonoBehaviour:
   cardName: Executioner's Blade
   description: Deal 65 damage; increases damage by 60% if the target is below 35%
     HP.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 0cfc9f24d28ccbc47824942f4e9c0224, type: 3}
   rarity: 3
   element: 6
   cardType: 0

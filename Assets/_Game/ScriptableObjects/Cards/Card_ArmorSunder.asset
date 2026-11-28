@@ -16,7 +16,7 @@ MonoBehaviour:
   cardName: Armor Sunder
   description: Deal 20 damage and inflict 2 stacks of Break (Break increases incoming
     damage by 20% per stack for 5s).
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 486b036771ccb4f43a64a4466b48e4d1, type: 3}
   rarity: 1
   element: 0
   cardType: 0

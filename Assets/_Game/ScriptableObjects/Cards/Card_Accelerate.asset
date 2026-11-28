@@ -16,7 +16,7 @@ MonoBehaviour:
   cardName: Accelerate
   description: Instantly complete the ICD of all other cards currently held in your
     hand.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 91372ca7a64d249418157ed981f9d208, type: 3}
   rarity: 3
   element: 4
   cardType: 1

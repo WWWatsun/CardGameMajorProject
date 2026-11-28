@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: atk_quick_slash
   cardName: Quick Slash
   description: Strike quickly for 24 damage.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 87137ef04a96d8e4cb2c9a1c6594bed4, type: 3}
   rarity: 0
   element: 0
   cardType: 0

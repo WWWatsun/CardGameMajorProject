@@ -1017,6 +1017,12 @@ namespace Game.Networking.Connection
                 case CombatEventType.CardPlayed:
                     {
                         ICombatEntity targetEnt = GetCombatEntity(evt.TargetEntityId);
+                        Game.Core.Cards.CardDataSO playedCardData = null;
+                        if (!string.IsNullOrEmpty(evt.MetaData) && Game.Core.Deck.SelectedDeckHolder.Database != null)
+                        {
+                            Game.Core.Deck.SelectedDeckHolder.Database.TryGetCardByName(evt.MetaData, out playedCardData);
+                        }
+
                         if (!string.IsNullOrEmpty(evt.SourceEntityId))
                         {
                             bool handledRemote = false;
@@ -1025,7 +1031,7 @@ namespace Game.Networking.Connection
                                 var remoteVisual = kvp.Value;
                                 if (remoteVisual != null && remoteVisual.CombatEntity != null && remoteVisual.CombatEntity.EntityId == evt.SourceEntityId)
                                 {
-                                    remoteVisual.TriggerCardCast(null, targetEnt);
+                                    remoteVisual.TriggerCardCast(playedCardData, targetEnt);
                                     handledRemote = true;
                                     break;
                                 }
@@ -1036,7 +1042,7 @@ namespace Game.Networking.Connection
                                 var localAnim = localPlayerEntity.GetComponentInChildren<EntityVisualAnimator>();
                                 if (localAnim != null && !localAnim.RecentlyPlayedCastAnimation(0.25f))
                                 {
-                                    localAnim.PlayCardCastAnimation(null, targetEnt);
+                                    localAnim.PlayCardCastAnimation(playedCardData, targetEnt);
                                 }
                             }
                         }

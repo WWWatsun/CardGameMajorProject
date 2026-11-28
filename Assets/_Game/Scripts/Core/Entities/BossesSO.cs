@@ -42,6 +42,9 @@ namespace Game.Core.Entites
         [BoxGroup("4. Visuals and Sounds Effects")]
         [SerializeField] float visualScale = 1.6f;
         [BoxGroup("4. Visuals and Sounds Effects")]
+        [Tooltip("Assign an AnimatorOverrideController (inheriting from BaseCharacter) for this boss's animations.")]
+        [SerializeField] RuntimeAnimatorController animatorController;
+        [BoxGroup("4. Visuals and Sounds Effects")]
         [SerializeField] GameObject castVfxPrefab;
         [BoxGroup("4. Visuals and Sounds Effects")]
         [SerializeField] GameObject impactVfxPrefab;
@@ -65,6 +68,7 @@ namespace Game.Core.Entites
         public ElementType Element => element;
         public Color TintColor => tintColor.a > 0f ? tintColor : Color.white;
         public float VisualScale => visualScale > 0f ? visualScale : 1.6f;
+        public RuntimeAnimatorController AnimatorController => animatorController;
 
         /// <summary>Read-only list of skills assigned to this boss in the Inspector.</summary>
         public IReadOnlyList<BossSkillSO> Skills => skills;
