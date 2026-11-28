@@ -68,6 +68,18 @@ namespace Game.Presentation.UI
 
             gameObject.SetActive(true);
 
+            // When used as a static card display (Deck Builder, Pack Opening, Inspector),
+            // disable combat-hand pointer/cooldown behaviour if CardVisualUI shares the prefab.
+            if (TryGetComponent<CardVisualUI>(out var combatVisual) && combatVisual.RuntimeCard == null)
+            {
+                combatVisual.enabled = false;
+                Transform cdOverlay = transform.Find("ArtMask/CooldownOverlay") ?? transform.Find("CooldownOverlay");
+                if (cdOverlay != null)
+                {
+                    cdOverlay.gameObject.SetActive(false);
+                }
+            }
+
             // Set Title
             if (titleText != null)
             {

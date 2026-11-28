@@ -30,6 +30,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
         [Header("Data References")]
         [SerializeField] private CardDatabaseSO cardDatabase;
         [SerializeField] private PackDataSO defaultPackData;
+        [SerializeField] private CardDisplayUI cardVisualPrefab;
 
         [Header("UI References (Optional - procedural fallback if unassigned)")]
         [SerializeField] private Canvas canvasRoot;
@@ -946,8 +947,21 @@ namespace Game.Presentation.UI.ViewSystem.Views
 
         private void BuildSlotVisuals(GameObject slotObj, PackOpeningCardUI cardUI)
         {
+            // Rarity glow behind card
+            var glowObj = new GameObject("RarityGlow", typeof(RectTransform), typeof(Image));
+            glowObj.transform.SetParent(slotObj.transform, false);
+            var glowRt = glowObj.GetComponent<RectTransform>();
+            glowRt.anchorMin = Vector2.zero;
+            glowRt.anchorMax = Vector2.one;
+            glowRt.offsetMin = new Vector2(-16f, -16f);
+            glowRt.offsetMax = new Vector2(16f, 16f);
+            var glowImg = glowObj.GetComponent<Image>();
+            glowImg.color = new Color(1f, 0.85f, 0.2f, 0.6f);
+            glowImg.raycastTarget = false;
+            glowObj.SetActive(false);
+
             // Back face
-            var backObj = new GameObject("CardBackFace", typeof(RectTransform), typeof(Image));
+            var backObj = new GameObject("CardBack", typeof(RectTransform), typeof(Image));
             backObj.transform.SetParent(slotObj.transform, false);
             var backRt = backObj.GetComponent<RectTransform>();
             backRt.anchorMin = Vector2.zero;
@@ -956,54 +970,42 @@ namespace Game.Presentation.UI.ViewSystem.Views
             var backImg = backObj.GetComponent<Image>();
             backImg.color = new Color(0.12f, 0.15f, 0.22f, 1f);
 
-            // Front face
-            var frontObj = new GameObject("CardFrontFace", typeof(RectTransform), typeof(Image));
-            frontObj.transform.SetParent(slotObj.transform, false);
-            var frontRt = frontObj.GetComponent<RectTransform>();
-            frontRt.anchorMin = Vector2.zero;
-            frontRt.anchorMax = Vector2.one;
-            frontRt.sizeDelta = Vector2.zero;
-            var frontImg = frontObj.GetComponent<Image>();
-            frontImg.color = new Color(0.18f, 0.22f, 0.32f, 1f);
+            // Front face using shared CardVisual prefab
+            CardDisplayUI frontDisplay = InstantiateSharedCardVisual(slotObj.transform, "CardFront");
+            if (frontDisplay != null)
+            {
+                frontDisplay.gameObject.SetActive(false);
+            }
 
-            var nameTxtObj = new GameObject("CardName", typeof(RectTransform), typeof(TextMeshProUGUI));
-            nameTxtObj.transform.SetParent(frontObj.transform, false);
-            var nameTxtRt = nameTxtObj.GetComponent<RectTransform>();
-            nameTxtRt.anchoredPosition = new Vector2(0f, -20f);
-            nameTxtRt.sizeDelta = new Vector2(160f, 30f);
-            var nameTxt = nameTxtObj.GetComponent<TextMeshProUGUI>();
-            nameTxt.fontSize = 14;
-            nameTxt.fontStyle = FontStyles.Bold;
-            nameTxt.alignment = TextAlignmentOptions.Center;
-            nameTxt.color = Color.white;
+            SetPrivateField(cardUI, "cardBack", backObj);
+            SetPrivateField(cardUI, "cardFront", frontDisplay);
+            SetPrivateField(cardUI, "rarityGlowImage", glowImg);
+        }
 
-            var typeTxtObj = new GameObject("CardType", typeof(RectTransform), typeof(TextMeshProUGUI));
-            typeTxtObj.transform.SetParent(frontObj.transform, false);
-            var typeTxtRt = typeTxtObj.GetComponent<RectTransform>();
-            typeTxtRt.anchoredPosition = new Vector2(0f, -50f);
-            typeTxtRt.sizeDelta = new Vector2(160f, 24f);
-            var typeTxt = typeTxtObj.GetComponent<TextMeshProUGUI>();
-            typeTxt.fontSize = 12;
-            typeTxt.alignment = TextAlignmentOptions.Center;
-            typeTxt.color = new Color(0.7f, 0.8f, 0.95f, 1f);
+        private CardDisplayUI InstantiateSharedCardVisual(Transform parent, string objectName)
+        {
+            CardDisplayUI prefab = cardVisualPrefab;
+#if UNITY_EDITOR
+            if (prefab == null)
+            {
+                prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<CardDisplayUI>("Assets/_Game/Prefabs/UI/CardVisual.prefab");
+            }
+#endif
+            if (prefab == null) return null;
 
-            var rarityTxtObj = new GameObject("CardRarity", typeof(RectTransform), typeof(TextMeshProUGUI));
-            rarityTxtObj.transform.SetParent(frontObj.transform, false);
-            var rarityTxtRt = rarityTxtObj.GetComponent<RectTransform>();
-            rarityTxtRt.anchoredPosition = new Vector2(0f, 20f);
-            rarityTxtRt.sizeDelta = new Vector2(160f, 24f);
-            var rarityTxt = rarityTxtObj.GetComponent<TextMeshProUGUI>();
-            rarityTxt.fontSize = 11;
-            rarityTxt.alignment = TextAlignmentOptions.Center;
-            rarityTxt.color = new Color(0.96f, 0.8f, 0.3f, 1f);
-
-            // Wire fields via reflection
-            SetPrivateField(cardUI, "backFace", backObj);
-            SetPrivateField(cardUI, "frontFace", frontObj);
-            SetPrivateField(cardUI, "cardNameText", nameTxt);
-            SetPrivateField(cardUI, "cardTypeText", typeTxt);
-            SetPrivateField(cardUI, "rarityText", rarityTxt);
-            SetPrivateField(cardUI, "borderImage", frontImg);
+            CardDisplayUI instance = Instantiate(prefab, parent);
+            instance.name = objectName;
+            var rt = instance.RectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.localScale = Vector3.one;
+            if (instance.TryGetComponent<CardVisualUI>(out var combatVisual))
+            {
+                combatVisual.enabled = false;
+            }
+            return instance;
         }
 
         private void SetPrivateField(object target, string fieldName, object value)

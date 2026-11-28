@@ -5,6 +5,7 @@ using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
+using Game.Presentation.UI;
 
 namespace Game.DeckBuilder.UI
 {
@@ -24,6 +25,10 @@ namespace Game.DeckBuilder.UI
         IDragHandler,
         IEndDragHandler
     {
+        [Header("Shared Card Display")]
+        [SerializeField] private CardDisplayUI cardDisplay;
+        [SerializeField] private CardDisplayUI cardVisualPrefab;
+
         [Header("Visual Bindings")]
         [SerializeField] private Image backgroundImage;
         [SerializeField] private Image frameBorderImage;
@@ -81,6 +86,7 @@ namespace Game.DeckBuilder.UI
         private void Awake()
         {
             _canvasGroup = GetComponent<CanvasGroup>();
+            EnsureCardDisplay();
             if (hoverHighlight != null)
             {
                 hoverHighlight.gameObject.SetActive(false);
@@ -121,6 +127,13 @@ namespace Game.DeckBuilder.UI
             }
 
             gameObject.SetActive(true);
+
+            EnsureCardDisplay();
+            if (cardDisplay != null)
+            {
+                cardDisplay.SetCardData(_card);
+                return;
+            }
 
             Color elementColor = CardColorUtility.GetElementColor(_card.Element);
             Color rarityColor = CardColorUtility.GetRarityColor(_card.Rarity);
@@ -432,6 +445,31 @@ namespace Game.DeckBuilder.UI
 
             acquisitionBadge = badgeObj;
             acquisitionBadge.SetActive(false);
+        }
+
+        private void EnsureCardDisplay()
+        {
+            if (cardDisplay == null)
+            {
+                cardDisplay = GetComponentInChildren<CardDisplayUI>(true);
+            }
+
+            if (cardDisplay == null && cardVisualPrefab != null)
+            {
+                cardDisplay = Instantiate(cardVisualPrefab, transform);
+                cardDisplay.name = "CardVisual";
+                var rt = cardDisplay.RectTransform;
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                rt.localScale = Vector3.one;
+            }
+
+            if (cardDisplay != null && cardDisplay.TryGetComponent<CardVisualUI>(out var combatVisual))
+            {
+                combatVisual.enabled = false;
+            }
         }
 
         private void ApplyCanvasAlpha()

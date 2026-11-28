@@ -19,6 +19,7 @@ namespace Game.Presentation.UI
         [Header("Card Faces")]
         [SerializeField] private GameObject cardBack;
         [SerializeField] private CardDisplayUI cardFront;
+        [SerializeField] private CardDisplayUI cardFrontPrefab;
         [SerializeField] private Image rarityGlowImage;
 
         [Header("Acquisition Status")]
@@ -57,6 +58,7 @@ namespace Game.Presentation.UI
         private void Awake()
         {
             _rectTransform = GetComponent<RectTransform>();
+            EnsureCardFront();
         }
 
         private void OnDestroy()
@@ -81,6 +83,7 @@ namespace Game.Presentation.UI
             _isRevealed = false;
             _isAnimating = false;
 
+            EnsureCardFront();
             if (cardFront != null)
             {
                 cardFront.SetCardData(_cardData);
@@ -251,6 +254,32 @@ namespace Game.Presentation.UI
             else
             {
                 acquisitionBadge.transform.localScale = Vector3.one;
+            }
+        }
+
+        private void EnsureCardFront()
+        {
+            if (cardFront == null)
+            {
+                cardFront = GetComponentInChildren<CardDisplayUI>(true);
+            }
+
+            if (cardFront == null && cardFrontPrefab != null)
+            {
+                cardFront = Instantiate(cardFrontPrefab, transform);
+                cardFront.name = "CardFront";
+                var frontRt = cardFront.RectTransform;
+                frontRt.anchorMin = Vector2.zero;
+                frontRt.anchorMax = Vector2.one;
+                frontRt.offsetMin = Vector2.zero;
+                frontRt.offsetMax = Vector2.zero;
+                frontRt.localScale = Vector3.one;
+                cardFront.gameObject.SetActive(false);
+            }
+
+            if (cardFront != null && cardFront.TryGetComponent<CardVisualUI>(out var combatVisual))
+            {
+                combatVisual.enabled = false;
             }
         }
 

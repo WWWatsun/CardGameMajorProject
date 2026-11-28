@@ -535,8 +535,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Insert card text here
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 1848a285701e65348a0679e4d1a2c442, type: 2}
+  m_sharedMaterial: {fileID: -7529086036440975376, guid: 1848a285701e65348a0679e4d1a2c442, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -747,8 +747,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Card Name
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: be84e58cba7a54c47882022607d494ef, type: 2}
+  m_sharedMaterial: {fileID: -7231985915199699502, guid: be84e58cba7a54c47882022607d494ef, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1037,8 +1037,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 1.0
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: d84f632e23d0da344bae4ab09c244158, type: 2}
+  m_sharedMaterial: {fileID: -1829483801830162435, guid: d84f632e23d0da344bae4ab09c244158, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1557,6 +1557,7 @@ GameObject:
   - component: {fileID: 5859085488473851721}
   - component: {fileID: 5076418579462024070}
   - component: {fileID: 8961205295939093361}
+  - component: {fileID: 9031730693724093608}
   m_Layer: 5
   m_Name: CardVisual
   m_TagString: Untagged
@@ -1639,3 +1640,34 @@ MonoBehaviour:
   readyGlowObject: {fileID: 1000000000000000001}
   readyGlowImage: {fileID: 1000000000000000004}
   allowClickToPlay: 1
+--- !u!114 &9031730693724093608
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3656541838407098122}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae9dc8fbf038535478c61cb7eceba531, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Presentation.UI.CardDisplayUI
+  backgroundImage: {fileID: 1000000000000000017}
+  frameBorderImage: {fileID: 1000000000000000057}
+  artworkImage: {fileID: 1000000000000000013}
+  titleText: {fileID: 1000000000000000037}
+  typeBadgeText: {fileID: 0}
+  typeBadgeBackground: {fileID: 0}
+  descriptionText: {fileID: 1000000000000000029}
+  cooldownBadgeText: {fileID: 1000000000000000049}
+  cardTypeSymbolImage: {fileID: 1000000000000000053}
+  attackSymbolSprite: {fileID: 21300000, guid: 49d1911d83bb82d40846f8a222a94a32, type: 3}
+  defendSymbolSprite: {fileID: 21300000, guid: 7d91d0bee0c748849a3dc5fe8d8f421b, type: 3}
+  elementSymbolImage: {fileID: 1000000000000000033}
+  fireSymbolSprite: {fileID: 21300000, guid: 0566d5c5cfb8c124ab936d21b0829d19, type: 3}
+  waterSymbolSprite: {fileID: 21300000, guid: ed09539f8cf30984f87c6f3ef5a1d78e, type: 3}
+  earthSymbolSprite: {fileID: 21300000, guid: 1ac2af5511b967547a29c5476216d161, type: 3}
+  airSymbolSprite: {fileID: 21300000, guid: 9a15356f5b8fba14ea9726cb98a4e95a, type: 3}
+  lightSymbolSprite: {fileID: 21300000, guid: f0546d3284349b34b9b94845838cfc9c, type: 3}
+  darkSymbolSprite: {fileID: 21300000, guid: f06a18ae9b8651c4db04aa3c7272d249, type: 3}
+  rarityGlowImage: {fileID: 0}

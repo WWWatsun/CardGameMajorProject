@@ -6,6 +6,7 @@ using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
+using Game.Presentation.UI;
 
 namespace Game.DeckBuilder.UI
 {
@@ -36,6 +37,7 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private GameObject cardsScrollView;
         [SerializeField] private Transform cardsGridContainer;
         [SerializeField] private DeckBuilderCardThumbnailUI cardThumbnailPrefab;
+        [SerializeField] private CardDisplayUI cardVisualPrefab;
 
         [Header("Shared Header & Filters")]
         [SerializeField] private TextMeshProUGUI headerCountText;
@@ -404,23 +406,14 @@ namespace Game.DeckBuilder.UI
                 }
             }
 
-            if (_database.AllCards != null && cardThumbnailPrefab != null && cardsGridContainer != null)
+            if (_database.AllCards != null && (cardThumbnailPrefab != null || cardVisualPrefab != null) && cardsGridContainer != null)
             {
                 for (int i = 0; i < _database.AllCards.Count; i++)
                 {
                     var card = _database.AllCards[i];
                     if (card == null) continue;
 
-                    var thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
-                    thumb.Setup(card);
-                    thumb.OnLeftClicked += HandleCardLeftClicked;
-                    thumb.OnRightClicked += HandleCardRightClicked;
-                    thumb.OnHovered += HandleCardHovered;
-                    thumb.OnUnhovered += HandleCardUnhovered;
-                    thumb.OnDragStarted += HandleThumbDragStarted;
-                    thumb.OnDragging += HandleThumbDragging;
-                    thumb.OnDragEnded += HandleThumbDragEnded;
-                    _cardPool.Add(thumb);
+                    CreateThumbnailInstance(card);
                 }
             }
 
@@ -461,20 +454,38 @@ namespace Game.DeckBuilder.UI
                     }
                 }
 
-                if (!alreadyInPool && cardThumbnailPrefab != null && cardsGridContainer != null)
+                if (!alreadyInPool && (cardThumbnailPrefab != null || cardVisualPrefab != null) && cardsGridContainer != null)
                 {
-                    var thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
-                    thumb.Setup(card);
-                    thumb.OnLeftClicked += HandleCardLeftClicked;
-                    thumb.OnRightClicked += HandleCardRightClicked;
-                    thumb.OnHovered += HandleCardHovered;
-                    thumb.OnUnhovered += HandleCardUnhovered;
-                    thumb.OnDragStarted += HandleThumbDragStarted;
-                    thumb.OnDragging += HandleThumbDragging;
-                    thumb.OnDragEnded += HandleThumbDragEnded;
-                    _cardPool.Add(thumb);
+                    CreateThumbnailInstance(card);
                 }
             }
+        }
+
+        private DeckBuilderCardThumbnailUI CreateThumbnailInstance(CardDataSO card)
+        {
+            DeckBuilderCardThumbnailUI thumb = null;
+            if (cardThumbnailPrefab != null)
+            {
+                thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
+            }
+            else if (cardVisualPrefab != null)
+            {
+                CardDisplayUI display = Instantiate(cardVisualPrefab, cardsGridContainer);
+                thumb = display.GetComponent<DeckBuilderCardThumbnailUI>() ?? display.gameObject.AddComponent<DeckBuilderCardThumbnailUI>();
+            }
+
+            if (thumb == null) return null;
+
+            thumb.Setup(card);
+            thumb.OnLeftClicked += HandleCardLeftClicked;
+            thumb.OnRightClicked += HandleCardRightClicked;
+            thumb.OnHovered += HandleCardHovered;
+            thumb.OnUnhovered += HandleCardUnhovered;
+            thumb.OnDragStarted += HandleThumbDragStarted;
+            thumb.OnDragging += HandleThumbDragging;
+            thumb.OnDragEnded += HandleThumbDragEnded;
+            _cardPool.Add(thumb);
+            return thumb;
         }
 
         private void ClearPools()

@@ -409,13 +409,19 @@ namespace Game.Editor
                 displayObj.name = "CardVisualDisplay";
                 SetStretch(displayObj.GetComponent<RectTransform>());
 
-                // Remove combat-specific CardVisualUI component if present
+                // Disable combat-specific CardVisualUI component on static menu instances
                 CardVisualUI combatUi = displayObj.GetComponent<CardVisualUI>();
-                if (combatUi != null) UnityEngine.Object.DestroyImmediate(combatUi);
+                if (combatUi != null) combatUi.enabled = false;
 
-                // Disable or remove CooldownOverlay
-                Transform cdOverlay = displayObj.transform.Find("CooldownOverlay");
+                // Ensure CooldownOverlay starts hidden
+                Transform cdOverlay = displayObj.transform.Find("ArtMask/CooldownOverlay") ?? displayObj.transform.Find("CooldownOverlay");
                 if (cdOverlay != null) cdOverlay.gameObject.SetActive(false);
+
+                CardDisplayUI existingDisplay = displayObj.GetComponent<CardDisplayUI>();
+                if (existingDisplay != null)
+                {
+                    return existingDisplay;
+                }
             }
             else
             {
@@ -423,20 +429,19 @@ namespace Game.Editor
                 SetStretch(displayObj.GetComponent<RectTransform>());
             }
 
-            CardDisplayUI displayUI = displayObj.GetComponent<CardDisplayUI>();
-            if (displayUI == null) displayUI = displayObj.AddComponent<CardDisplayUI>();
+            CardDisplayUI displayUI = displayObj.AddComponent<CardDisplayUI>();
 
-            // Find visual child bindings
+            // Fallback wiring if CardVisual.prefab did not already carry CardDisplayUI
             Image bgImg = displayObj.transform.Find("Background")?.GetComponent<Image>();
             Image borderImg = displayObj.transform.Find("BorderFrame")?.GetComponent<Image>();
             Transform inner = displayObj.transform.Find("BorderFrame/InnerBackground");
-            Image artworkImg = inner?.Find("Artwork")?.GetComponent<Image>();
-            TextMeshProUGUI titleTxt = inner?.Find("TitleText")?.GetComponent<TextMeshProUGUI>();
+            Image artworkImg = (displayObj.transform.Find("ArtMask/Artwork") ?? inner?.Find("Artwork"))?.GetComponent<Image>();
+            TextMeshProUGUI titleTxt = (displayObj.transform.Find("TitleText") ?? inner?.Find("TitleText"))?.GetComponent<TextMeshProUGUI>();
             Transform typeBadge = inner?.Find("TypeBadge");
             Image typeBadgeBg = typeBadge?.GetComponent<Image>();
             TextMeshProUGUI typeBadgeTxt = typeBadge?.Find("BadgeText")?.GetComponent<TextMeshProUGUI>();
-            TextMeshProUGUI descTxt = inner?.Find("DescriptionText")?.GetComponent<TextMeshProUGUI>();
-            TextMeshProUGUI icdTxt = inner?.Find("InitialCooldownBadge/IcdText")?.GetComponent<TextMeshProUGUI>();
+            TextMeshProUGUI descTxt = (displayObj.transform.Find("TextBackground/DescriptionText") ?? inner?.Find("DescriptionText"))?.GetComponent<TextMeshProUGUI>();
+            TextMeshProUGUI icdTxt = (displayObj.transform.Find("HeaderBadge/InitialCooldownBadge/IcdText") ?? inner?.Find("InitialCooldownBadge/IcdText"))?.GetComponent<TextMeshProUGUI>();
             Image readyGlow = displayObj.transform.Find("ReadyGlow")?.GetComponent<Image>();
 
             SerializedObject dSo = new SerializedObject(displayUI);

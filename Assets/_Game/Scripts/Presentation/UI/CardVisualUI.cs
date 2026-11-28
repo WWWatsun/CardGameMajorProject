@@ -88,6 +88,16 @@ namespace Game.Presentation.UI
             }
         }
 
+        private void Start()
+        {
+            // Prevent combat hand pointer handlers from intercepting events when CardVisual.prefab
+            // is used statically (e.g. Pack Opening or Deck Builder).
+            if (_runtimeCard == null && _handVisual == null)
+            {
+                enabled = false;
+            }
+        }
+
         private void OnDestroy()
         {
             KillAllTweens();
@@ -107,70 +117,72 @@ namespace Game.Presentation.UI
                 return;
             }
 
+            enabled = true;
             var data = _runtimeCard.Data;
 
-            // Set Title
-            if (titleText != null)
+            if (TryGetComponent<CardDisplayUI>(out var displayUI))
             {
-                titleText.text = data.CardName;
+                displayUI.SetCardData(data);
             }
-
-            // Set Description
-            if (descriptionText != null)
+            else
             {
-                descriptionText.text = data.Description;
-            }
-
-            // Set Type / Element badge
-            if (typeBadgeText != null)
-            {
-                typeBadgeText.text = $"{data.Element} {data.Type}";
-            }
-
-            // Set Initial Cooldown label
-            if (initialCooldownBadgeText != null)
-            {
-                initialCooldownBadgeText.text = $"{data.InitialCooldown:F1}";
-            }
-
-            // Set Artwork
-            if (artworkImage != null)
-            {
-                if (data.CardArtwork != null)
+                // Fallback when CardVisualUI is used standalone without CardDisplayUI
+                if (titleText != null)
                 {
-                    artworkImage.sprite = data.CardArtwork;
-                    artworkImage.color = Color.white;
-                    artworkImage.enabled = true;
+                    titleText.text = data.CardName;
                 }
-                else
+
+                if (descriptionText != null)
                 {
-                    // Fallback procedural tint based on Element
-                    artworkImage.sprite = null;
-                    artworkImage.color = GetElementColor(data.Element);
-                    artworkImage.enabled = true;
+                    descriptionText.text = data.Description;
                 }
+
+                if (typeBadgeText != null)
+                {
+                    typeBadgeText.text = $"{data.Element} {data.Type}";
+                }
+
+                if (initialCooldownBadgeText != null)
+                {
+                    initialCooldownBadgeText.text = $"{data.InitialCooldown:F1}";
+                }
+
+                if (artworkImage != null)
+                {
+                    if (data.CardArtwork != null)
+                    {
+                        artworkImage.sprite = data.CardArtwork;
+                        artworkImage.color = Color.white;
+                        artworkImage.enabled = true;
+                    }
+                    else
+                    {
+                        artworkImage.sprite = null;
+                        artworkImage.color = GetElementColor(data.Element);
+                        artworkImage.enabled = true;
+                    }
+                }
+
+                Color elementColor = GetElementColor(data.Element);
+                Color rarityColor = GetRarityColor(data.Rarity);
+
+                if (backgroundImage != null)
+                {
+                    backgroundImage.color = elementColor;
+                }
+
+                if (frameBorderImage != null)
+                {
+                    frameBorderImage.color = rarityColor;
+                }
+
+                if (typeBadgeBackground != null)
+                {
+                    typeBadgeBackground.color = elementColor;
+                }
+
+                UpdateCardSymbols(data);
             }
-
-            // Theme colors based on Rarity and Element
-            Color elementColor = GetElementColor(data.Element);
-            Color rarityColor = GetRarityColor(data.Rarity);
-
-            if (backgroundImage != null)
-            {
-                backgroundImage.color = elementColor;
-            }
-
-            if (frameBorderImage != null)
-            {
-                frameBorderImage.color = rarityColor;
-            }
-
-            if (typeBadgeBackground != null)
-            {
-                typeBadgeBackground.color = elementColor;
-            }
-
-            UpdateCardSymbols(data);
 
             _wasReady = _runtimeCard.IsReady;
             UpdateVisualState(forceUpdate: true);
