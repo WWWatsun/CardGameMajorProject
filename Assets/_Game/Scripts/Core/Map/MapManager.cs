@@ -133,13 +133,28 @@ public class MapManager : MonoBehaviour
     {
         Debug.Log("<color=#ffd700><b>[MapManager] Entered Shop Node! Linking to Pack Opener...</b></color>");
         Game.Core.Deck.PlayerRunInventory.Instance?.EnsureInitializedWithStartingDeck();
+        Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance?.EnsureSystemsForActiveScene(initializeMap: false);
         Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance?.ResetRewardFlowFlag();
 
-        Game.Presentation.UI.ViewSystem.UIEventBus.ShowView("PackOpeningView", new Game.Presentation.UI.ViewSystem.Views.PackOpeningPayload
+        var payload = new Game.Presentation.UI.ViewSystem.Views.PackOpeningPayload
         {
             IsShop = true,
             Title = "CỬA HÀNG THẺ BÀI: MỞ GÓI BÀI!"
-        });
+        };
+
+        var uiMgr = Game.Presentation.UI.ViewSystem.UIViewManager.Instance != null
+            ? Game.Presentation.UI.ViewSystem.UIViewManager.Instance
+            : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.UIViewManager>();
+        if (uiMgr != null)
+        {
+            uiMgr.ShowView("PackOpeningView", payload);
+        }
+        else
+        {
+            Game.Presentation.UI.ViewSystem.UIEventBus.ShowView("PackOpeningView", payload);
+        }
+
+        MapSelectionUI.Instance?.StartBackgroundTimerSessionIfNotActive(30f);
     }
 
     public IEnumerator RestNodeCoroutine()
