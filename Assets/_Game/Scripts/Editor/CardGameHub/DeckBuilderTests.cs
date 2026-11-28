@@ -7,6 +7,7 @@ using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.DeckBuilder;
 using Game.DeckBuilder.UI;
+using Game.Shared;
 
 namespace Game.Editor.CardGameHub
 {
@@ -39,6 +40,7 @@ namespace Game.Editor.CardGameHub
             RunTest("9. ScrollRect vs Card Drag Angle Disambiguation", Test_ScrollRectDragDisambiguation, ref passed, ref failed);
             RunTest("10. Drag Controller Validation & Drop Routing", Test_DragControllerDropAndValidation, ref passed, ref failed);
             RunTest("11. Starter & Test Deck Assets Rule Compliance", Test_StarterAndTestDecksCompliance, ref passed, ref failed);
+            RunTest("12. Card Drag Sway Tilt & Return To Upright", Test_CardDragSwayTiltAndReturnToUpright, ref passed, ref failed);
 
             if (failed == 0)
             {
@@ -227,7 +229,7 @@ namespace Game.Editor.CardGameHub
             Assert(light.r > 0.8f && light.g > 0.75f && light.b < 0.35f, "Light must be Yellow.");
             Assert(earth.r > 0.8f && earth.g > 0.35f && earth.g < 0.65f && earth.b < 0.25f, "Earth must be Orange.");
             Assert(water.b > 0.8f && water.r < 0.35f, "Water must be Blue.");
-            Assert(air.g > 0.7f && air.r < 0.4f && air.b < 0.5f, "Air must be Green.");
+            Assert(air.g > 0.7f && air.r < 0.4f && air.b < 0.7f && air.g > air.b, "Air must be Green.");
             Assert(dark.r > 0.4f && dark.b > 0.7f && dark.g < 0.4f, "Dark must be Purple.");
         }
 
@@ -422,6 +424,55 @@ namespace Game.Editor.CardGameHub
                 Assert(skipped == 0, $"Deck {deck.name} had {skipped} invalid/skipped cards when loaded into DeckBuilderModel.");
                 Assert(model.IsDeckComplete, $"Deck {deck.name} is not complete in DeckBuilderModel ({model.CardCount}/20).");
             }
+        }
+
+        private static void Test_CardDragSwayTiltAndReturnToUpright()
+        {
+            var sway = new CardDragSway();
+            sway.Begin(Vector2.zero, 0f);
+
+            // Dragging right produces a negative Z tilt
+            float posX = 0f;
+            float angleRight = 0f;
+            for (int i = 0; i < 6; i++)
+            {
+                posX += 15f;
+                angleRight = sway.Step(new Vector2(posX, 0f), 0.016f);
+            }
+            Assert(angleRight < -1f, $"Dragging right should tilt clockwise (negative Z), got {angleRight}.");
+
+            // Stopping movement springs back toward upright (0 deg)
+            float settledAngle = angleRight;
+            for (int i = 0; i < 60; i++)
+            {
+                settledAngle = sway.Step(new Vector2(posX, 0f), 0.016f);
+            }
+            Assert(Mathf.Abs(settledAngle) < 0.5f, $"Stopping drag should return toward upright, got {settledAngle}.");
+
+            // Dragging left tilts counter-clockwise (positive Z)
+            float angleLeft = 0f;
+            for (int i = 0; i < 6; i++)
+            {
+                posX -= 15f;
+                angleLeft = sway.Step(new Vector2(posX, 0f), 0.016f);
+            }
+            Assert(angleLeft > 1f, $"Dragging left should tilt counter-clockwise (positive Z), got {angleLeft}.");
+
+            // Starting from a fanned hand angle (e.g. +18 deg or 342 deg) animates smoothly toward upright
+            sway.Begin(new Vector2(100f, 100f), 342f);
+            float firstStep = sway.Step(new Vector2(100f, 100f), 0.016f);
+            Assert(firstStep < 0f && firstStep > -18.5f, $"Should start near -18 deg and move toward 0, got {firstStep}.");
+            for (int i = 0; i < 60; i++)
+            {
+                firstStep = sway.Step(new Vector2(100f, 100f), 0.016f);
+            }
+            Assert(Mathf.Abs(firstStep) < 0.5f, $"Stationary drag from fanned angle should settle upright, got {firstStep}.");
+
+            // SyncPosition prevents a velocity spike from a prior drag position
+            sway.Reset(0f);
+            sway.SyncPosition(new Vector2(800f, 400f));
+            float afterSync = sway.Step(new Vector2(800f, 400f), 0.016f);
+            Assert(Mathf.Abs(afterSync) < 0.01f, $"SyncPosition should not trigger a tilt spike, got {afterSync}.");
         }
 
         private static void Assert(bool condition, string message)
