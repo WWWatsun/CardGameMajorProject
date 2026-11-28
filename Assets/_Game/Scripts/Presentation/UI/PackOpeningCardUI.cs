@@ -271,10 +271,10 @@ namespace Game.Presentation.UI
             var badgeObj = new GameObject("AcquisitionBadge", typeof(RectTransform), typeof(Image));
             badgeObj.transform.SetParent(targetParent, false);
             var rt = badgeObj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(8f, -8f);
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 8f);
             rt.sizeDelta = new Vector2(78f, 26f);
 
             acquisitionBadgeBg = badgeObj.GetComponent<Image>();

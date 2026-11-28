@@ -48,6 +48,18 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private Image acquisitionBadgeBg;
         [SerializeField] private TextMeshProUGUI acquisitionBadgeText;
 
+        [Header("Card Frame Symbols")]
+        [SerializeField] private Image cardTypeSymbolImage;
+        [SerializeField] private Sprite attackSymbolSprite;
+        [SerializeField] private Sprite defendSymbolSprite;
+        [SerializeField] private Image elementSymbolImage;
+        [SerializeField] private Sprite fireSymbolSprite;
+        [SerializeField] private Sprite waterSymbolSprite;
+        [SerializeField] private Sprite earthSymbolSprite;
+        [SerializeField] private Sprite airSymbolSprite;
+        [SerializeField] private Sprite lightSymbolSprite;
+        [SerializeField] private Sprite darkSymbolSprite;
+
         private readonly ScrollRectDragForwarder _scrollForwarder = new ScrollRectDragForwarder();
         private CanvasGroup _canvasGroup;
         private ScrollRect _parentScrollRect;
@@ -119,9 +131,37 @@ namespace Game.DeckBuilder.UI
                 nameText.text = _card.CardName;
             }
 
+            if (backgroundImage != null)
+            {
+                backgroundImage.color = elementColor;
+            }
+
             if (frameBorderImage != null)
             {
                 frameBorderImage.color = rarityColor;
+            }
+
+            if (cardTypeSymbolImage != null)
+            {
+                Sprite typeSprite = _card.Type == CardType.Attack ? attackSymbolSprite : defendSymbolSprite;
+                cardTypeSymbolImage.sprite = typeSprite;
+                cardTypeSymbolImage.enabled = typeSprite != null;
+            }
+
+            if (elementSymbolImage != null)
+            {
+                Sprite elemSprite = _card.Element switch
+                {
+                    ElementType.Fire => fireSymbolSprite,
+                    ElementType.Water => waterSymbolSprite,
+                    ElementType.Earth => earthSymbolSprite,
+                    ElementType.Air => airSymbolSprite,
+                    ElementType.Light => lightSymbolSprite,
+                    ElementType.Dark => darkSymbolSprite,
+                    _ => null
+                };
+                elementSymbolImage.sprite = elemSprite;
+                elementSymbolImage.enabled = elemSprite != null;
             }
 
             if (elementStripImage != null)
@@ -148,7 +188,7 @@ namespace Game.DeckBuilder.UI
 
             if (cooldownBadgeText != null)
             {
-                cooldownBadgeText.text = $"{_card.InitialCooldown:0.#}s";
+                cooldownBadgeText.text = $"{_card.InitialCooldown:F1}";
             }
 
             if (artworkImage != null)
@@ -210,19 +250,19 @@ namespace Game.DeckBuilder.UI
             {
                 showOverlay = true;
                 overlayMsg = "WRONG COLOR";
-                targetAlpha = 0.45f;
+                targetAlpha = 0.6f;
             }
             else if (copyCount >= maxCopies)
             {
                 showOverlay = true;
                 overlayMsg = "MAX 3/3";
-                targetAlpha = 0.68f;
+                targetAlpha = 1f;
             }
             else if (isDeckFull)
             {
                 showOverlay = true;
                 overlayMsg = "DECK FULL";
-                targetAlpha = 0.68f;
+                targetAlpha = 1f;
             }
 
             if (statusOverlay != null)
@@ -355,8 +395,8 @@ namespace Game.DeckBuilder.UI
         {
             if (acquisitionBadge != null) return;
 
-            Transform parentTf = transform.Find("Background") ?? transform;
-            var existing = parentTf.Find("AcquisitionBadge") ?? transform.Find("AcquisitionBadge");
+            Transform parentTf = transform;
+            var existing = parentTf.Find("AcquisitionBadge");
             if (existing != null)
             {
                 acquisitionBadge = existing.gameObject;
@@ -368,10 +408,10 @@ namespace Game.DeckBuilder.UI
             var badgeObj = new GameObject("AcquisitionBadge", typeof(RectTransform), typeof(Image));
             badgeObj.transform.SetParent(parentTf, false);
             var rt = badgeObj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(5f, -11f);
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-6f, -6f);
             rt.sizeDelta = new Vector2(56f, 20f);
 
             acquisitionBadgeBg = badgeObj.GetComponent<Image>();
