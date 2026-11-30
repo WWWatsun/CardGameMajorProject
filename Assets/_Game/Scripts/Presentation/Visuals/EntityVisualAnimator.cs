@@ -5,6 +5,7 @@ using Game.Core.Combat;
 using Game.Core.Interfaces;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
+using Game.Presentation.UI;
 
 namespace Game.Presentation.Visuals
 {
@@ -29,6 +30,12 @@ namespace Game.Presentation.Visuals
         [SerializeField] private float castDuration = 0.35f;
         [SerializeField] private Color hitColor = new Color(1f, 0.3f, 0.3f, 1f);
 
+        [Header("Damage Popup")]
+        [SerializeField] private DamagePopup damagePopupPrefab;
+        [SerializeField] private Vector3 damagePopupOffset = new Vector3(0f, 1.1f, 0f);
+        [SerializeField] private Color defaultDamageColor = new Color(1f, 0.85f, 0.25f, 1f);
+        [SerializeField] private Color shieldDamageColor = new Color(0.7f, 0.7f, 0.75f, 1f);
+
         private Vector3 _initialLocalPosition;
         private Vector3 _initialScale;
         private Color _initialColor;
@@ -37,6 +44,8 @@ namespace Game.Presentation.Visuals
         private Tween _colorTween;
         private bool _isPlayingCastTween = false;
         private float _lastCastAnimTime = -10f;
+        private int _lastKnownHp;
+        private int _lastKnownShield;
         private bool HasValidAnimator => animator != null && animator.runtimeAnimatorController != null;
 
         public bool RecentlyPlayedCastAnimation(float windowSeconds = 0.25f) => (Time.unscaledTime - _lastCastAnimTime) <= windowSeconds;
@@ -95,6 +104,10 @@ namespace Game.Presentation.Visuals
         {
             if (_combatEntity != null)
             {
+                _lastKnownHp = _combatEntity.CurrentHp;
+                _lastKnownShield = _combatEntity.CurrentShield;
+                _combatEntity.OnHealthChanged += HandleHealthChanged;
+                _combatEntity.OnShieldChanged += HandleShieldChanged;
                 _combatEntity.OnDamageTaken += HandleDamageTaken;
                 _combatEntity.OnDeath += HandleDeath;
             }
@@ -131,6 +144,8 @@ namespace Game.Presentation.Visuals
         {
             if (_combatEntity != null)
             {
+                _combatEntity.OnHealthChanged -= HandleHealthChanged;
+                _combatEntity.OnShieldChanged -= HandleShieldChanged;
                 _combatEntity.OnDamageTaken -= HandleDamageTaken;
                 _combatEntity.OnDeath -= HandleDeath;
             }
@@ -175,9 +190,42 @@ namespace Game.Presentation.Visuals
             PlayBossAoeAnimation();
         }
 
+        private void HandleHealthChanged(int current, int max)
+        {
+            _lastKnownHp = current;
+        }
+
+        private void HandleShieldChanged(int newShield)
+        {
+            int shieldLost = _lastKnownShield - newShield;
+            _lastKnownShield = newShield;
+
+            if (shieldLost > 0)
+            {
+                SpawnDamagePopup(shieldLost, isShieldDamage: true);
+            }
+        }
+
         private void HandleDamageTaken(DamageInfo info)
         {
             PlayHitReaction();
+
+            if (_combatEntity == null) return;
+
+            int hpLost = Mathf.Max(0, _lastKnownHp - _combatEntity.CurrentHp);
+            _lastKnownHp = _combatEntity.CurrentHp;
+
+            if (hpLost > 0)
+            {
+                SpawnDamagePopup(hpLost, isShieldDamage: false);
+            }
+        }
+
+        private void SpawnDamagePopup(int amount, bool isShieldDamage)
+        {
+            Vector3 jitter = new Vector3(Random.Range(-0.25f, 0.25f), isShieldDamage ? 0.2f : 0f, 0f);
+            Color tint = isShieldDamage ? shieldDamageColor : defaultDamageColor;
+            DamagePopup.Spawn(damagePopupPrefab, transform.position + damagePopupOffset + jitter, amount, tint);
         }
 
         private void HandleDeath()

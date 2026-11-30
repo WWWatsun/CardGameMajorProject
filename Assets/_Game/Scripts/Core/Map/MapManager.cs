@@ -125,7 +125,8 @@ public class MapManager : MonoBehaviour
         }
         else
         {
-            StartCoroutine(DelayOpenMap());
+            //StartCoroutine(DelayOpenMap());
+            HandleSecretNodeSelection();
         }
     }
 
@@ -155,6 +156,33 @@ public class MapManager : MonoBehaviour
         }
 
         MapSelectionUI.Instance?.StartBackgroundTimerSessionIfNotActive(30f);
+    }
+
+    void HandleSecretNodeSelection()
+    {
+        int roll = Random.Range(1, 100);
+        if (roll <= 40)
+        {
+            // Summon Normal wave
+            var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+            waveMgr?.SummonEnemy(EnemyTier.Creep);
+        }
+        else if (roll <= 65)
+        {
+            // Summon Elite wave
+            var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+            waveMgr?.SummonEnemy(EnemyTier.EliteCreep);
+        }
+        else if(roll <= 80)
+        {
+            //Rest
+            StartCoroutine(RestNodeCoroutine());
+            StartCoroutine(DelayOpenMap());
+        }
+        else
+        {
+            HandleShopNodeSelection();
+        }
     }
 
     public IEnumerator RestNodeCoroutine()
