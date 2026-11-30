@@ -5,6 +5,28 @@ using Game.Core.Cards;
 
 namespace Game.Core.Deck
 {
+    public enum CardPackAcquisitionStatus
+    {
+        None = 0,
+        New = 1,        // Card was not owned before the last pack opening session
+        MoreCopies = 2  // Card was already owned before the last pack opening session, and received more copies
+    }
+
+    [System.Serializable]
+    public class PackOpeningSessionResult
+    {
+        // Unique card key -> acquisition status (New or MoreCopies)
+        public Dictionary<string, CardPackAcquisitionStatus> CardStatuses = new Dictionary<string, CardPackAcquisitionStatus>(StringComparer.OrdinalIgnoreCase);
+        // Unique card key -> number of copies gained in this session
+        public Dictionary<string, int> CopiesGained = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // Ordered per-slot acquisition status (matches the 5 rolled cards order)
+        public List<CardPackAcquisitionStatus> SlotStatuses = new List<CardPackAcquisitionStatus>();
+        // Ordered per-slot copies gained
+        public List<int> SlotCopiesGained = new List<int>();
+        // Ordered list of rolled cards in this session
+        public List<CardDataSO> RolledCards = new List<CardDataSO>();
+    }
+
     /// <summary>
     /// Tracks cards unlocked/collected by the local player during a combat run.
     /// Initialized with the player's starting deck (from SelectedDeckHolder).
@@ -35,15 +57,16 @@ namespace Game.Core.Deck
 
         private readonly Dictionary<string, int> _ownedCardCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly List<CardDataSO> _inventoryCards = new List<CardDataSO>();
-        private readonly HashSet<string> _newlyAcquiredCardKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private PackOpeningSessionResult _lastPackSession = null;
         private bool _isInitialized = false;
 
         public bool IsActive => _isInitialized;
         public bool IsInitialized => _isInitialized;
-        public bool HasNewCards => _newlyAcquiredCardKeys.Count > 0;
+        public bool HasNewCards => _lastPackSession != null && _lastPackSession.CardStatuses.Count > 0;
         public IReadOnlyList<CardDataSO> InventoryCards => _inventoryCards;
         public IReadOnlyDictionary<string, int> OwnedCardCounts => _ownedCardCounts;
         public int TotalOwnedCount => _inventoryCards.Count;
+        public PackOpeningSessionResult LastPackSession => _lastPackSession;
 
         public event Action OnInventoryUpdated;
 
@@ -146,7 +169,7 @@ namespace Game.Core.Deck
         {
             _ownedCardCounts.Clear();
             _inventoryCards.Clear();
-            _newlyAcquiredCardKeys.Clear();
+            _lastPackSession = null;
 
             if (startingCards != null)
             {
@@ -165,7 +188,149 @@ namespace Game.Core.Deck
         }
 
         /// <summary>
+        /// Returns the acquisition status of a card from the latest pack opening session (New, MoreCopies, or None).
+        /// </summary>
+        public CardPackAcquisitionStatus GetLastSessionCardStatus(CardDataSO card)
+        {
+            if (card == null || _lastPackSession == null) return CardPackAcquisitionStatus.None;
+            return GetLastSessionCardStatus(GetCardKey(card));
+        }
+
+        /// <summary>
+        /// Returns the acquisition status of a card key from the latest pack opening session.
+        /// </summary>
+        public CardPackAcquisitionStatus GetLastSessionCardStatus(string cardKey)
+        {
+            if (string.IsNullOrEmpty(cardKey) || _lastPackSession == null) return CardPackAcquisitionStatus.None;
+            return _lastPackSession.CardStatuses.TryGetValue(cardKey, out var status) ? status : CardPackAcquisitionStatus.None;
+        }
+
+        /// <summary>
+        /// Returns how many copies of this card were gained in the latest pack opening session.
+        /// </summary>
+        public int GetLastSessionCopiesGained(CardDataSO card)
+        {
+            if (card == null || _lastPackSession == null) return 0;
+            string key = GetCardKey(card);
+            return _lastPackSession.CopiesGained.TryGetValue(key, out int count) ? count : 0;
+        }
+
+        /// <summary>
+        /// Analyzes newly rolled pack cards against current inventory to determine which cards/slots are New or MoreCopies.
+        /// Does NOT modify the inventory until CommitPackOpeningSession is called.
+        /// </summary>
+        public PackOpeningSessionResult CreatePackOpeningSession(IReadOnlyList<CardDataSO> rolledCards)
+        {
+            if (!_isInitialized)
+            {
+                EnsureInitializedWithStartingDeck();
+            }
+
+            var session = new PackOpeningSessionResult();
+            if (rolledCards == null || rolledCards.Count == 0) return session;
+
+            session.RolledCards.AddRange(rolledCards);
+
+            // Simulate owned counts during the pack to differentiate 1st new roll vs subsequent duplicates in the same pack
+            var tempOwned = new Dictionary<string, int>(_ownedCardCounts, StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < rolledCards.Count; i++)
+            {
+                var card = rolledCards[i];
+                if (card == null)
+                {
+                    session.SlotStatuses.Add(CardPackAcquisitionStatus.None);
+                    session.SlotCopiesGained.Add(0);
+                    continue;
+                }
+
+                string key = GetCardKey(card);
+                int baselineCount = _ownedCardCounts.TryGetValue(key, out int baseC) ? baseC : 0;
+                int currentSimCount = tempOwned.TryGetValue(key, out int simC) ? simC : 0;
+
+                // Slot status for the pack reveal screen:
+                // If player had 0 copies prior to this pack and this is the first one in the pack -> New
+                // Otherwise (had copies prior or already rolled one in this pack) -> MoreCopies
+                CardPackAcquisitionStatus slotStatus = (currentSimCount == 0)
+                    ? CardPackAcquisitionStatus.New
+                    : CardPackAcquisitionStatus.MoreCopies;
+
+                session.SlotStatuses.Add(slotStatus);
+                session.SlotCopiesGained.Add(1);
+                tempOwned[key] = currentSimCount + 1;
+
+                // Session overall status for DeckBuilder thumbnail:
+                // If the player did not own this card before this pack, it's New!
+                // If the player already owned copies before this pack, it's MoreCopies!
+                if (baselineCount == 0)
+                {
+                    session.CardStatuses[key] = CardPackAcquisitionStatus.New;
+                }
+                else
+                {
+                    session.CardStatuses[key] = CardPackAcquisitionStatus.MoreCopies;
+                }
+
+                if (session.CopiesGained.TryGetValue(key, out int gained))
+                {
+                    session.CopiesGained[key] = gained + 1;
+                }
+                else
+                {
+                    session.CopiesGained[key] = 1;
+                }
+            }
+
+            // Populate exact total copies gained per slot for this pack session
+            for (int i = 0; i < rolledCards.Count; i++)
+            {
+                var card = rolledCards[i];
+                if (card != null)
+                {
+                    string key = GetCardKey(card);
+                    if (session.CopiesGained.TryGetValue(key, out int totalGained))
+                    {
+                        session.SlotCopiesGained[i] = totalGained;
+                    }
+                }
+            }
+
+            return session;
+        }
+
+        /// <summary>
+        /// Commits the pack opening session, permanently adding cards to inventory and saving
+        /// this session as the ONLY active LastPackSession (overwriting any previous session).
+        /// </summary>
+        public void CommitPackOpeningSession(PackOpeningSessionResult session, IReadOnlyList<CardDataSO> cardsToAdd = null)
+        {
+            if (!_isInitialized)
+            {
+                EnsureInitializedWithStartingDeck();
+            }
+
+            var cards = cardsToAdd ?? session?.RolledCards;
+            if (cards != null)
+            {
+                foreach (var card in cards)
+                {
+                    if (card != null)
+                    {
+                        AddCardInternal(card);
+                    }
+                }
+            }
+
+            // Crucial: ONLY store the latest session, replacing any previous session!
+            _lastPackSession = session;
+            _isInitialized = true;
+            Debug.Log($"<color=#55ff88>[PlayerRunInventory] Committed pack opening session with {cards?.Count ?? 0} cards. Total owned: {_inventoryCards.Count}.</color>");
+            OnInventoryUpdated?.Invoke();
+        }
+
+        /// <summary>
         /// Adds newly opened cards from a booster pack into the local player's inventory.
+        /// Automatically computes and commits a pack opening session if one was not already created.
         /// </summary>
         public void AddCards(IEnumerable<CardDataSO> newCards, bool markAsNew = true)
         {
@@ -176,23 +341,27 @@ namespace Game.Core.Deck
 
             if (newCards == null) return;
 
-            int addedCount = 0;
-            foreach (var card in newCards)
+            var cardsList = newCards as IReadOnlyList<CardDataSO> ?? new List<CardDataSO>(newCards);
+            if (markAsNew)
             {
-                if (card != null)
-                {
-                    AddCardInternal(card);
-                    if (markAsNew)
-                    {
-                        _newlyAcquiredCardKeys.Add(GetCardKey(card));
-                    }
-                    addedCount++;
-                }
+                var session = CreatePackOpeningSession(cardsList);
+                CommitPackOpeningSession(session, cardsList);
             }
-
-            _isInitialized = true;
-            Debug.Log($"<color=#55ff88>[PlayerRunInventory] Added {addedCount} cards from booster pack. Total owned: {_inventoryCards.Count} cards.</color>");
-            OnInventoryUpdated?.Invoke();
+            else
+            {
+                int addedCount = 0;
+                foreach (var card in cardsList)
+                {
+                    if (card != null)
+                    {
+                        AddCardInternal(card);
+                        addedCount++;
+                    }
+                }
+                _isInitialized = true;
+                Debug.Log($"<color=#55ff88>[PlayerRunInventory] Added {addedCount} cards. Total owned: {_inventoryCards.Count} cards.</color>");
+                OnInventoryUpdated?.Invoke();
+            }
         }
 
         /// <summary>
@@ -200,32 +369,21 @@ namespace Game.Core.Deck
         /// </summary>
         public void AddCard(CardDataSO card, bool markAsNew = true)
         {
-            if (!_isInitialized)
-            {
-                EnsureInitializedWithStartingDeck();
-            }
-
             if (card == null) return;
-            AddCardInternal(card);
-            if (markAsNew)
-            {
-                _newlyAcquiredCardKeys.Add(GetCardKey(card));
-            }
-            _isInitialized = true;
-            OnInventoryUpdated?.Invoke();
+            AddCards(new[] { card }, markAsNew);
         }
 
-        public bool IsCardNew(CardDataSO card) => card != null && IsCardNew(GetCardKey(card));
+        public bool IsCardNew(CardDataSO card) => GetLastSessionCardStatus(card) == CardPackAcquisitionStatus.New;
 
-        public bool IsCardNew(string cardKey) => !string.IsNullOrEmpty(cardKey) && _newlyAcquiredCardKeys.Contains(cardKey);
+        public bool IsCardNew(string cardKey) => GetLastSessionCardStatus(cardKey) == CardPackAcquisitionStatus.New;
 
         /// <summary>
-        /// Clears all NEW card markers (e.g. when advancing to a new map node).
+        /// Clears all NEW / +copy card markers (e.g. when advancing to a new map node).
         /// </summary>
         public void ClearNewCardMarkers()
         {
-            if (_newlyAcquiredCardKeys.Count == 0) return;
-            _newlyAcquiredCardKeys.Clear();
+            if (_lastPackSession == null) return;
+            _lastPackSession = null;
             OnInventoryUpdated?.Invoke();
         }
 
@@ -313,7 +471,7 @@ namespace Game.Core.Deck
         {
             _ownedCardCounts.Clear();
             _inventoryCards.Clear();
-            _newlyAcquiredCardKeys.Clear();
+            _lastPackSession = null;
             _isInitialized = false;
             OnInventoryUpdated?.Invoke();
         }

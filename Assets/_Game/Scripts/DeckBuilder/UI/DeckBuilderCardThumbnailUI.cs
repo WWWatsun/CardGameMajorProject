@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
+using Game.Core.Deck;
 
 namespace Game.DeckBuilder.UI
 {
@@ -41,6 +42,11 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private TextMeshProUGUI statusOverlayText;
         [SerializeField] private Image hoverHighlight;
         [SerializeField] private GameObject newBadge;
+
+        [Header("Acquisition Status Badge")]
+        [SerializeField] private GameObject acquisitionBadge;
+        [SerializeField] private Image acquisitionBadgeBg;
+        [SerializeField] private TextMeshProUGUI acquisitionBadgeText;
 
         private readonly ScrollRectDragForwarder _scrollForwarder = new ScrollRectDragForwarder();
         private CanvasGroup _canvasGroup;
@@ -305,6 +311,87 @@ namespace Game.DeckBuilder.UI
                 hoverHighlight.gameObject.SetActive(false);
             }
             ApplyCanvasAlpha();
+        }
+
+        public void SetAcquisitionStatus(CardPackAcquisitionStatus status, int copiesGained = 1)
+        {
+            EnsureAcquisitionBadge();
+            if (acquisitionBadge == null) return;
+
+            if (status == CardPackAcquisitionStatus.None)
+            {
+                acquisitionBadge.SetActive(false);
+                return;
+            }
+
+            acquisitionBadge.SetActive(true);
+            if (status == CardPackAcquisitionStatus.New)
+            {
+                if (acquisitionBadgeBg != null)
+                {
+                    acquisitionBadgeBg.color = new Color(0.96f, 0.74f, 0.15f, 0.98f);
+                }
+                if (acquisitionBadgeText != null)
+                {
+                    acquisitionBadgeText.text = "NEW";
+                    acquisitionBadgeText.color = new Color(0.10f, 0.11f, 0.15f, 1f);
+                }
+            }
+            else if (status == CardPackAcquisitionStatus.MoreCopies)
+            {
+                if (acquisitionBadgeBg != null)
+                {
+                    acquisitionBadgeBg.color = new Color(0.15f, 0.68f, 0.38f, 0.98f);
+                }
+                if (acquisitionBadgeText != null)
+                {
+                    acquisitionBadgeText.text = $"+{Mathf.Max(1, copiesGained)}";
+                    acquisitionBadgeText.color = Color.white;
+                }
+            }
+        }
+
+        private void EnsureAcquisitionBadge()
+        {
+            if (acquisitionBadge != null) return;
+
+            Transform parentTf = transform.Find("Background") ?? transform;
+            var existing = parentTf.Find("AcquisitionBadge") ?? transform.Find("AcquisitionBadge");
+            if (existing != null)
+            {
+                acquisitionBadge = existing.gameObject;
+                acquisitionBadgeBg = existing.GetComponent<Image>();
+                acquisitionBadgeText = existing.GetComponentInChildren<TextMeshProUGUI>(true);
+                return;
+            }
+
+            var badgeObj = new GameObject("AcquisitionBadge", typeof(RectTransform), typeof(Image));
+            badgeObj.transform.SetParent(parentTf, false);
+            var rt = badgeObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(5f, -11f);
+            rt.sizeDelta = new Vector2(56f, 20f);
+
+            acquisitionBadgeBg = badgeObj.GetComponent<Image>();
+            acquisitionBadgeBg.raycastTarget = false;
+
+            var txtObj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            txtObj.transform.SetParent(badgeObj.transform, false);
+            var txtRt = txtObj.GetComponent<RectTransform>();
+            txtRt.anchorMin = Vector2.zero;
+            txtRt.anchorMax = Vector2.one;
+            txtRt.sizeDelta = Vector2.zero;
+
+            acquisitionBadgeText = txtObj.GetComponent<TextMeshProUGUI>();
+            acquisitionBadgeText.fontSize = 11;
+            acquisitionBadgeText.fontStyle = FontStyles.Bold;
+            acquisitionBadgeText.alignment = TextAlignmentOptions.Center;
+            acquisitionBadgeText.raycastTarget = false;
+
+            acquisitionBadge = badgeObj;
+            acquisitionBadge.SetActive(false);
         }
 
         private void ApplyCanvasAlpha()

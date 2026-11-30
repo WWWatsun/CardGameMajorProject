@@ -142,9 +142,26 @@ namespace Game.Gameplay.Combat
             }
         }
 
+        public bool ShouldTickLocally()
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null
+                && manager.IsHost
+                && manager.IsInCombatScene
+                && manager.HostSession != null
+                && manager.HostSession.IsSessionActive)
+            {
+                return false;
+            }
+            return true;
+        }
+
         private void Update()
         {
-            _deckSystem?.Update(Time.deltaTime);
+            if (ShouldTickLocally())
+            {
+                _deckSystem?.Update(Time.deltaTime);
+            }
         }
 
         private void HookDeckEvents()

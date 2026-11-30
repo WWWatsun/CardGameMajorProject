@@ -507,6 +507,25 @@ namespace Game.Editor
             hoverImg.raycastTarget = false;
             hoverObj.SetActive(false);
 
+            // Acquisition Badge (NEW / +COPY)
+            GameObject acqBadge = CreateUIElement("AcquisitionBadge", body.transform);
+            RectTransform acqRt = acqBadge.GetComponent<RectTransform>();
+            acqRt.anchorMin = new Vector2(0f, 1f);
+            acqRt.anchorMax = new Vector2(0f, 1f);
+            acqRt.pivot = new Vector2(0f, 1f);
+            acqRt.anchoredPosition = new Vector2(5f, -11f);
+            acqRt.sizeDelta = new Vector2(56f, 20f);
+            Image acqBg = acqBadge.AddComponent<Image>();
+            if (_uiSprite != null) acqBg.sprite = _uiSprite;
+            acqBg.type = Image.Type.Sliced;
+            acqBg.color = new Color(0.96f, 0.74f, 0.15f, 0.98f);
+            acqBg.raycastTarget = false;
+
+            TextMeshProUGUI acqTxt = CreateText("BadgeText", acqBadge.transform, "NEW", 11, FontStyles.Bold, new Color(0.1f, 0.11f, 0.15f, 1f));
+            SetStretch(acqTxt.rectTransform);
+            acqTxt.raycastTarget = false;
+            acqBadge.SetActive(false);
+
             DeckBuilderCardThumbnailUI comp = root.AddComponent<DeckBuilderCardThumbnailUI>();
             SerializedObject so = new SerializedObject(comp);
             so.FindProperty("backgroundImage").objectReferenceValue = bgImg;
@@ -525,6 +544,9 @@ namespace Game.Editor
             so.FindProperty("statusOverlay").objectReferenceValue = overlay;
             so.FindProperty("statusOverlayText").objectReferenceValue = overlayTxt;
             so.FindProperty("hoverHighlight").objectReferenceValue = hoverImg;
+            so.FindProperty("acquisitionBadge").objectReferenceValue = acqBadge;
+            so.FindProperty("acquisitionBadgeBg").objectReferenceValue = acqBg;
+            so.FindProperty("acquisitionBadgeText").objectReferenceValue = acqTxt;
             so.ApplyModifiedProperties();
 
             string path = $"{PrefabFolder}/DeckBuilderCardThumbnail.prefab";

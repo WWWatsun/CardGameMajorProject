@@ -165,6 +165,8 @@ namespace Game.Networking.Connection
             if (scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave"))
             {
                 _lastLocalSlotIndex = -1;
+                _pendingPlayedCardIds.Clear();
+                _enemies.Clear();
                 FindSceneReferencesIfMissing();
                 HookSceneEvents();
                 PositionAndColorLocalPlayer();

@@ -368,11 +368,33 @@ namespace Game.Editor
             SetStretch(frontDisplay.GetComponent<RectTransform>());
             frontDisplay.gameObject.SetActive(false); // starts face-down
 
+            // 4. Acquisition Badge
+            GameObject acqBadgeObj = CreateUIElement("AcquisitionBadge", frontDisplay.transform);
+            RectTransform acqRt = acqBadgeObj.GetComponent<RectTransform>();
+            acqRt.anchorMin = new Vector2(0f, 1f);
+            acqRt.anchorMax = new Vector2(0f, 1f);
+            acqRt.pivot = new Vector2(0f, 1f);
+            acqRt.anchoredPosition = new Vector2(8f, -8f);
+            acqRt.sizeDelta = new Vector2(78f, 26f);
+            Image acqBg = acqBadgeObj.AddComponent<Image>();
+            if (uiSprite != null) acqBg.sprite = uiSprite;
+            acqBg.type = Image.Type.Sliced;
+            acqBg.color = new Color(0.96f, 0.76f, 0.15f, 1f);
+            acqBg.raycastTarget = false;
+
+            TextMeshProUGUI acqTxt = CreateText("BadgeText", acqBadgeObj.transform, "★ NEW", 12, font, FontStyles.Bold, new Color(0.1f, 0.11f, 0.15f, 1f));
+            SetStretch(acqTxt.rectTransform);
+            acqTxt.raycastTarget = false;
+            acqBadgeObj.SetActive(false);
+
             // Wire fields in PackOpeningCardUI
             SerializedObject slotSo = new SerializedObject(cardUI);
             slotSo.FindProperty("cardBack").objectReferenceValue = backObj;
             slotSo.FindProperty("cardFront").objectReferenceValue = frontDisplay;
             slotSo.FindProperty("rarityGlowImage").objectReferenceValue = glowImg;
+            slotSo.FindProperty("acquisitionBadge").objectReferenceValue = acqBadgeObj;
+            slotSo.FindProperty("acquisitionBadgeBg").objectReferenceValue = acqBg;
+            slotSo.FindProperty("acquisitionBadgeText").objectReferenceValue = acqTxt;
             slotSo.ApplyModifiedProperties();
 
             return cardUI;

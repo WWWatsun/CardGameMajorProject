@@ -297,21 +297,38 @@ namespace Game.DeckBuilder.UI
             int copies = model != null ? model.GetCopyCount(card) : 0;
             bool allowed = leader.SupportsElement(card.Element);
 
+            string packTag = string.Empty;
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            {
+                var st = Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCardStatus(card);
+                int gained = Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCopiesGained(card);
+                if (st == CardPackAcquisitionStatus.New)
+                {
+                    packTag = "  •  <color=#FFD166><b>★ MỚI TỪ GÓI VỪA MỞ (NEW)</b></color>";
+                }
+                else if (st == CardPackAcquisitionStatus.MoreCopies)
+                {
+                    packTag = gained > 1 
+                        ? $"  •  <color=#55FF88><b>+{gained} BẢN SAO TỪ GÓI VỪA MỞ</b></color>"
+                        : "  •  <color=#55FF88><b>+1 BẢN SAO TỪ GÓI VỪA MỞ</b></color>";
+                }
+            }
+
             if (!allowed)
             {
                 deckStatusBanner.color = new Color(0.45f, 0.16f, 0.18f, 1f);
                 string elName = CardColorUtility.GetElementDisplayName(card.Element);
-                deckStatusText.text = $"LOCKED — Requires {elName} Leader";
+                deckStatusText.text = $"LOCKED — Requires {elName} Leader{packTag}";
             }
             else if (copies >= DeckBuilderModel.MaxCopiesPerCard)
             {
                 deckStatusBanner.color = new Color(0.45f, 0.34f, 0.12f, 1f);
-                deckStatusText.text = $"In Deck: {copies}/{DeckBuilderModel.MaxCopiesPerCard} (Copy Limit Reached)";
+                deckStatusText.text = $"In Deck: {copies}/{DeckBuilderModel.MaxCopiesPerCard} (Copy Limit Reached){packTag}";
             }
             else
             {
                 deckStatusBanner.color = new Color(0.14f, 0.34f, 0.24f, 1f);
-                deckStatusText.text = $"In Deck: {copies}/{DeckBuilderModel.MaxCopiesPerCard}  (Click or drag to add)";
+                deckStatusText.text = $"In Deck: {copies}/{DeckBuilderModel.MaxCopiesPerCard}  (Click or drag to add){packTag}";
             }
         }
 

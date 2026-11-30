@@ -72,6 +72,25 @@ namespace Game.Networking.Server.Session
             IsSessionActive = false;
         }
 
+        public void ResetForNewMatch()
+        {
+            CurrentTick = 0;
+            CurrentTime = 0f;
+            IsSessionActive = true;
+            _tickEvents.Clear();
+            _enemies.Clear();
+            Validator.ClearHistory();
+
+            foreach (var player in _players.Values)
+            {
+                if (player == null) continue;
+                player.CurrentShield = 0;
+                player.LastActionTime = -10f;
+                player.CurrentHp = player.MaxHp;
+                player.ClearStatuses();
+            }
+        }
+
         public void SetWaveCombatMode()
         {
             if (Boss != null)

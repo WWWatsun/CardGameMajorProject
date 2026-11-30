@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
+using Game.Core.Deck;
 
 namespace Game.DeckBuilder.UI
 {
@@ -21,7 +22,8 @@ namespace Game.DeckBuilder.UI
             DefaultElement = 0,
             NameAZ = 1,
             CooldownLowHigh = 2,
-            RarityHighLow = 3
+            RarityHighLow = 3,
+            RecentAcquired = 4
         }
 
         [Header("Leader Mode (When No Leader Chosen)")]
@@ -267,8 +269,17 @@ namespace Game.DeckBuilder.UI
                     int copies = _model.GetCopyCount(card);
                     int maxAllowed = Mathf.Min(ownedCopies, DeckBuilderModel.MaxCopiesPerCard);
                     thumb.RefreshState(copies, maxAllowed, true, _model.IsDeckFull);
-                    bool isNew = useInv && runInv.IsCardNew(card);
-                    thumb.SetNewBadgeVisible(isNew);
+
+                    CardPackAcquisitionStatus acqStatus = CardPackAcquisitionStatus.None;
+                    int copiesGained = 0;
+                    var invForBadge = Game.Core.Deck.PlayerRunInventory.ExistingInstance;
+                    if (invForBadge != null)
+                    {
+                        acqStatus = invForBadge.GetLastSessionCardStatus(card);
+                        copiesGained = invForBadge.GetLastSessionCopiesGained(card);
+                    }
+                    thumb.SetAcquisitionStatus(acqStatus, copiesGained);
+
                     _workingCards.Add(thumb);
                 }
             }
@@ -280,9 +291,28 @@ namespace Game.DeckBuilder.UI
                 _workingCards[i].transform.SetSiblingIndex(i);
             }
 
+            int lastPackCardsCount = 0;
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            {
+                for (int i = 0; i < _workingCards.Count; i++)
+                {
+                    if (_workingCards[i]?.Card != null && Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCardStatus(_workingCards[i].Card) != CardPackAcquisitionStatus.None)
+                    {
+                        lastPackCardsCount++;
+                    }
+                }
+            }
+
             if (headerCountText != null)
             {
-                headerCountText.text = $"CARD DATABASE ({_workingCards.Count} / {totalEligible})";
+                if (lastPackCardsCount > 0)
+                {
+                    headerCountText.text = $"CARD DATABASE ({_workingCards.Count} / {totalEligible})  •  <color=#FFD166><b>{lastPackCardsCount} TỪ GÓI VỪA MỞ</b></color>";
+                }
+                else
+                {
+                    headerCountText.text = $"CARD DATABASE ({_workingCards.Count} / {totalEligible})";
+                }
             }
 
             if (emptyStateText != null)
@@ -316,7 +346,7 @@ namespace Game.DeckBuilder.UI
             {
                 sortDropdown.onValueChanged.AddListener(idx =>
                 {
-                    _sortMode = (SortMode)Mathf.Clamp(idx, 0, 3);
+                    _sortMode = (SortMode)Mathf.Clamp(idx, 0, 4);
                     RefreshView();
                 });
             }
@@ -347,7 +377,7 @@ namespace Game.DeckBuilder.UI
             {
                 sortDropdown.AddOptions(new List<string>
                 {
-                    "Sort: Element", "Sort: Name (A-Z)", "Sort: Cooldown", "Sort: Rarity"
+                    "Sort: Element", "Sort: Name (A-Z)", "Sort: Cooldown", "Sort: Rarity", "Sort: Last Pack"
                 });
             }
         }
@@ -507,22 +537,18 @@ namespace Game.DeckBuilder.UI
 
         private void SortWorkingCards()
         {
-            var runInv = UseRunInventoryLimits ? Game.Core.Deck.PlayerRunInventory.ExistingInstance : null;
-            bool checkNew = runInv != null && runInv.IsActive;
-
             _workingCards.Sort((a, b) =>
             {
                 var ca = a.Card;
                 var cb = b.Card;
 
-                if (checkNew)
+                if (_sortMode == SortMode.RecentAcquired)
                 {
-                    bool aNew = runInv.IsCardNew(ca);
-                    bool bNew = runInv.IsCardNew(cb);
-                    if (aNew != bNew) return aNew ? -1 : 1;
+                    int sa = GetAcquisitionPriority(ca);
+                    int sb = GetAcquisitionPriority(cb);
+                    if (sa != sb) return sa.CompareTo(sb);
                 }
-
-                if (_sortMode == SortMode.DefaultElement)
+                else if (_sortMode == SortMode.DefaultElement)
                 {
                     int oa = GetLeaderElementPriority(ca.Element);
                     int ob = GetLeaderElementPriority(cb.Element);
@@ -541,6 +567,15 @@ namespace Game.DeckBuilder.UI
 
                 return string.Compare(ca.CardName, cb.CardName, StringComparison.OrdinalIgnoreCase);
             });
+        }
+
+        private int GetAcquisitionPriority(CardDataSO card)
+        {
+            if (card == null || Game.Core.Deck.PlayerRunInventory.Instance == null) return 3;
+            var st = Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCardStatus(card);
+            if (st == CardPackAcquisitionStatus.New) return 0;
+            if (st == CardPackAcquisitionStatus.MoreCopies) return 1;
+            return 2;
         }
 
         private int GetLeaderElementPriority(ElementType element)

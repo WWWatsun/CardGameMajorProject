@@ -6,7 +6,9 @@ using Game.Core.Cards;
 using Game.Core.Deck;
 using Game.Core.Map;
 using Game.DeckBuilder;
+using Game.DeckBuilder.UI;
 using Game.Networking.Connection;
+using Game.Presentation.UI;
 using Game.Presentation.UI.ViewSystem;
 using Game.Presentation.UI.ViewSystem.Views;
 
@@ -37,6 +39,8 @@ namespace Game.Editor.CardGameHub
             RunTest("9. PackOpeningView Navigation Buttons To DeckBuilder And Map", Test_PackOpeningViewNavigationButtons, ref passed, ref failed);
             RunTest("10. Deck Builder Sync With Player Run Inventory And Opened Pack Cards", Test_DeckBuilderSyncWithRunInventoryAndOpenedPacks, ref passed, ref failed);
             RunTest("11. Chosen Leader Loads Matching Starter Deck Across Combat And Inventory", Test_ChosenLeaderLoadsMatchingStarterDeck, ref passed, ref failed);
+            RunTest("12. Pack Opening Session New And More Copies Tracking (Only Latest Session)", Test_PackOpeningSessionNewAndMoreCopiesTracking_OnlyLatestSession, ref passed, ref failed);
+            RunTest("13. Deck Builder And Pack Opening Badges Visual", Test_DeckBuilderAndPackOpeningBadgesVisual, ref passed, ref failed);
 
             CleanupAllTestObjects();
 
@@ -290,7 +294,7 @@ namespace Game.Editor.CardGameHub
             }
             SelectedDeckHolder.SetLeaderAndDeck(leader, startingDeck);
 
-            var inv = PlayerRunInventory.Instance;
+            var inv = CreateComponentWithAwake<PlayerRunInventory>("RunInventory_6");
             inv.EnsureInitializedWithStartingDeck();
             int startingCount = inv.TotalOwnedCount;
 
@@ -707,6 +711,133 @@ namespace Game.Editor.CardGameHub
                     throw new Exception($"Prebuilt deck '{prebuilt.DeckName}' (index {i}) missing LeaderCard!");
                 }
             }
+        }
+
+        private static void Test_PackOpeningSessionNewAndMoreCopiesTracking_OnlyLatestSession()
+        {
+            var inventory = CreateComponentWithAwake<PlayerRunInventory>("RunInventory_AcquisitionTest");
+
+            var cardA = CreateMockCard("card_a", ElementType.Fire);
+            var cardB = CreateMockCard("card_b", ElementType.Water);
+            var cardC = CreateMockCard("card_c", ElementType.Air);
+            var cardD = CreateMockCard("card_d", ElementType.Earth);
+            var cardE = CreateMockCard("card_e", ElementType.Light);
+
+            // Starting deck has 1 copy of cardA
+            inventory.InitializeWithDeck(new List<CardDataSO> { cardA });
+
+            if (inventory.LastPackSession != null)
+                throw new Exception("LastPackSession should be null before opening any pack.");
+
+            // 1. Pack 1 rolls: cardA, cardB, cardB, cardC, cardD
+            var pack1 = new List<CardDataSO> { cardA, cardB, cardB, cardC, cardD };
+            var session1 = inventory.CreatePackOpeningSession(pack1);
+
+            // Verify session 1 slot statuses
+            if (session1.SlotStatuses[0] != CardPackAcquisitionStatus.MoreCopies)
+                throw new Exception($"Slot 0 (cardA) should be MoreCopies, got {session1.SlotStatuses[0]}");
+            if (session1.SlotStatuses[1] != CardPackAcquisitionStatus.New)
+                throw new Exception($"Slot 1 (first cardB) should be New, got {session1.SlotStatuses[1]}");
+            if (session1.SlotStatuses[2] != CardPackAcquisitionStatus.MoreCopies)
+                throw new Exception($"Slot 2 (second cardB) should be MoreCopies, got {session1.SlotStatuses[2]}");
+            if (session1.SlotStatuses[3] != CardPackAcquisitionStatus.New)
+                throw new Exception($"Slot 3 (cardC) should be New, got {session1.SlotStatuses[3]}");
+            if (session1.SlotStatuses[4] != CardPackAcquisitionStatus.New)
+                throw new Exception($"Slot 4 (cardD) should be New, got {session1.SlotStatuses[4]}");
+
+            // Commit session 1
+            inventory.CommitPackOpeningSession(session1, pack1);
+
+            // Verify LastPackSession after commit
+            if (inventory.GetLastSessionCardStatus(cardA) != CardPackAcquisitionStatus.MoreCopies)
+                throw new Exception("cardA should be MoreCopies in session 1");
+            if (inventory.GetLastSessionCardStatus(cardB) != CardPackAcquisitionStatus.New)
+                throw new Exception("cardB should be New in session 1");
+            if (inventory.GetLastSessionCopiesGained(cardB) != 2)
+                throw new Exception($"cardB should have 2 copies gained in session 1, got {inventory.GetLastSessionCopiesGained(cardB)}");
+            if (inventory.GetLastSessionCardStatus(cardC) != CardPackAcquisitionStatus.New)
+                throw new Exception("cardC should be New in session 1");
+
+            // 2. Open Pack 2: cardE (only cardE). This is a NEW session!
+            var pack2 = new List<CardDataSO> { cardE };
+            var session2 = inventory.CreatePackOpeningSession(pack2);
+            inventory.CommitPackOpeningSession(session2, pack2);
+
+            // CRUCIAL: Pack 1 cards must NO LONGER be flagged as New or MoreCopies!
+            if (inventory.GetLastSessionCardStatus(cardA) != CardPackAcquisitionStatus.None)
+                throw new Exception($"cardA from previous session must be None, got {inventory.GetLastSessionCardStatus(cardA)}");
+            if (inventory.GetLastSessionCardStatus(cardB) != CardPackAcquisitionStatus.None)
+                throw new Exception($"cardB from previous session must be None, got {inventory.GetLastSessionCardStatus(cardB)}");
+            if (inventory.GetLastSessionCardStatus(cardC) != CardPackAcquisitionStatus.None)
+                throw new Exception($"cardC from previous session must be None, got {inventory.GetLastSessionCardStatus(cardC)}");
+
+            // Only Pack 2 cardE must be flagged!
+            if (inventory.GetLastSessionCardStatus(cardE) != CardPackAcquisitionStatus.New)
+                throw new Exception($"cardE from last session should be New, got {inventory.GetLastSessionCardStatus(cardE)}");
+        }
+
+        private static void Test_DeckBuilderAndPackOpeningBadgesVisual()
+        {
+            // Test DeckBuilderCardThumbnailUI acquisition badge
+            var thumbGo = new GameObject("Test_Thumb", typeof(RectTransform), typeof(DeckBuilderCardThumbnailUI));
+            var thumb = thumbGo.GetComponent<DeckBuilderCardThumbnailUI>();
+            var card = CreateMockCard("card_badge_test", ElementType.Fire);
+            thumb.Setup(card);
+
+            thumb.SetAcquisitionStatus(CardPackAcquisitionStatus.New);
+            var badgeTf = thumbGo.transform.Find("Background/AcquisitionBadge") ?? thumbGo.transform.Find("AcquisitionBadge");
+            if (badgeTf == null || !badgeTf.gameObject.activeSelf)
+                throw new Exception("Thumbnail acquisition badge should be active for New card.");
+
+            var txt = badgeTf.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+            if (txt == null || txt.text != "NEW")
+                throw new Exception($"Expected badge text 'NEW', got '{txt?.text}'");
+
+            thumb.SetAcquisitionStatus(CardPackAcquisitionStatus.MoreCopies, 3);
+            if (txt.text != "+3")
+                throw new Exception($"Expected badge text '+3', got '{txt.text}'");
+
+            thumb.SetAcquisitionStatus(CardPackAcquisitionStatus.MoreCopies, 1);
+            if (txt.text != "+1")
+                throw new Exception($"Expected badge text '+1', got '{txt.text}'");
+
+            thumb.SetAcquisitionStatus(CardPackAcquisitionStatus.None);
+            if (badgeTf.gameObject.activeSelf)
+                throw new Exception("Badge should be inactive for None status.");
+
+            // Test PackOpeningCardUI acquisition badge
+            var slotGo = new GameObject("Test_Slot", typeof(RectTransform), typeof(PackOpeningCardUI));
+            var slot = slotGo.GetComponent<PackOpeningCardUI>();
+            slot.Setup(card, 0, Vector3.zero, Vector3.zero, CardPackAcquisitionStatus.New);
+
+            // Before reveal/flip, slot badge should be inactive
+            var slotBadgeTf = slotGo.transform.Find("AcquisitionBadge");
+            if (slotBadgeTf != null && slotBadgeTf.gameObject.activeSelf)
+                throw new Exception("Slot badge should be inactive before flip.");
+
+            slot.RevealImmediate();
+            slotBadgeTf = slotGo.transform.Find("AcquisitionBadge");
+            if (slotBadgeTf == null || !slotBadgeTf.gameObject.activeSelf)
+                throw new Exception("Slot badge should be active after reveal.");
+
+            var slotTxt = slotBadgeTf.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+            if (slotTxt == null || slotTxt.text != "★ NEW")
+                throw new Exception($"Expected slot badge text '★ NEW', got '{slotTxt?.text}'");
+
+            slot.SetAcquisitionStatus(CardPackAcquisitionStatus.MoreCopies, 1);
+            if (slotTxt.text != "+1")
+                throw new Exception($"Expected slot badge text '+1', got '{slotTxt.text}'");
+
+            slot.SetAcquisitionStatus(CardPackAcquisitionStatus.MoreCopies, 2);
+            if (slotTxt.text != "+2")
+                throw new Exception($"Expected slot badge text '+2', got '{slotTxt.text}'");
+
+            slot.SetAcquisitionStatus(CardPackAcquisitionStatus.None);
+            if (slotBadgeTf.gameObject.activeSelf)
+                throw new Exception("Slot badge should be inactive for None status.");
+
+            UnityEngine.Object.DestroyImmediate(thumbGo);
+            UnityEngine.Object.DestroyImmediate(slotGo);
         }
     }
 }
