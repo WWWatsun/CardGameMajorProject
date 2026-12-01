@@ -29,13 +29,24 @@ namespace Game.Gameplay.Combat.Entities
 
             FetchShieldFromCombatEntity();
             OnShieldChanged += HandleShieldChanged;
+        }
+
+        protected override void Start()
+        {
+            base.Start();
+
+            if (GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() != null)
+            {
+                deckController = null;
+                return;
+            }
 
             if (deckController == null)
             {
                 deckController = FindFirstObjectByType<PlayerDeckController>();
             }
 
-            if (deckController != null && GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() == null)
+            if (deckController != null)
             {
                 deckController.SetCombatEntity(this);
             }

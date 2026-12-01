@@ -8,6 +8,7 @@ using Game.Core.Combat;
 using Game.Core.Interfaces;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
+using Game.Presentation.UI;
 
 namespace Game.Presentation.Visuals
 {
@@ -57,6 +58,12 @@ namespace Game.Presentation.Visuals
         [SerializeField] private Color hitColor = new Color(1f, 0.3f, 0.3f, 1f);
         [SerializeField] private Color defendColor = new Color(0.35f, 0.80f, 1f, 1f);
 
+        [Header("Damage Popup")]
+        [SerializeField] private DamagePopup damagePopupPrefab;
+        [SerializeField] private Vector3 damagePopupOffset = new Vector3(0f, 1.1f, 0f);
+        [SerializeField] private Color defaultDamageColor = new Color(1f, 0.85f, 0.25f, 1f);
+        [SerializeField] private Color shieldDamageColor = new Color(0.7f, 0.7f, 0.75f, 1f);
+
         private Vector3 _initialLocalPosition;
         private Vector3 _initialScale;
         private Color _initialColor;
@@ -69,6 +76,8 @@ namespace Game.Presentation.Visuals
         private int _attackComboIndex = 0;
         private bool _isDead = false;
         private bool _isBroken = false;
+        private int _lastKnownHp;
+        private int _lastKnownShield;
 
         private RuntimeAnimatorController _cachedController;
         private readonly HashSet<int> _supportedParameters = new HashSet<int>();
@@ -168,9 +177,12 @@ namespace Game.Presentation.Visuals
         {
             if (_combatEntity != null)
             {
+                _lastKnownHp = _combatEntity.CurrentHp;
+                _lastKnownShield = _combatEntity.CurrentShield;
+                _combatEntity.OnHealthChanged += HandleHealthChanged;
+                _combatEntity.OnShieldChanged += HandleShieldChanged;
                 _combatEntity.OnDamageTaken += HandleDamageTaken;
                 _combatEntity.OnDeath += HandleDeath;
-                _combatEntity.OnShieldChanged += HandleShieldChanged;
                 _combatEntity.OnStatusChanged += HandleStatusChanged;
             }
 
@@ -206,9 +218,10 @@ namespace Game.Presentation.Visuals
         {
             if (_combatEntity != null)
             {
+                _combatEntity.OnHealthChanged -= HandleHealthChanged;
+                _combatEntity.OnShieldChanged -= HandleShieldChanged;
                 _combatEntity.OnDamageTaken -= HandleDamageTaken;
                 _combatEntity.OnDeath -= HandleDeath;
-                _combatEntity.OnShieldChanged -= HandleShieldChanged;
                 _combatEntity.OnStatusChanged -= HandleStatusChanged;
             }
 
@@ -384,15 +397,45 @@ namespace Game.Presentation.Visuals
             PlayBossAoeAnimation();
         }
 
-        private void HandleDamageTaken(DamageInfo info)
+        private void HandleHealthChanged(int current, int max)
         {
-            if (_combatEntity != null && !_combatEntity.IsAlive) return;
-            PlayHitReaction();
+            _lastKnownHp = current;
         }
 
         private void HandleShieldChanged(int newShield)
         {
+            int shieldLost = _lastKnownShield - newShield;
+            _lastKnownShield = newShield;
+
+            if (shieldLost > 0)
+            {
+                SpawnDamagePopup(shieldLost, isShieldDamage: true);
+            }
+
             SyncDefendingBool();
+        }
+
+        private void HandleDamageTaken(DamageInfo info)
+        {
+            if (_combatEntity != null && !_combatEntity.IsAlive) return;
+            PlayHitReaction();
+
+            if (_combatEntity == null) return;
+
+            int hpLost = Mathf.Max(0, _lastKnownHp - _combatEntity.CurrentHp);
+            _lastKnownHp = _combatEntity.CurrentHp;
+
+            if (hpLost > 0)
+            {
+                SpawnDamagePopup(hpLost, isShieldDamage: false);
+            }
+        }
+
+        private void SpawnDamagePopup(int amount, bool isShieldDamage)
+        {
+            Vector3 jitter = new Vector3(UnityEngine.Random.Range(-0.25f, 0.25f), isShieldDamage ? 0.2f : 0f, 0f);
+            Color tint = isShieldDamage ? shieldDamageColor : defaultDamageColor;
+            DamagePopup.Spawn(damagePopupPrefab, transform.position + damagePopupOffset + jitter, amount, tint);
         }
 
         private void HandleStatusChanged(StatusEffectType statusType, float value)

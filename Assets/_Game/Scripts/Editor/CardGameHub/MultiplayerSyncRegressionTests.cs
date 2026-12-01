@@ -70,6 +70,9 @@ namespace Game.Editor.CardGameHub
             RunTest("12. Host Editing Deck Keeps Map Open For Clients", Test_HostEditingDeckKeepsMapOpenForClients, ref passed, ref failed);
             RunTest("13. Client PackOpening Survives Stray Closed-Map Broadcast After Combat", Test_ClientPackOpeningSurvivesStrayClosedMapBroadcastAfterCombat, ref passed, ref failed);
             RunTest("14. Host Timeout In Background Auto-Advances Without Hanging", Test_HostTimeoutInBackgroundAutoAdvancesWithoutHanging, ref passed, ref failed);
+            RunTest("15. Host Cooldown Does Not Double-Tick And Resets After Boss Rush", Test_HostCooldownDoesNotDoubleTickAndResetsAfterBossRush, ref passed, ref failed);
+            RunTest("16. Client Shop Node Opens PackOpeningView", Test_ClientShopNodeOpensPackOpeningView, ref passed, ref failed);
+            RunTest("17. PackOpeningView Locks Node Transition Immediately And Across DeckBuilder", Test_PackOpeningViewLocksNodeTransitionImmediatelyAndAcrossDeckBuilder, ref passed, ref failed);
 
             return (passed, failed);
         }
@@ -926,6 +929,233 @@ namespace Game.Editor.CardGameHub
                 {
                     MapManager.Instance.ResetProgress();
                     typeof(MapManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_HostCooldownDoesNotDoubleTickAndResetsAfterBossRush()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool prevInCombat = existingNetMgr != null && existingNetMgr.IsInCombatScene;
+            HostCombatSession prevSession = existingNetMgr != null ? existingNetMgr.HostSession : null;
+            bool assignedTempInstance = false;
+            try
+            {
+                var deck0 = CreateMockDeck(20, "br0");
+                foreach (var c in deck0) created.Add(c);
+
+                var session = new HostCombatSession();
+                session.StartSession();
+                var p0 = session.AddPlayer(0, "HostBossRush", deck0, 100);
+                session.CombatEngine.ApplyShield(p0, 25);
+                session.Tick(1.0f);
+                session.Tick(1.0f);
+                Assert(session.CurrentTick == 2 && session.CurrentTime > 1.5f, "HostSession should advance ticks/time during Boss Rush.");
+
+                // Transition to Wave Combat -> ResetForNewMatch must zero ticks/time/shields
+                session.ResetForNewMatch();
+                Assert(session.CurrentTick == 0, $"CurrentTick must reset to 0 after Boss Rush, got {session.CurrentTick}");
+                Assert(Mathf.Approximately(session.CurrentTime, 0f), $"CurrentTime must reset to 0 after Boss Rush, got {session.CurrentTime}");
+                Assert(p0.CurrentShield == 0, $"Player shield must reset to 0 after Boss Rush, got {p0.CurrentShield}");
+                Assert(session.EnemyCount == 0, "EnemyCount must be 0 after ResetForNewMatch.");
+
+                var playerGo = CreateTestPlayerHierarchy("Test_DoubleTickPlayer", out _, out _, out var deckCtrl);
+                created.Add(playerGo);
+
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Host);
+                    typeof(NetworkConnectionManager).GetProperty("IsInCombatScene")?.SetValue(existingNetMgr, true);
+                    typeof(NetworkConnectionManager).GetProperty("HostSession")?.SetValue(existingNetMgr, session);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_HostDoubleTick");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Host);
+                    typeof(NetworkConnectionManager).GetProperty("IsInCombatScene")?.SetValue(netMgr, true);
+                    typeof(NetworkConnectionManager).GetProperty("HostSession")?.SetValue(netMgr, session);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                Assert(!deckCtrl.ShouldTickLocally(), "Host PlayerDeckController must NOT double-tick locally when HostCombatSession is active in combat!");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                    typeof(NetworkConnectionManager).GetProperty("IsInCombatScene")?.SetValue(existingNetMgr, prevInCombat);
+                    typeof(NetworkConnectionManager).GetProperty("HostSession")?.SetValue(existingNetMgr, prevSession);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_ClientShopNodeOpensPackOpeningView()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            try
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Client);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_ClientShop");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var mapMgrGo = new GameObject("Test_MapMgr_Shop");
+                created.Add(mapMgrGo);
+                var mapMgr = mapMgrGo.AddComponent<MapManager>();
+                typeof(MapManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, mapMgr);
+                mapMgr.ResetProgress();
+
+                var genGo = new GameObject("Test_MapGen_Shop");
+                created.Add(genGo);
+                var mapGen = genGo.AddComponent<MapGenerator>();
+                mapGen.Seed = 54321;
+
+                var uiMgrGo = new GameObject("Test_UIMgr_Shop");
+                created.Add(uiMgrGo);
+                var uiMgr = uiMgrGo.AddComponent<UIViewManager>();
+                typeof(UIViewManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, uiMgr);
+
+                var packGo = new GameObject("Test_PackView_Shop", typeof(RectTransform), typeof(CanvasGroup));
+                packGo.transform.SetParent(uiMgrGo.transform, false);
+                created.Add(packGo);
+                var packView = packGo.AddComponent<PackOpeningView>();
+                SetBasePrivate(packView, "viewId", "PackOpeningView");
+                SetBasePrivate(packView, "layer", UILayer.Screen);
+                typeof(PackOpeningView).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(packView, null);
+                uiMgr.RegisterView(packView);
+
+                var mapGo = new GameObject("Test_MapUI_Shop", typeof(RectTransform), typeof(CanvasGroup));
+                mapGo.transform.SetParent(uiMgrGo.transform, false);
+                created.Add(mapGo);
+                var mapUi = mapGo.AddComponent<MapSelectionUI>();
+                SetPrivate(mapUi, "mapGenerator", mapGen);
+                SetBasePrivate(mapUi, "viewId", "MapSelectionView");
+                SetBasePrivate(mapUi, "layer", UILayer.Screen);
+                typeof(MapSelectionUI).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(mapUi, null);
+                uiMgr.RegisterView(mapUi);
+
+                var generatedMap = mapGen.GenerateMap();
+                SetPrivate(mapUi, "map", generatedMap);
+                RoomNode shopNode = generatedMap.GetLayer(0)[0];
+                shopNode.roomType = RoomType.Shop;
+
+                SetPrivate(mapUi, "_wasMapOpenFromHost", true);
+                SetPrivate(mapUi, "_lastSyncedRoomNodeId", string.Empty);
+
+                var handleMsg = typeof(MapSelectionUI).GetMethod("HandleClientMapStateUpdated", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleMsg.Invoke(mapUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 54321,
+                        IsMapOpen = false,
+                        CurrentNodeId = shopNode.id,
+                        CurrentFloor = 1,
+                        RemainingTimer = 0f,
+                        PendingNodeId = string.Empty
+                    }
+                });
+
+                Assert(packView.gameObject.activeSelf && packView.IsVisible, "Client entering Shop node must open PackOpeningView!");
+            }
+            finally
+            {
+                if (MapManager.Instance != null)
+                {
+                    MapManager.Instance.ResetProgress();
+                    typeof(MapManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_PackOpeningViewLocksNodeTransitionImmediatelyAndAcrossDeckBuilder()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            try
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Host);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_PackLock");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Host);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var dispGo = new GameObject("Test_Dispatcher_PackLock");
+                created.Add(dispGo);
+                var disp = dispGo.AddComponent<NetworkActionDispatcher>();
+                typeof(NetworkActionDispatcher).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, disp);
+
+                var packGo = new GameObject("Test_PackView_Lock", typeof(RectTransform), typeof(CanvasGroup));
+                created.Add(packGo);
+                var packView = packGo.AddComponent<PackOpeningView>();
+                SetBasePrivate(packView, "viewId", "PackOpeningView");
+
+                var onBeforeShow = typeof(PackOpeningView).GetMethod("OnBeforeShow", BindingFlags.Instance | BindingFlags.NonPublic);
+                var onBeforeHide = typeof(PackOpeningView).GetMethod("OnBeforeHide", BindingFlags.Instance | BindingFlags.NonPublic);
+
+                onBeforeShow.Invoke(packView, new object[] { null });
+                Assert(disp.IsAnyPlayerEditingDeck, "Node transition lock must be active immediately when PackOpeningView opens.");
+
+                SetPrivate(packView, "_isTransitioningToDeckBuilder", true);
+                onBeforeHide.Invoke(packView, null);
+                Assert(disp.IsAnyPlayerEditingDeck, "Node transition lock must stay active during PackOpeningView -> DeckBuilderView transition.");
+
+                SetPrivate(packView, "_isTransitioningToDeckBuilder", false);
+                onBeforeHide.Invoke(packView, null);
+                Assert(!disp.IsAnyPlayerEditingDeck, "Node transition lock must release when PackOpeningView closes without DeckBuilderView.");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
                 }
                 foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
             }

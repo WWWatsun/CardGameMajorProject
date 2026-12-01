@@ -554,7 +554,7 @@ namespace Game.Core.Map
                         pendingNote = $" | Đã chọn: <b>{pNode.roomType}</b>";
                     }
                 }
-                _timerBannerText.text = $"<color=#ffaa00>⏳ ĐANG CHỜ CHỈNH BỘ BÀI (Tầng {nextFloor}{pendingNote}) — Còn: {remainingSeconds}s</color>";
+                _timerBannerText.text = $"<color=#ffaa00>ĐANG CHỜ MỞ GÓI BÀI / CHỈNH BỘ BÀI (Tầng {nextFloor}{pendingNote}) — Còn: {remainingSeconds}s</color>";
                 return;
             }
 
@@ -921,7 +921,7 @@ namespace Game.Core.Map
                 _pendingSelectedNodeId = node.id;
                 RefreshNodeVisuals();
                 UpdateTimerBannerText(Mathf.CeilToInt(_selectionTimer));
-                ShowMapDialog($"<color=#ffdd55><b>ĐÃ CHỌN TRƯỚC PHÒNG {node.roomType}!</b></color>\nĐang chờ người chơi khác chỉnh xong bộ bài (hoặc tự vào khi hết giờ).");
+                ShowMapDialog($"<color=#ffdd55><b>ĐÃ CHỌN TRƯỚC PHÒNG {node.roomType}!</b></color>\nĐang chờ người chơi khác mở gói bài / chỉnh xong bộ bài (hoặc tự vào khi hết giờ).");
                 BroadcastCurrentMapState();
                 return;
             }
@@ -1277,19 +1277,21 @@ namespace Game.Core.Map
                 Rebuild();
             }
 
+            bool isNewNodeId = !string.IsNullOrEmpty(msg.CurrentNodeId)
+                && !string.Equals(msg.CurrentNodeId, _lastSyncedRoomNodeId, System.StringComparison.Ordinal);
+            RoomNode syncedNode = (map != null && !string.IsNullOrEmpty(msg.CurrentNodeId))
+                ? map.GetNode(msg.CurrentNodeId)
+                : null;
+
             if (MapManager.Instance != null && map != null)
             {
                 MapManager.Instance.SetFloor(msg.CurrentFloor);
-                if (!string.IsNullOrEmpty(msg.CurrentNodeId))
+                if (syncedNode != null)
                 {
-                    var node = map.GetNode(msg.CurrentNodeId);
-                    if (node != null)
+                    MapManager.Instance.SetNode(syncedNode);
+                    if (isNewNodeId && syncedNode.roomType == RoomType.Rest)
                     {
-                        MapManager.Instance.SetNode(node);
-                        if (node.roomType == RoomType.Rest)
-                        {
-                            MapManager.Instance.StartCoroutine(MapManager.Instance.RestNodeCoroutine());
-                        }
+                        MapManager.Instance.StartCoroutine(MapManager.Instance.RestNodeCoroutine());
                     }
                 }
                 else
@@ -1298,8 +1300,7 @@ namespace Game.Core.Map
                 }
             }
 
-            bool enteredNewCombatRoom = _wasMapOpenFromHost
-                || (!string.IsNullOrEmpty(msg.CurrentNodeId) && !string.Equals(msg.CurrentNodeId, _lastSyncedRoomNodeId, System.StringComparison.Ordinal));
+            bool enteredNewCombatRoom = _wasMapOpenFromHost || isNewNodeId;
 
             _pendingSelectedNodeId = msg.PendingNodeId ?? string.Empty;
             _hasActiveTimerSession = msg.IsMapOpen;
@@ -1336,6 +1337,25 @@ namespace Game.Core.Map
 
                 if (!enteredNewCombatRoom)
                 {
+                    return;
+                }
+
+                if (isNewNodeId && syncedNode != null && syncedNode.roomType == RoomType.Shop)
+                {
+                    var deckViewShop = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
+                        ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance
+                        : FindFirstObjectByType<Game.Presentation.UI.ViewSystem.Views.DeckBuilderView>(FindObjectsInactive.Include);
+                    if (deckViewShop != null && deckViewShop.gameObject.activeInHierarchy)
+                    {
+                        deckViewShop.ForceCancelAndRevertToLastSavedDeck();
+                    }
+
+                    SetMapVisible(false, 0f);
+                    if (UIViewManager.Instance != null && !string.IsNullOrEmpty(ViewId))
+                    {
+                        UIViewManager.Instance.HideView(ViewId);
+                    }
+                    MapManager.Instance?.HandleShopNodeSelection();
                     return;
                 }
 

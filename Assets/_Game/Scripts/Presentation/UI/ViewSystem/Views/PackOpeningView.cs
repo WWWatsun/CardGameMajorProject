@@ -60,6 +60,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
         private int _revealedCount = 0;
         private bool _isOpeningInProgress = false;
         private bool _hasAddedToInventory = false;
+        private bool _isTransitioningToDeckBuilder = false;
 
         protected override void Awake()
         {
@@ -106,6 +107,8 @@ namespace Game.Presentation.UI.ViewSystem.Views
 
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
+            _isTransitioningToDeckBuilder = false;
+            Game.Networking.Connection.NetworkActionDispatcher.Instance?.SubmitDeckEditingStatus(true);
 
             _isShopMode = false;
             string customTitle = "PHẦN THƯỞNG CHIẾN THẮNG: MỞ GÓI BÀI";
@@ -472,6 +475,11 @@ namespace Game.Presentation.UI.ViewSystem.Views
                 cg.blocksRaycasts = false;
                 cg.interactable = false;
             }
+            if (!_isTransitioningToDeckBuilder)
+            {
+                Game.Networking.Connection.NetworkActionDispatcher.Instance?.SubmitDeckEditingStatus(false);
+            }
+            _isTransitioningToDeckBuilder = false;
         }
 
         public void HandleEditDeckClicked()
@@ -484,6 +492,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
             Debug.Log("<color=#55ff88>[PackOpeningView] Navigating to DeckBuilderView...</color>");
             CombatViewSystemBootstrapper.Instance?.ResetRewardFlowFlag();
             Game.Core.Map.MapSelectionUI.Instance?.StartBackgroundTimerSessionIfNotActive(30f);
+            _isTransitioningToDeckBuilder = true;
 
             Hide(() =>
             {
