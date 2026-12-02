@@ -14,6 +14,7 @@ using Game.Networking.Connection;
 using Game.Networking.Server.Session;
 using Game.Networking.Shared.Contracts;
 using Game.Networking.Shared.DTOs;
+using Game.Networking.UI;
 using Game.Presentation.UI;
 using Game.Presentation.UI.ViewSystem;
 using Game.Presentation.UI.ViewSystem.Views;
@@ -73,6 +74,17 @@ namespace Game.Editor.CardGameHub
             RunTest("15. Host Cooldown Does Not Double-Tick And Resets After Boss Rush", Test_HostCooldownDoesNotDoubleTickAndResetsAfterBossRush, ref passed, ref failed);
             RunTest("16. Client Shop Node Opens PackOpeningView", Test_ClientShopNodeOpensPackOpeningView, ref passed, ref failed);
             RunTest("17. PackOpeningView Locks Node Transition Immediately And Across DeckBuilder", Test_PackOpeningViewLocksNodeTransitionImmediatelyAndAcrossDeckBuilder, ref passed, ref failed);
+            RunTest("18. Client Secret Node Rolled Shop Opens PackOpeningView", Test_ClientSecretNodeRolledShopOpensPackOpeningView, ref passed, ref failed);
+            RunTest("19. All Players Dead In Snapshot Triggers Defeat Dialog", Test_AllPlayersDeadInSnapshotTriggersDefeatDialog, ref passed, ref failed);
+            RunTest("20. Client Disconnect During Combat Sets Pending Lobby Popup And Resets State", Test_ClientDisconnectDuringCombatSetsPendingLobbyPopupAndResetsState, ref passed, ref failed);
+            RunTest("21. Room Presence False Removes Client From Host Room And Updates Count", Test_RoomPresenceFalseRemovesClientFromHostRoomAndUpdatesCount, ref passed, ref failed);
+            RunTest("22. Room Presence Timeout Evicts Ghost Client From Host Room", Test_RoomPresenceTimeoutEvictsGhostClientFromHostRoom, ref passed, ref failed);
+            RunTest("23. Duplicate NetworkConnectionManager Destroy Does Not Disconnect Live Session", Test_DuplicateNetworkConnectionManagerDestroyDoesNotDisconnectLiveSession, ref passed, ref failed);
+            RunTest("24. Server Broadcast Map Data Syncs Identical Map To Host And Client", Test_ServerBroadcastMapDataSyncsIdenticalMapToHostAndClient, ref passed, ref failed);
+            RunTest("25. New WaveCombat Match After Reset Syncs Fresh Server Map", Test_NewWaveCombatMatchAfterResetSyncsFreshServerMap, ref passed, ref failed);
+            RunTest("26. Inactive Client MapSelectionUI Still Receives Server Map On Replay", Test_InactiveClientMapSelectionUIStillReceivesServerMapOnReplay, ref passed, ref failed);
+            RunTest("27. Client Map Auto-Closes When Host Enters First Node Or Combat Enemies Spawn", Test_ClientMapAutoClosesWhenHostEntersFirstNodeOrCombatEnemiesSpawn, ref passed, ref failed);
+            RunTest("28. Child VisualAnimator Does Not Drift From HealthBar On Slot Assign And Hit", Test_ChildVisualAnimatorDoesNotDriftFromHealthBarOnSlotAssignAndHit, ref passed, ref failed);
 
             return (passed, failed);
         }
@@ -1097,6 +1109,813 @@ namespace Game.Editor.CardGameHub
                 {
                     typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
                 }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_ClientSecretNodeRolledShopOpensPackOpeningView()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            try
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Client);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_ClientSecretShop");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var mapMgrGo = new GameObject("Test_MapMgr_SecretShop");
+                created.Add(mapMgrGo);
+                var mapMgr = mapMgrGo.AddComponent<MapManager>();
+                typeof(MapManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, mapMgr);
+                mapMgr.ResetProgress();
+
+                var genGo = new GameObject("Test_MapGen_SecretShop");
+                created.Add(genGo);
+                var mapGen = genGo.AddComponent<MapGenerator>();
+                mapGen.Seed = 65432;
+
+                var uiMgrGo = new GameObject("Test_UIMgr_SecretShop");
+                created.Add(uiMgrGo);
+                var uiMgr = uiMgrGo.AddComponent<UIViewManager>();
+                typeof(UIViewManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, uiMgr);
+
+                var packGo = new GameObject("Test_PackView_SecretShop", typeof(RectTransform), typeof(CanvasGroup));
+                packGo.transform.SetParent(uiMgrGo.transform, false);
+                created.Add(packGo);
+                var packView = packGo.AddComponent<PackOpeningView>();
+                SetBasePrivate(packView, "viewId", "PackOpeningView");
+                SetBasePrivate(packView, "layer", UILayer.Screen);
+                typeof(PackOpeningView).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(packView, null);
+                uiMgr.RegisterView(packView);
+
+                var mapGo = new GameObject("Test_MapUI_SecretShop", typeof(RectTransform), typeof(CanvasGroup));
+                mapGo.transform.SetParent(uiMgrGo.transform, false);
+                created.Add(mapGo);
+                var mapUi = mapGo.AddComponent<MapSelectionUI>();
+                SetPrivate(mapUi, "mapGenerator", mapGen);
+                SetBasePrivate(mapUi, "viewId", "MapSelectionView");
+                SetBasePrivate(mapUi, "layer", UILayer.Screen);
+                typeof(MapSelectionUI).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(mapUi, null);
+                uiMgr.RegisterView(mapUi);
+
+                var generatedMap = mapGen.GenerateMap();
+                SetPrivate(mapUi, "map", generatedMap);
+                RoomNode secretNode = generatedMap.GetLayer(0)[0];
+                secretNode.roomType = RoomType.Secret;
+
+                SetPrivate(mapUi, "_wasMapOpenFromHost", true);
+                SetPrivate(mapUi, "_lastSyncedRoomNodeId", string.Empty);
+
+                var handleMsg = typeof(MapSelectionUI).GetMethod("HandleClientMapStateUpdated", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleMsg.Invoke(mapUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 65432,
+                        IsMapOpen = false,
+                        CurrentNodeId = secretNode.id,
+                        CurrentFloor = 1,
+                        RemainingTimer = 0f,
+                        PendingNodeId = string.Empty,
+                        ResolvedRoomTypeCode = (int)RoomType.Shop + 1
+                    }
+                });
+
+                Assert(packView.gameObject.activeSelf && packView.IsVisible, "Client entering Secret node rolled as Shop must open PackOpeningView!");
+
+                handleMsg.Invoke(mapUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 65432,
+                        IsMapOpen = true,
+                        CurrentNodeId = secretNode.id,
+                        CurrentFloor = 1,
+                        RemainingTimer = 30f,
+                        PendingNodeId = string.Empty,
+                        ResolvedRoomTypeCode = (int)RoomType.Shop + 1
+                    }
+                });
+
+                Assert(packView.gameObject.activeSelf && packView.IsVisible, "Client PackOpeningView from Secret->Shop must remain visible after Host timer broadcast!");
+                Assert(!mapUi.IsMapOpen, "Map must not cover Client PackOpeningView during Secret->Shop pack opening!");
+            }
+            finally
+            {
+                if (MapManager.Instance != null)
+                {
+                    MapManager.Instance.ResetProgress();
+                    typeof(MapManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_AllPlayersDeadInSnapshotTriggersDefeatDialog()
+        {
+            var created = new List<UnityEngine.Object>();
+            NetworkCombatBridge bridge = null;
+            try
+            {
+                var playerGo = new GameObject("Test_LocalPlayer_Defeat");
+                created.Add(playerGo);
+                var playerEntity = playerGo.AddComponent<PlayerCombatEntity>();
+                playerEntity.SetEntityInfo("player_0", "HostHero");
+                playerEntity.SetHealthDirectly(100, forceNotify: false);
+
+                var bridgeGo = new GameObject("Test_Bridge_Defeat");
+                created.Add(bridgeGo);
+                bridge = bridgeGo.AddComponent<NetworkCombatBridge>();
+                SetPrivate(bridge, "localPlayerEntity", playerEntity);
+                bridge.SetLocalClientId(0);
+
+                var partialDeadSnapshot = new GameSnapshotDto
+                {
+                    ServerTick = 1,
+                    ServerTime = 1f,
+                    Players = new[]
+                    {
+                        new PlayerNetworkDto { ClientId = 0, EntityId = "player_0", PlayerName = "HostHero", CurrentHp = 0, MaxHp = 100 },
+                        new PlayerNetworkDto { ClientId = 1, EntityId = "player_1", PlayerName = "ClientHero", CurrentHp = 50, MaxHp = 100 }
+                    }
+                };
+                bridge.ApplySnapshot(partialDeadSnapshot);
+                Assert(!bridge.IsDefeatDialogShown, "Defeat dialog must NOT trigger while at least one player is still alive.");
+
+                var allDeadSnapshot = new GameSnapshotDto
+                {
+                    ServerTick = 2,
+                    ServerTime = 2f,
+                    Players = new[]
+                    {
+                        new PlayerNetworkDto { ClientId = 0, EntityId = "player_0", PlayerName = "HostHero", CurrentHp = 0, MaxHp = 100 },
+                        new PlayerNetworkDto { ClientId = 1, EntityId = "player_1", PlayerName = "ClientHero", CurrentHp = 0, MaxHp = 100 }
+                    }
+                };
+                bridge.ApplySnapshot(allDeadSnapshot);
+                Assert(bridge.IsDefeatDialogShown, "Defeat dialog MUST trigger when all players in combat snapshot reach 0 HP!");
+            }
+            finally
+            {
+                CleanupBridgeRemotes(bridge);
+                if (bridge != null) bridge.ResetCombatSceneState();
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_ClientDisconnectDuringCombatSetsPendingLobbyPopupAndResetsState()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool prevConnected = existingNetMgr != null && existingNetMgr.IsConnected;
+            bool assignedTempInstance = false;
+            try
+            {
+                NetworkConnectionManager netMgr = existingNetMgr;
+                if (netMgr == null)
+                {
+                    var netGo = new GameObject("Test_NetMgr_Disconnect");
+                    created.Add(netGo);
+                    netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                SetPrivate(netMgr, "isConnected", true);
+                SetPrivate(netMgr, "_hasConnectedBefore", true);
+                LobbyLaunchConfig.ClearPendingPopup();
+                LobbyLaunchConfig.LastErrorMessage = null;
+
+                var handleDisc = typeof(NetworkConnectionManager).GetMethod("HandleClientDisconnected", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleDisc.Invoke(netMgr, new object[] { 1UL });
+
+                Assert(LobbyLaunchConfig.PendingPopupTitle == "MẤT KẾT NỐI", $"Expected PendingPopupTitle 'MẤT KẾT NỐI', got '{LobbyLaunchConfig.PendingPopupTitle}'");
+                Assert(Mathf.Approximately(LobbyLaunchConfig.PendingPopupDuration, 3f), $"Expected 3s popup duration, got {LobbyLaunchConfig.PendingPopupDuration}");
+                Assert(netMgr.CurrentRole == NetworkRole.None, "Client role must reset to None after disconnect.");
+                Assert(!netMgr.IsConnected, "Client IsConnected must reset to false after disconnect.");
+            }
+            finally
+            {
+                LobbyLaunchConfig.ClearPendingPopup();
+                LobbyLaunchConfig.LastErrorMessage = null;
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                    SetPrivate(existingNetMgr, "isConnected", prevConnected);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_RoomPresenceFalseRemovesClientFromHostRoomAndUpdatesCount()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool prevConnected = existingNetMgr != null && existingNetMgr.IsConnected;
+            bool assignedTempInstance = false;
+            try
+            {
+                NetworkConnectionManager netMgr = existingNetMgr;
+                if (netMgr == null)
+                {
+                    var netGo = new GameObject("Test_NetMgr_PresenceFalse");
+                    created.Add(netGo);
+                    netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                SetPrivate(netMgr, "currentRole", NetworkRole.Host);
+                SetPrivate(netMgr, "isConnected", true);
+
+                var handleConn = typeof(NetworkConnectionManager).GetMethod("HandleClientConnected", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleConn.Invoke(netMgr, new object[] { 1UL });
+                Assert(netMgr.IsClientInRoom(1UL), "Client 1 must be marked IsClientInRoom=true right after connecting.");
+
+                netMgr.UpdateClientRoomPresence(1UL, false);
+                Assert(!netMgr.IsClientInRoom(1UL), "Client 1 must be marked IsClientInRoom=false after reporting out-of-room.");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                    SetPrivate(existingNetMgr, "isConnected", prevConnected);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_RoomPresenceTimeoutEvictsGhostClientFromHostRoom()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool prevConnected = existingNetMgr != null && existingNetMgr.IsConnected;
+            bool assignedTempInstance = false;
+            try
+            {
+                NetworkConnectionManager netMgr = existingNetMgr;
+                if (netMgr == null)
+                {
+                    var netGo = new GameObject("Test_NetMgr_PresenceTimeout");
+                    created.Add(netGo);
+                    netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                SetPrivate(netMgr, "currentRole", NetworkRole.Host);
+                SetPrivate(netMgr, "isConnected", true);
+
+                var handleConn = typeof(NetworkConnectionManager).GetMethod("HandleClientConnected", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleConn.Invoke(netMgr, new object[] { 2UL });
+                Assert(netMgr.IsClientInRoom(2UL), "Client 2 must be in room after connecting.");
+
+                // Age LastVerifiedUnscaledTime past ClientPresenceTimeoutSeconds
+                var dictField = typeof(NetworkConnectionManager).GetField("_clientRoomPresences", BindingFlags.Instance | BindingFlags.NonPublic);
+                var dictObj = dictField.GetValue(netMgr) as System.Collections.IDictionary;
+                var entryType = dictField.FieldType.GetGenericArguments()[1];
+                var staleEntry = Activator.CreateInstance(entryType);
+                entryType.GetField("IsInRoom").SetValue(staleEntry, true);
+                entryType.GetField("LastVerifiedUnscaledTime").SetValue(staleEntry, Time.unscaledTime - 10f);
+                dictObj[2UL] = staleEntry;
+
+                netMgr.PruneTimedOutRoomClients();
+                Assert(!netMgr.IsClientInRoom(2UL), "Ghost client 2 must be evicted from room after presence timeout.");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                    SetPrivate(existingNetMgr, "isConnected", prevConnected);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_DuplicateNetworkConnectionManagerDestroyDoesNotDisconnectLiveSession()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool prevConnected = existingNetMgr != null && existingNetMgr.IsConnected;
+            bool prevInRoom = existingNetMgr != null && existingNetMgr.IsLocalPlayerInRoom;
+            bool assignedTempInstance = false;
+            try
+            {
+                NetworkConnectionManager liveNetMgr = existingNetMgr;
+                if (liveNetMgr == null)
+                {
+                    var liveGo = new GameObject("Test_LiveNetMgr");
+                    created.Add(liveGo);
+                    liveNetMgr = liveGo.AddComponent<NetworkConnectionManager>();
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, liveNetMgr);
+                    assignedTempInstance = true;
+                }
+
+                SetPrivate(liveNetMgr, "currentRole", NetworkRole.Client);
+                SetPrivate(liveNetMgr, "isConnected", true);
+                liveNetMgr.IsLocalPlayerInRoom = true;
+
+                var dupGo = new GameObject("Test_DuplicateNetMgr");
+                created.Add(dupGo);
+                var dupMgr = dupGo.AddComponent<NetworkConnectionManager>();
+                var onDestroyMethod = typeof(NetworkConnectionManager).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic);
+                onDestroyMethod.Invoke(dupMgr, null);
+
+                Assert(NetworkConnectionManager.Instance == liveNetMgr, "Duplicate OnDestroy must NOT clear live NetworkConnectionManager.Instance!");
+                Assert(liveNetMgr.CurrentRole == NetworkRole.Client, "Duplicate OnDestroy must NOT reset live Client role!");
+                Assert(liveNetMgr.IsConnected, "Duplicate OnDestroy must NOT disconnect live Client!");
+                Assert(liveNetMgr.IsLocalPlayerInRoom, "Duplicate OnDestroy must NOT clear IsLocalPlayerInRoom!");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                    SetPrivate(existingNetMgr, "isConnected", prevConnected);
+                    existingNetMgr.IsLocalPlayerInRoom = prevInRoom;
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void AssertMapsIdentical(GameplayMap expected, GameplayMap actual, string context)
+        {
+            Assert(expected != null && actual != null, $"{context}: Expected and actual maps must both be non-null.");
+            Assert(expected.totalLayers == actual.totalLayers, $"{context}: totalLayers mismatch ({expected.totalLayers} vs {actual.totalLayers}).");
+            for (int layer = 0; layer < expected.totalLayers; layer++)
+            {
+                var expNodes = expected.GetLayer(layer);
+                var actNodes = actual.GetLayer(layer);
+                Assert(expNodes.Count == actNodes.Count, $"{context}: Floor {layer + 1} node count mismatch ({expNodes.Count} vs {actNodes.Count}).");
+                for (int i = 0; i < expNodes.Count; i++)
+                {
+                    var e = expNodes[i];
+                    var a = actNodes[i];
+                    Assert(e.id == a.id, $"{context}: Node id mismatch at F{layer + 1}[{i}] ({e.id} vs {a.id}).");
+                    Assert(e.layer == a.layer && e.column == a.column, $"{context}: Node coords mismatch for {e.id}.");
+                    Assert(e.roomType == a.roomType, $"{context}: RoomType mismatch for {e.id} ({e.roomType} vs {a.roomType}).");
+                    Assert(e.outNodeIds.Count == a.outNodeIds.Count, $"{context}: Edge count mismatch for {e.id} ({e.outNodeIds.Count} vs {a.outNodeIds.Count}).");
+                    for (int edge = 0; edge < e.outNodeIds.Count; edge++)
+                    {
+                        Assert(e.outNodeIds[edge] == a.outNodeIds[edge], $"{context}: Edge[{edge}] mismatch for {e.id} ({e.outNodeIds[edge]} vs {a.outNodeIds[edge]}).");
+                    }
+                }
+            }
+        }
+
+        private static void Test_ServerBroadcastMapDataSyncsIdenticalMapToHostAndClient()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            try
+            {
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    asm.GetType("FishNet.Serializing.Generated.GeneratedWriters___Internal")?.GetMethod("InitializeOnce", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(null, null);
+                    asm.GetType("FishNet.Serializing.Generated.GeneratedReaders___Internal")?.GetMethod("InitializeOnce", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(null, null);
+                }
+
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Client);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_MapBroadcast");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var hostGenGo = new GameObject("Test_HostMapGen");
+                created.Add(hostGenGo);
+                var hostGen = hostGenGo.AddComponent<MapGenerator>();
+                hostGen.Seed = 777123;
+                var hostMap = hostGen.GenerateMap();
+                string packed = hostMap.SerializeToPackedString();
+                Assert(!string.IsNullOrEmpty(packed), "Serialized PackedMapData must not be empty.");
+
+                var outgoing = new MapStateBroadcast
+                {
+                    MapSeed = 777123,
+                    IsMapOpen = true,
+                    CurrentNodeId = string.Empty,
+                    CurrentFloor = 0,
+                    RemainingTimer = 30f,
+                    PendingNodeId = string.Empty,
+                    ResolvedRoomTypeCode = 0,
+                    PackedMapData = packed
+                };
+
+                var writer = WriterPool.Retrieve();
+                writer.Write(outgoing);
+                var segment = writer.GetArraySegment();
+                var reader = ReaderPool.Retrieve(segment, null);
+                var roundtripped = reader.Read<MapStateBroadcast>();
+                WriterPool.Store(writer);
+                ReaderPool.Store(reader);
+
+                Assert(roundtripped.PackedMapData == packed, "FishNet binary roundtrip must preserve PackedMapData identically.");
+
+                // Client has NO MapGenerator (or different seed) and must still reconstruct the exact Server map
+                var clientMapGo = new GameObject("Test_ClientMapUI_Broadcast", typeof(RectTransform), typeof(CanvasGroup));
+                created.Add(clientMapGo);
+                var clientUi = clientMapGo.AddComponent<MapSelectionUI>();
+                SetPrivate(clientUi, "mapGenerator", null);
+
+                var handleMsg = typeof(MapSelectionUI).GetMethod("HandleClientMapStateUpdated", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleMsg.Invoke(clientUi, new object[] { roundtripped });
+
+                AssertMapsIdentical(hostMap, clientUi.CurrentMap, "Server->Client PackedMapData sync");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_NewWaveCombatMatchAfterResetSyncsFreshServerMap()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            try
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Client);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_SecondMatchMap");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var hostGenGo = new GameObject("Test_HostGen_SecondMatch");
+                created.Add(hostGenGo);
+                var hostGen = hostGenGo.AddComponent<MapGenerator>();
+
+                var clientGenGo = new GameObject("Test_ClientGen_SecondMatch");
+                created.Add(clientGenGo);
+                var clientGen = clientGenGo.AddComponent<MapGenerator>();
+                clientGen.Seed = 999888; // Divergent local seed on client
+
+                var clientMapGo = new GameObject("Test_ClientMapUI_SecondMatch", typeof(RectTransform), typeof(CanvasGroup));
+                created.Add(clientMapGo);
+                var clientUi = clientMapGo.AddComponent<MapSelectionUI>();
+                SetPrivate(clientUi, "mapGenerator", clientGen);
+
+                var handleMsg = typeof(MapSelectionUI).GetMethod("HandleClientMapStateUpdated", BindingFlags.Instance | BindingFlags.NonPublic);
+
+                // Match 1
+                hostGen.Seed = 111111;
+                var match1Map = hostGen.GenerateMap();
+                handleMsg.Invoke(clientUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 111111,
+                        IsMapOpen = true,
+                        CurrentNodeId = string.Empty,
+                        CurrentFloor = 0,
+                        RemainingTimer = 30f,
+                        PendingNodeId = string.Empty,
+                        PackedMapData = match1Map.SerializeToPackedString()
+                    }
+                });
+                AssertMapsIdentical(match1Map, clientUi.CurrentMap, "Match 1 sync");
+
+                // Game Over -> return to Lobby -> ResetMapSession
+                clientUi.ResetMapSession();
+                Assert(clientUi.CurrentMap == null, "ResetMapSession must clear Client map.");
+
+                // Enter Match 2 on Client: must NOT generate a rogue local map before Server broadcasts
+                clientUi.InitializeMapForCombatScene();
+                Assert(clientUi.CurrentMap == null, "Client InitializeMapForCombatScene must NOT generate a local map before Server broadcasts!");
+
+                // Server generates Match 2 map and broadcasts it
+                hostGen.Seed = 222222;
+                var match2Map = hostGen.GenerateMap();
+                handleMsg.Invoke(clientUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 222222,
+                        IsMapOpen = true,
+                        CurrentNodeId = string.Empty,
+                        CurrentFloor = 0,
+                        RemainingTimer = 30f,
+                        PendingNodeId = string.Empty,
+                        PackedMapData = match2Map.SerializeToPackedString()
+                    }
+                });
+
+                AssertMapsIdentical(match2Map, clientUi.CurrentMap, "Match 2 fresh Server map sync");
+            }
+            finally
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_InactiveClientMapSelectionUIStillReceivesServerMapOnReplay()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            MapSelectionUI clientUi = null;
+            try
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Client);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_InactiveMapReplay");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var hostGenGo = new GameObject("Test_HostGen_InactiveMapReplay");
+                created.Add(hostGenGo);
+                var hostGen = hostGenGo.AddComponent<MapGenerator>();
+                hostGen.Seed = 333444;
+                var hostMap = hostGen.GenerateMap();
+
+                // Simulate WaveCombat_Viet scene where MapSelectionUI starts INACTIVE (Awake has NOT run!)
+                var clientMapGo = new GameObject("Test_InactiveClientMapUI", typeof(RectTransform), typeof(CanvasGroup));
+                clientMapGo.SetActive(false);
+                created.Add(clientMapGo);
+                clientUi = clientMapGo.AddComponent<MapSelectionUI>();
+
+                // Bootstrapper calls InitializeMapForCombatScene on the inactive MapSelectionUI
+                clientUi.InitializeMapForCombatScene();
+                Assert(clientUi.CurrentMap == null, "Inactive Client MapSelectionUI must NOT generate a local map before Server broadcasts.");
+
+                // Fire NetworkActionDispatcher.OnMapStateUpdated (proving inactive MapSelectionUI subscribed!)
+                var evtField = typeof(NetworkActionDispatcher).GetField("OnMapStateUpdated", BindingFlags.Static | BindingFlags.NonPublic);
+                var del = evtField?.GetValue(null) as Action<MapStateBroadcast>;
+                Assert(del != null, "NetworkActionDispatcher.OnMapStateUpdated must have a subscriber after InitializeMapForCombatScene.");
+
+                del.Invoke(new MapStateBroadcast
+                {
+                    MapSeed = 333444,
+                    IsMapOpen = true,
+                    CurrentNodeId = string.Empty,
+                    CurrentFloor = 0,
+                    RemainingTimer = 30f,
+                    PendingNodeId = string.Empty,
+                    PackedMapData = hostMap.SerializeToPackedString()
+                });
+
+                Assert(clientUi.gameObject.activeSelf && clientUi.IsMapOpen, "Inactive Client MapSelectionUI must activate and open when Server broadcasts MapStateBroadcast!");
+                AssertMapsIdentical(hostMap, clientUi.CurrentMap, "Inactive Client Replay Map Sync");
+            }
+            finally
+            {
+                if (clientUi != null)
+                {
+                    typeof(MapSelectionUI).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(clientUi, null);
+                }
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_ClientMapAutoClosesWhenHostEntersFirstNodeOrCombatEnemiesSpawn()
+        {
+            var created = new List<UnityEngine.Object>();
+            var existingNetMgr = NetworkConnectionManager.Instance;
+            NetworkRole prevRole = existingNetMgr != null ? existingNetMgr.CurrentRole : NetworkRole.None;
+            bool assignedTempInstance = false;
+            MapSelectionUI mapUi = null;
+            NetworkCombatBridge bridge = null;
+            try
+            {
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", NetworkRole.Client);
+                }
+                else
+                {
+                    var netGo = new GameObject("Test_NetMgr_AutoCloseMap");
+                    created.Add(netGo);
+                    var netMgr = netGo.AddComponent<NetworkConnectionManager>();
+                    SetPrivate(netMgr, "currentRole", NetworkRole.Client);
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, netMgr);
+                    assignedTempInstance = true;
+                }
+
+                var hostGenGo = new GameObject("Test_HostGen_AutoCloseMap");
+                created.Add(hostGenGo);
+                var hostGen = hostGenGo.AddComponent<MapGenerator>();
+                hostGen.Seed = 555666;
+                var hostMap = hostGen.GenerateMap();
+                string packed = hostMap.SerializeToPackedString();
+                string firstNodeId = hostMap.GetLayer(0)[0].id;
+
+                var mapGo = new GameObject("Test_ClientMapUI_AutoClose", typeof(RectTransform), typeof(CanvasGroup));
+                created.Add(mapGo);
+                mapUi = mapGo.AddComponent<MapSelectionUI>();
+                mapUi.EnsureInitializedAndSubscribed();
+
+                var handleMsg = typeof(MapSelectionUI).GetMethod("HandleClientMapStateUpdated", BindingFlags.Instance | BindingFlags.NonPublic);
+                handleMsg.Invoke(mapUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 555666,
+                        IsMapOpen = true,
+                        CurrentNodeId = string.Empty,
+                        CurrentFloor = 0,
+                        RemainingTimer = 30f,
+                        PackedMapData = packed
+                    }
+                });
+                Assert(mapUi.IsMapOpen, "Client Map must be open initially.");
+
+                // Part A: Even if _wasMapOpenFromHost was false, IsMapOpen=false while _isMapOpen==true must close Map
+                SetPrivate(mapUi, "_wasMapOpenFromHost", false);
+                handleMsg.Invoke(mapUi, new object[]
+                {
+                    new MapStateBroadcast
+                    {
+                        MapSeed = 555666,
+                        IsMapOpen = false,
+                        CurrentNodeId = firstNodeId,
+                        CurrentFloor = 1,
+                        RemainingTimer = 0f,
+                        PackedMapData = packed
+                    }
+                });
+                Assert(!mapUi.IsMapOpen && !mapUi.gameObject.activeSelf, "Client Map must close when Host selects first node!");
+
+                // Part B: Even if Client missed IsMapOpen=false and Map is still open, living combat enemies in snapshot auto-close Map
+                mapUi.SetMapVisible(true, 20f);
+                Assert(mapUi.IsMapOpen && mapUi.gameObject.activeSelf, "Client Map reopened for self-healing test.");
+
+                var bridgeGo = new GameObject("Test_Bridge_AutoCloseMap");
+                created.Add(bridgeGo);
+                bridge = bridgeGo.AddComponent<NetworkCombatBridge>();
+                bridge.ApplySnapshot(new GameSnapshotDto
+                {
+                    ServerTick = 10,
+                    ServerTime = 1f,
+                    Enemies = new[]
+                    {
+                        new EnemyNetworkDto { EntityId = "enemy_0", EnemyName = "Goblin", CurrentHp = 40, MaxHp = 40, IsAlive = true }
+                    }
+                });
+
+                Assert(!mapUi.IsMapOpen && !mapUi.gameObject.activeSelf, "Client Map must auto-close when living combat enemies appear in snapshot!");
+            }
+            finally
+            {
+                CleanupBridgeRemotes(bridge);
+                if (mapUi != null)
+                {
+                    typeof(MapSelectionUI).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(mapUi, null);
+                }
+                if (existingNetMgr != null)
+                {
+                    SetPrivate(existingNetMgr, "currentRole", prevRole);
+                }
+                else if (assignedTempInstance)
+                {
+                    typeof(NetworkConnectionManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+                }
+                foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void Test_ChildVisualAnimatorDoesNotDriftFromHealthBarOnSlotAssignAndHit()
+        {
+            var created = new List<UnityEngine.Object>();
+            NetworkCombatBridge bridge = null;
+            try
+            {
+                var playerGo = new GameObject("Test_PlayerRoot_NoDrift");
+                created.Add(playerGo);
+                var playerEntity = playerGo.AddComponent<PlayerCombatEntity>();
+                playerEntity.SetEntityInfo("player_1", "ClientHero");
+                playerEntity.SetHealthDirectly(100, forceNotify: false);
+
+                var visualGo = new GameObject("Visual");
+                visualGo.transform.SetParent(playerGo.transform, false);
+                visualGo.transform.localPosition = Vector3.zero;
+                visualGo.AddComponent<SpriteRenderer>();
+                var childAnim = visualGo.AddComponent<EntityVisualAnimator>();
+                typeof(EntityVisualAnimator).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(childAnim, null);
+
+                var bridgeGo = new GameObject("Test_Bridge_NoDrift");
+                created.Add(bridgeGo);
+                bridge = bridgeGo.AddComponent<NetworkCombatBridge>();
+                SetPrivate(bridge, "localPlayerEntity", playerEntity);
+                bridge.SetLocalClientId(1);
+
+                bridge.ApplySnapshot(new GameSnapshotDto
+                {
+                    ServerTick = 1,
+                    ServerTime = 1f,
+                    Players = new[]
+                    {
+                        new PlayerNetworkDto { ClientId = 0, EntityId = "player_0", PlayerName = "HostHero", CurrentHp = 100, MaxHp = 100 },
+                        new PlayerNetworkDto { ClientId = 1, EntityId = "player_1", PlayerName = "ClientHero", CurrentHp = 88, MaxHp = 100 }
+                    }
+                });
+
+                Assert(Vector3.Distance(playerGo.transform.position, NetworkCombatBridge.PartySlots[1]) < 0.01f, "Player root must be positioned at PartySlots[1].");
+
+                childAnim.PlayHitReaction();
+                childAnim.ResetVisualState();
+
+                Assert(Vector3.Distance(visualGo.transform.localPosition, Vector3.zero) < 0.01f,
+                    $"Child VisualAnimator must stay at localPosition (0,0,0) relative to root/healthbar, but drifted to {visualGo.transform.localPosition}!");
+            }
+            finally
+            {
+                CleanupBridgeRemotes(bridge);
+                if (bridge != null) bridge.ResetCombatSceneState();
                 foreach (var obj in created) if (obj != null) UnityEngine.Object.DestroyImmediate(obj);
             }
         }

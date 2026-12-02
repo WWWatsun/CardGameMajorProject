@@ -72,6 +72,7 @@ namespace Game.Presentation.Visuals
         private PlayerDeckController _boundDeckController;
         private Tween _colorTween;
         private bool _isPlayingCastTween = false;
+        private bool _isPlayingHitTween = false;
         private float _lastCastAnimTime = -10f;
         private int _attackComboIndex = 0;
         private bool _isDead = false;
@@ -708,7 +709,7 @@ namespace Game.Presentation.Visuals
                 if (!useProceduralTweenWithAnimator) return;
             }
 
-            if (!_isPlayingCastTween)
+            if (!_isPlayingCastTween && !_isPlayingHitTween && !DOTween.IsTweening(transform))
             {
                 _initialLocalPosition = transform.localPosition;
             }
@@ -890,8 +891,17 @@ namespace Game.Presentation.Visuals
 
             // Wobble / shake
             KillTransformTweens();
+            _isPlayingHitTween = true;
             transform.DOShakePosition(0.2f, new Vector3(0.18f, 0.18f, 0f), 16, 90f)
-                .OnComplete(() => transform.localPosition = _initialLocalPosition);
+                .OnComplete(() =>
+                {
+                    _isPlayingHitTween = false;
+                    transform.localPosition = _initialLocalPosition;
+                })
+                .OnKill(() =>
+                {
+                    _isPlayingHitTween = false;
+                });
         }
 
         /// <summary>
@@ -931,6 +941,8 @@ namespace Game.Presentation.Visuals
         private void KillTransformTweens()
         {
             transform.DOKill();
+            _isPlayingCastTween = false;
+            _isPlayingHitTween = false;
             transform.localPosition = _initialLocalPosition;
             transform.localScale = _initialScale;
         }
