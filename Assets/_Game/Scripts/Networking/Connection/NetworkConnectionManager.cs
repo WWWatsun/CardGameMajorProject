@@ -361,6 +361,8 @@ namespace Game.Networking.Connection
 
         private void OnDestroy()
         {
+            if (Instance != this) return;
+
             Disconnect();
             var netManager = InstanceFinder.NetworkManager;
             if (netManager != null && _fishNetEventsHooked)
@@ -377,10 +379,12 @@ namespace Game.Networking.Connection
                 }
                 _fishNetEventsHooked = false;
             }
+            Instance = null;
         }
 
         private void OnApplicationQuit()
         {
+            if (Instance != this) return;
             Disconnect();
         }
 
@@ -397,6 +401,25 @@ namespace Game.Networking.Connection
                 {
                     HostSession.Tick(_serverTickTimer);
                     _serverTickTimer = 0f;
+                }
+            }
+
+            if (IsHost && IsNetworkActive)
+            {
+                _presencePruneTimer += Time.unscaledDeltaTime;
+                if (_presencePruneTimer >= 1.0f)
+                {
+                    _presencePruneTimer = 0f;
+                    PruneTimedOutRoomClients();
+                }
+            }
+            else if (IsClient && IsConnected)
+            {
+                _presenceHeartbeatTimer += Time.unscaledDeltaTime;
+                if (_presenceHeartbeatTimer >= ClientPresenceHeartbeatInterval)
+                {
+                    _presenceHeartbeatTimer = 0f;
+                    NetworkActionDispatcher.Instance?.SubmitRoomPresence(IsLocalPlayerInRoom || IsInCombatScene);
                 }
             }
         }
@@ -835,7 +858,13 @@ namespace Game.Networking.Connection
         /// </summary>
         public void Disconnect()
         {
+            if (IsClient && !IsHost)
+            {
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(false);
+            }
+
             _hasConnectedBefore = false;
+            IsLocalPlayerInRoom = false;
 
             if (IsHost)
             {
@@ -869,6 +898,7 @@ namespace Game.Networking.Connection
             _syncedRoomMembers.Clear();
             _playerSelections.Clear();
             _disconnectedClientIds.Clear();
+            _clientRoomPresences.Clear();
 
             var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
             bridge?.ResetCombatSceneState();
@@ -897,9 +927,11 @@ namespace Game.Networking.Connection
             ulong myId = LocalClientId;
             isConnected = true;
             _hasConnectedBefore = true;
+            IsLocalPlayerInRoom = true;
             Debug.Log($"<color=#55ff55><b>[NetworkConnectionManager] Local Client ({myId}) successfully connected to Host session!</b></color>");
 
             NetworkCombatBridge.Instance?.SetLocalClientId(myId);
+            NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             NetworkActionDispatcher.Instance?.SubmitLocalIdentityAndDeck(isReady: true);
             NetworkActionDispatcher.Instance?.RequestRoomMembers();
             NetworkActionDispatcher.Instance?.RequestSnapshot();
@@ -915,12 +947,97 @@ namespace Game.Networking.Connection
             }
         }
 
+        private struct ClientRoomPresence
+        {
+            public bool IsInRoom;
+            public float LastVerifiedUnscaledTime;
+        }
+
         private readonly HashSet<ulong> _disconnectedClientIds = new HashSet<ulong>();
+        private readonly Dictionary<ulong, ClientRoomPresence> _clientRoomPresences = new Dictionary<ulong, ClientRoomPresence>();
+        private float _presenceHeartbeatTimer = 0f;
+        private float _presencePruneTimer = 0f;
+        private const float ClientPresenceHeartbeatInterval = 1.5f;
+        private const float ClientPresenceTimeoutSeconds = 5.0f;
+
+        /// <summary>
+        /// Xác thực phía Local Client xem người chơi có đang thực sự ở trong phòng (InRoom / Combat) hay đang ở ngoài Lobby.
+        /// </summary>
+        public bool IsLocalPlayerInRoom { get; set; } = false;
+
+        public bool IsClientInRoom(ulong clientId)
+        {
+            if (clientId == 0) return IsHost;
+            if (_disconnectedClientIds.Contains(clientId)) return false;
+            return _clientRoomPresences.TryGetValue(clientId, out var presence) && presence.IsInRoom;
+        }
+
+        public void UpdateClientRoomPresence(ulong clientId, bool isInRoom)
+        {
+            if (!IsHost || clientId == 0) return;
+
+            if (isInRoom)
+            {
+                _disconnectedClientIds.Remove(clientId);
+                _clientRoomPresences[clientId] = new ClientRoomPresence
+                {
+                    IsInRoom = true,
+                    LastVerifiedUnscaledTime = Time.unscaledTime
+                };
+            }
+            else
+            {
+                _clientRoomPresences[clientId] = new ClientRoomPresence
+                {
+                    IsInRoom = false,
+                    LastVerifiedUnscaledTime = Time.unscaledTime
+                };
+                HandleClientDisconnected(clientId);
+
+                var nm = InstanceFinder.NetworkManager;
+                if (nm != null && nm.ServerManager != null && nm.ServerManager.Clients != null
+                    && nm.ServerManager.Clients.TryGetValue((int)clientId, out var conn)
+                    && conn != null && conn.IsActive)
+                {
+                    conn.Disconnect(false);
+                }
+            }
+        }
+
+        public void PruneTimedOutRoomClients()
+        {
+            if (!IsHost || _clientRoomPresences.Count == 0) return;
+
+            float now = Time.unscaledTime;
+            var staleIds = new List<ulong>();
+            foreach (var kvp in _clientRoomPresences)
+            {
+                if (kvp.Key == 0 || !kvp.Value.IsInRoom) continue;
+                if (now - kvp.Value.LastVerifiedUnscaledTime > ClientPresenceTimeoutSeconds)
+                {
+                    staleIds.Add(kvp.Key);
+                }
+            }
+
+            for (int i = 0; i < staleIds.Count; i++)
+            {
+                Debug.LogWarning($"<color=#ffaa00>[NetworkConnectionManager] Client {staleIds[i]} timed out room presence verification (>{ClientPresenceTimeoutSeconds}s). Removing from room.</color>");
+                UpdateClientRoomPresence(staleIds[i], false);
+            }
+        }
 
         private void HandleClientConnected(ulong clientId)
         {
             Debug.Log($"[NetworkConnectionManager] Client connected: {clientId}");
             _disconnectedClientIds.Remove(clientId);
+            if (IsHost && clientId != 0)
+            {
+                _clientRoomPresences[clientId] = new ClientRoomPresence
+                {
+                    IsInRoom = true,
+                    LastVerifiedUnscaledTime = Time.unscaledTime
+                };
+            }
 
             if (IsHost && HostSession != null && clientId != 0)
             {
@@ -955,6 +1072,11 @@ namespace Game.Networking.Connection
                 {
                     _disconnectedClientIds.Add(clientId);
                     _playerSelections.Remove(clientId);
+                    _clientRoomPresences[clientId] = new ClientRoomPresence
+                    {
+                        IsInRoom = false,
+                        LastVerifiedUnscaledTime = Time.unscaledTime
+                    };
                 }
                 HostSession?.RemovePlayer(clientId);
                 var connectedList = GetConnectedClientIds();
@@ -970,23 +1092,51 @@ namespace Game.Networking.Connection
                 {
                     if (_hasConnectedBefore)
                     {
-                        Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Lost connection to Host during combat. Client {clientId} disconnected.</color>");
-                        isConnected = true; // Giữ để NetworkHUD nhận diện tình trạng Lost Connection trong trận
+                        Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Lost connection to Host during combat. Client {clientId} disconnected. Returning to Lobby...</color>");
+                        _hasConnectedBefore = false;
+                        IsLocalPlayerInRoom = false;
+                        isConnected = false;
                         currentRole = NetworkRole.None;
+                        IsInCombatScene = false;
+                        _syncedRoomMembers.Clear();
+                        _playerSelections.Clear();
+                        _disconnectedClientIds.Clear();
+                        if (netManager != null && netManager.ClientManager != null && netManager.ClientManager.Started)
+                        {
+                            netManager.ClientManager.StopConnection();
+                        }
+
+                        LobbyLaunchConfig.LastErrorMessage = "Mất kết nối tới chủ phòng.";
+                        LobbyLaunchConfig.SetPendingPopup("MẤT KẾT NỐI", "Mất kết nối tới chủ phòng.\nĐã tự động quay về phòng chờ.", 3f);
+
+                        if (Game.Core.Map.MapSelectionUI.Instance != null)
+                        {
+                            Game.Core.Map.MapSelectionUI.Instance.ResetMapSession();
+                        }
+                        if (MapManager.Instance != null)
+                        {
+                            MapManager.Instance.ResetProgress();
+                        }
 
                         var bridge = NetworkCombatBridge.Instance != null ? NetworkCombatBridge.Instance : FindFirstObjectByType<NetworkCombatBridge>();
                         bridge?.ResetCombatSceneState();
 
                         OnClientDisconnected?.Invoke(clientId);
                         OnDisconnectedFromServer?.Invoke();
+
+                        if (Application.isPlaying && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby_Viet")
+                        {
+                            UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                        }
                     }
                     else
                     {
                         Debug.LogWarning($"<color=#ff6666>[NetworkConnectionManager] Initial connection failed. Returning to Lobby...</color>");
                         Disconnect();
                         LobbyLaunchConfig.LastErrorMessage = $"Could not connect to Host on port {serverPort}. Make sure Host is running!";
+                        LobbyLaunchConfig.SetPendingPopup("MẤT KẾT NỐI", $"Không thể kết nối tới chủ phòng (port {serverPort}).", 3f);
                         OnDisconnectedFromServer?.Invoke();
-                        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby_Viet")
+                        if (Application.isPlaying && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby_Viet")
                         {
                             UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
                         }
@@ -1028,6 +1178,7 @@ namespace Game.Networking.Connection
                             if (kvp.Value == null || !kvp.Value.IsActive || kvp.Value.Disconnecting) continue;
                             ulong cid = (ulong)Mathf.Max(0, kvp.Key);
                             if (cid != 0 && _disconnectedClientIds.Contains(cid)) continue;
+                            if (cid != 0 && _clientRoomPresences.TryGetValue(cid, out var presence) && !presence.IsInRoom) continue;
                             if (!list.Contains(cid))
                             {
                                 list.Add(cid);
@@ -1055,11 +1206,80 @@ namespace Game.Networking.Connection
             return list;
         }
 
+        public void ResetAllCombatStateForFreshRun()
+        {
+            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            {
+                var invGo = Game.Core.Deck.PlayerRunInventory.Instance.gameObject;
+                Game.Core.Deck.PlayerRunInventory.Instance.ResetInventory();
+                if (Application.isPlaying)
+                {
+                    Destroy(invGo);
+                }
+                else
+                {
+                    DestroyImmediate(invGo);
+                }
+            }
+
+            if (MapManager.Instance != null)
+            {
+                MapManager.Instance.ResetProgress();
+            }
+
+            if (Game.Core.Map.MapSelectionUI.Instance != null)
+            {
+                Game.Core.Map.MapSelectionUI.Instance.ResetMapSession();
+            }
+
+            if (NetworkCombatBridge.Instance != null)
+            {
+                NetworkCombatBridge.Instance.ResetCombatSceneState();
+            }
+
+            if (NetworkActionDispatcher.Instance != null)
+            {
+                NetworkActionDispatcher.Instance.ClearCombatSessionState();
+            }
+
+            if (Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance != null)
+            {
+                Game.Presentation.UI.ViewSystem.CombatViewSystemBootstrapper.Instance.ResetRewardFlowFlag();
+            }
+        }
+
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
             Debug.Log($"[NetworkConnectionManager] Scene loaded: '{scene.name}' (Mode: {mode})");
             bool isCombat = scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave");
+            bool isLobby = scene.name == "Lobby_Viet" || scene.name.Contains("Lobby");
             IsInCombatScene = isCombat;
+
+            if (isLobby)
+            {
+                ResetAllCombatStateForFreshRun();
+            }
+
+            if (IsHost && _clientRoomPresences.Count > 0)
+            {
+                var keys = new List<ulong>(_clientRoomPresences.Keys);
+                float now = Time.unscaledTime;
+                for (int i = 0; i < keys.Count; i++)
+                {
+                    var p = _clientRoomPresences[keys[i]];
+                    if (p.IsInRoom)
+                    {
+                        p.LastVerifiedUnscaledTime = now;
+                        _clientRoomPresences[keys[i]] = p;
+                    }
+                }
+            }
+            else if (IsClient && (isCombat || (isConnected && (scene.name == "Lobby_Viet" || scene.name.Contains("Lobby")))))
+            {
+                IsLocalPlayerInRoom = true;
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
+            }
+
             if (isCombat)
             {
                 BindCombatSceneEntities();

@@ -347,8 +347,10 @@ namespace Game.Presentation.UI.ViewSystem
                 {
                     mapUI.InitializeMapForCombatScene();
 
-                    // If starting a fresh run (no room entered yet), make sure the map view is presented!
-                    if (MapManager.Instance == null || MapManager.Instance.CurrentRoom == null)
+                    bool isClientOnly = Game.Networking.Connection.NetworkConnectionManager.Instance != null
+                        && Game.Networking.Connection.NetworkConnectionManager.Instance.IsClient;
+                    // If starting a fresh run on Host/Offline (no room entered yet), make sure the map view is presented!
+                    if (!isClientOnly && (MapManager.Instance == null || MapManager.Instance.CurrentRoom == null))
                     {
                         if (uiMgr != null)
                         {

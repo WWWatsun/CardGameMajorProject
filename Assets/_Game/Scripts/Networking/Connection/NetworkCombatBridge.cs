@@ -74,6 +74,12 @@ namespace Game.Networking.Connection
         private Texture2D _winGlowTex;
         private Texture2D _winRaysTex;
 
+        private bool _showDefeatDialog = false;
+        private float _defeatShownAt = -1f;
+        private Coroutine _defeatReturnCoroutine;
+        private const float DefeatAutoReturnDelay = 3f;
+        public bool IsDefeatDialogShown => _showDefeatDialog;
+
         public IReadOnlyDictionary<ulong, RemotePlayerCombatVisual> RemotePlayers => _remotePlayers;
         public IReadOnlyDictionary<string, EnemyCombatEntity> Enemies => _enemies;
 
@@ -162,6 +168,15 @@ namespace Game.Networking.Connection
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
+            _showVictoryDialog = false;
+            _showDefeatDialog = false;
+            _defeatShownAt = -1f;
+            if (_defeatReturnCoroutine != null)
+            {
+                StopCoroutine(_defeatReturnCoroutine);
+                _defeatReturnCoroutine = null;
+            }
+
             if (scene.name == "BossWithBT_Viet" || scene.name == "WaveCombat_Viet" || scene.name.Contains("Boss") || scene.name.Contains("Wave"))
             {
                 _lastLocalSlotIndex = -1;
@@ -228,6 +243,8 @@ namespace Game.Networking.Connection
             {
                 localPlayerEntity.OnHealthChanged += HandlePlayerHealthChanged;
                 localPlayerEntity.OnShieldChanged += HandlePlayerShieldChanged;
+                localPlayerEntity.OnDeath -= HandleLocalPlayerDeath;
+                localPlayerEntity.OnDeath += HandleLocalPlayerDeath;
             }
             if (bossEntity != null)
             {
@@ -247,6 +264,7 @@ namespace Game.Networking.Connection
             {
                 localPlayerEntity.OnHealthChanged -= HandlePlayerHealthChanged;
                 localPlayerEntity.OnShieldChanged -= HandlePlayerShieldChanged;
+                localPlayerEntity.OnDeath -= HandleLocalPlayerDeath;
             }
             if (bossEntity != null)
             {
@@ -291,6 +309,100 @@ namespace Game.Networking.Connection
         private void HandleBossDefeated()
         {
             TriggerVictory();
+        }
+
+        private static bool IsInActiveCombatScene()
+        {
+            var sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            return sceneName == "BossWithBT_Viet" || sceneName == "WaveCombat_Viet" || sceneName.Contains("Boss") || sceneName.Contains("Wave");
+        }
+
+        private void HandleLocalPlayerDeath()
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if ((manager == null || !manager.IsNetworkActive) && IsInActiveCombatScene())
+            {
+                TriggerDefeat();
+            }
+        }
+
+        public void TriggerDefeat()
+        {
+            if (_showDefeatDialog || _showVictoryDialog) return;
+
+            _showDefeatDialog = true;
+            _defeatShownAt = Time.unscaledTime;
+
+            var packView = Game.Presentation.UI.ViewSystem.Views.PackOpeningView.Instance;
+            if (packView != null && packView.gameObject.activeInHierarchy)
+            {
+                packView.InstantHide();
+            }
+            var deckView = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance;
+            if (deckView != null && deckView.gameObject.activeInHierarchy)
+            {
+                deckView.ForceCancelAndRevertToLastSavedDeck();
+            }
+            if (Game.Core.Map.MapSelectionUI.Instance != null && Game.Core.Map.MapSelectionUI.Instance.IsMapOpen)
+            {
+                Game.Core.Map.MapSelectionUI.Instance.SetMapVisible(false, 0f);
+            }
+
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null)
+            {
+                manager.HostSession.StopSession();
+            }
+
+            if (Application.isPlaying && isActiveAndEnabled)
+            {
+                if (_defeatReturnCoroutine != null)
+                {
+                    StopCoroutine(_defeatReturnCoroutine);
+                }
+                _defeatReturnCoroutine = StartCoroutine(DefeatReturnToLobbyRoutine());
+            }
+        }
+
+        private System.Collections.IEnumerator DefeatReturnToLobbyRoutine()
+        {
+            var manager = NetworkConnectionManager.Instance;
+            bool isConnectedClient = manager != null && manager.IsClient && manager.IsNetworkActive;
+            float waitSeconds = isConnectedClient ? DefeatAutoReturnDelay + 4.0f : DefeatAutoReturnDelay;
+
+            yield return new WaitForSecondsRealtime(waitSeconds);
+            if (!IsInActiveCombatScene())
+            {
+                _showDefeatDialog = false;
+                _defeatReturnCoroutine = null;
+                yield break;
+            }
+            ReturnToLobbyFromDefeat(forceDisconnectOnClient: isConnectedClient);
+        }
+
+        private void ReturnToLobbyFromDefeat(bool forceDisconnectOnClient = false)
+        {
+            _showDefeatDialog = false;
+            _defeatReturnCoroutine = null;
+            Game.Core.Map.MapSelectionUI.Instance?.ResetMapSession();
+            MapManager.Instance?.ResetProgress();
+
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.IsNetworkActive)
+            {
+                manager.LoadNetworkScene("Lobby_Viet");
+            }
+            else
+            {
+                if (forceDisconnectOnClient)
+                {
+                    manager?.Disconnect();
+                }
+                if (Application.isPlaying)
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby_Viet");
+                }
+            }
         }
 
         private void HandlePlayerHealthChanged(int currentHp, int maxHp)
@@ -359,6 +471,10 @@ namespace Game.Networking.Connection
             var anim = localPlayerEntity.GetComponentInChildren<EntityVisualAnimator>();
             if (anim != null)
             {
+                if (anim.transform == localPlayerEntity.transform)
+                {
+                    anim.SetBaseLocalPosition(localPlayerEntity.transform.localPosition);
+                }
                 anim.SetBaseColor(PlayerColors[slotIndex]);
             }
             else
@@ -469,6 +585,13 @@ namespace Game.Networking.Connection
             _lastLocalSlotIndex = -1;
             _pendingPlayedCardIds.Clear();
             _showVictoryDialog = false;
+            _showDefeatDialog = false;
+            _defeatShownAt = -1f;
+            if (_defeatReturnCoroutine != null)
+            {
+                StopCoroutine(_defeatReturnCoroutine);
+                _defeatReturnCoroutine = null;
+            }
 
             foreach (var kvp in _remotePlayers)
             {
@@ -537,11 +660,16 @@ namespace Game.Networking.Connection
             if (enemyDtos == null) return;
 
             var snapshotIds = new HashSet<string>();
+            bool hasLivingEnemy = false;
 
             for (int i = 0; i < enemyDtos.Length; i++)
             {
                 var dto = enemyDtos[i];
                 if (string.IsNullOrEmpty(dto.EntityId)) continue;
+                if (dto.IsAlive && dto.CurrentHp > 0)
+                {
+                    hasLivingEnemy = true;
+                }
 
                 snapshotIds.Add(dto.EntityId);
 
@@ -599,6 +727,19 @@ namespace Game.Networking.Connection
                 foreach (var id in toRemove)
                 {
                     _enemies.Remove(id);
+                }
+
+                if (hasLivingEnemy)
+                {
+                    var mapUi = Game.Core.Map.MapSelectionUI.Instance;
+                    if (mapUi != null && (mapUi.IsMapOpen || mapUi.gameObject.activeInHierarchy))
+                    {
+                        mapUi.SetMapVisible(false, 0f);
+                        if (Game.Presentation.UI.ViewSystem.UIViewManager.Instance != null && !string.IsNullOrEmpty(mapUi.ViewId))
+                        {
+                            Game.Presentation.UI.ViewSystem.UIViewManager.Instance.HideView(mapUi.ViewId);
+                        }
+                    }
                 }
             }
         }
@@ -709,7 +850,10 @@ namespace Game.Networking.Connection
                     {
                         _lastLocalSlotIndex = slotIndex;
                         localPlayerEntity.transform.position = PartySlots[slotIndex];
-                        anim?.SetBaseLocalPosition(localPlayerEntity.transform.localPosition);
+                        if (anim != null && anim.transform == localPlayerEntity.transform)
+                        {
+                            anim.SetBaseLocalPosition(localPlayerEntity.transform.localPosition);
+                        }
                     }
                     if (anim != null)
                     {
@@ -782,6 +926,27 @@ namespace Game.Networking.Connection
                         remoteVisual.SyncShield(playerDto.CurrentShield, playerDto.MaxHp);
                     }
                 }
+            }
+
+            bool allHaveValidMaxHp = true;
+            bool anyAlive = false;
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (players[i].MaxHp <= 0)
+                {
+                    allHaveValidMaxHp = false;
+                    break;
+                }
+                if (players[i].CurrentHp > 0)
+                {
+                    anyAlive = true;
+                    break;
+                }
+            }
+
+            if (allHaveValidMaxHp && !anyAlive)
+            {
+                TriggerDefeat();
             }
         }
 
@@ -1297,6 +1462,12 @@ namespace Game.Networking.Connection
 
         private void OnGUI()
         {
+            if (_showDefeatDialog && !_showVictoryDialog)
+            {
+                DrawDefeatDialog();
+                return;
+            }
+
             if (!_showVictoryDialog) return;
 
             EnsureVictoryStyles();
@@ -1459,6 +1630,61 @@ namespace Game.Networking.Connection
 
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+
+            GUILayout.EndArea();
+
+            GUI.matrix = prevMatrix;
+            GUI.color = prevColor;
+        }
+
+        private void DrawDefeatDialog()
+        {
+            EnsureVictoryStyles();
+
+            float now = Time.unscaledTime;
+            float elapsed = _defeatShownAt >= 0f ? Mathf.Max(0f, now - _defeatShownAt) : 0f;
+            float cardEase = EaseOutCubic(elapsed / 0.25f);
+            int remainingSecs = Mathf.Max(0, Mathf.CeilToInt(DefeatAutoReturnDelay - elapsed));
+
+            Color prevColor = GUI.color;
+            Matrix4x4 prevMatrix = GUI.matrix;
+
+            GUI.color = new Color(1f, 1f, 1f, cardEase);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _winScrimTex, ScaleMode.StretchToFill);
+
+            float width = 520f;
+            float height = 240f;
+            float x = (Screen.width - width) * 0.5f;
+            float y = (Screen.height - height) * 0.5f + Mathf.Lerp(12f, 0f, cardEase);
+            Rect cardRect = new Rect(x, y, width, height);
+
+            float modalScale = Mathf.Lerp(0.94f, 1f, cardEase);
+            GUIUtility.ScaleAroundPivot(new Vector2(modalScale, modalScale), cardRect.center);
+
+            GUI.color = new Color(1f, 1f, 1f, cardEase);
+            GUI.Box(cardRect, GUIContent.none, DarkFantasyGuiTheme.PanelStyle);
+
+            Rect innerRect = new Rect(cardRect.x + 28f, cardRect.y + 30f, width - 56f, height - 60f);
+            GUILayout.BeginArea(innerRect);
+
+            var defeatTitleStyle = new GUIStyle(_winTitleStyle);
+            defeatTitleStyle.normal.textColor = new Color(1f, 0.36f, 0.36f, 1f);
+
+            Rect titleRect = GUILayoutUtility.GetRect(innerRect.width, 46f);
+            GUI.Label(new Rect(titleRect.x, titleRect.y + 2f, titleRect.width, titleRect.height), "THẤT BẠI", _winTitleShadowStyle);
+            GUI.Label(titleRect, "THẤT BẠI", defeatTitleStyle);
+
+            GUILayout.Space(4f);
+            GUILayout.Label("TOÀN ĐỘI ĐÃ GỤC NGÃ", _winSubStyle, GUILayout.Height(24f));
+
+            GUILayout.Space(14f);
+            DarkFantasyGuiTheme.DrawGoldDivider(2f);
+            GUILayout.Space(18f);
+
+            var countdownStyle = new GUIStyle(_winSubStyle);
+            countdownStyle.fontSize = 16;
+            countdownStyle.normal.textColor = new Color(0.96f, 0.88f, 0.70f, 1f);
+            GUILayout.Label($"Đang quay về phòng chờ sau {remainingSecs}s...", countdownStyle, GUILayout.Height(28f));
 
             GUILayout.EndArea();
 

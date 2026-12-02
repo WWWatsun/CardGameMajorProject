@@ -118,5 +118,114 @@ namespace Game.Core.Map
             sb.AppendLine("<b>=========================================================</b>");
             return sb.ToString();
         }
+
+        public string SerializeToPackedString()
+        {
+            var sb = new StringBuilder();
+            sb.Append(totalLayers);
+            sb.Append('|');
+
+            bool firstNode = true;
+            for (int l = 0; l < layers.Count; l++)
+            {
+                var layerNodes = layers[l];
+                for (int i = 0; i < layerNodes.Count; i++)
+                {
+                    var node = layerNodes[i];
+                    if (node == null) continue;
+                    if (!firstNode) sb.Append(';');
+                    firstNode = false;
+
+                    sb.Append(node.id ?? string.Empty);
+                    sb.Append(':');
+                    sb.Append(node.layer);
+                    sb.Append(':');
+                    sb.Append(node.column);
+                    sb.Append(':');
+                    sb.Append((int)node.roomType);
+                    sb.Append(':');
+                    if (node.outNodeIds != null && node.outNodeIds.Count > 0)
+                    {
+                        sb.Append(string.Join(",", node.outNodeIds));
+                    }
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        public static GameplayMap DeserializeFromPackedString(string packed)
+        {
+            if (string.IsNullOrEmpty(packed)) return null;
+
+            int sepIdx = packed.IndexOf('|');
+            if (sepIdx <= 0) return null;
+
+            if (!int.TryParse(packed.Substring(0, sepIdx), out int parsedTotalLayers) || parsedTotalLayers <= 0)
+            {
+                return null;
+            }
+
+            var result = new GameplayMap { totalLayers = parsedTotalLayers };
+            for (int l = 0; l < parsedTotalLayers; l++)
+            {
+                result.layers.Add(new List<RoomNode>());
+            }
+
+            string body = packed.Substring(sepIdx + 1);
+            if (!string.IsNullOrEmpty(body))
+            {
+                string[] nodeTokens = body.Split(';');
+                for (int i = 0; i < nodeTokens.Length; i++)
+                {
+                    string token = nodeTokens[i];
+                    if (string.IsNullOrEmpty(token)) continue;
+
+                    string[] parts = token.Split(':');
+                    if (parts.Length < 4) continue;
+
+                    string id = parts[0];
+                    if (!int.TryParse(parts[1], out int layer) || layer < 0 || layer >= parsedTotalLayers) continue;
+                    if (!int.TryParse(parts[2], out int column)) continue;
+                    if (!int.TryParse(parts[3], out int roomTypeInt)) continue;
+
+                    var node = new RoomNode
+                    {
+                        id = id,
+                        layer = layer,
+                        column = column,
+                        roomType = System.Enum.IsDefined(typeof(RoomType), roomTypeInt) ? (RoomType)roomTypeInt : RoomType.Normal
+                    };
+
+                    if (parts.Length >= 5 && !string.IsNullOrEmpty(parts[4]))
+                    {
+                        string[] edges = parts[4].Split(',');
+                        for (int e = 0; e < edges.Length; e++)
+                        {
+                            if (!string.IsNullOrEmpty(edges[e]))
+                            {
+                                node.outNodeIds.Add(edges[e]);
+                            }
+                        }
+                    }
+
+                    result.layers[layer].Add(node);
+                    result.nodes[node.id] = node;
+                }
+            }
+
+            for (int l = 0; l < result.layers.Count; l++)
+            {
+                var layerNodes = result.layers[l];
+                layerNodes.Sort((a, b) => a.column.CompareTo(b.column));
+                int count = layerNodes.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    layerNodes[i].xPosition = count == 1 ? 0.5f : (float)i / (count - 1);
+                }
+            }
+
+            return result;
+        }
     }
 }
