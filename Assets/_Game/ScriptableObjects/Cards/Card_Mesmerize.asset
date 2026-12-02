@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_mesmerize
   cardName: Mesmerize
-  description: 'Hypnosis: Put target enemy to sleep for 5s; target cannot act but
-    wakes upon taking direct damage.'
+  description: 'Hypnosis: Put target enemy to sleep for 5.5s, halting their actions.'
   cardArtwork: {fileID: 0}
   rarity: 2
   element: 5
   cardType: 1
-  initialCooldown: 3.5
-  castTime: 0.5
+  initialCooldown: 15
+  castTime: 0.4
   targetType: 1
   castRange: 10
   effectRadius: 0

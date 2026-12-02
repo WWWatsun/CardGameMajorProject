@@ -55,8 +55,24 @@ namespace Game.DeckBuilder
         private Coroutine _statusResetCoroutine;
         private bool _isInitialized = false;
         private bool _canChangeLeader = true;
+        private bool _detachedForMainMenuViewer = false;
 
         public DeckBuilderModel Model => _model;
+
+        internal CardDatabaseSO CardDatabase => cardDatabase;
+        internal CardPoolPanelUI CardPoolPanel => cardPoolPanel;
+        internal DeckListPanelUI DeckListPanel => deckListPanel;
+        internal CardInspectorPanelUI CardInspectorPanel => cardInspectorPanel;
+        internal TMP_InputField DeckNameInput => deckNameInput;
+        internal TextMeshProUGUI HeaderLeaderNameText => headerLeaderNameText;
+        internal Image HeaderPrimaryColorBadge => headerPrimaryColorBadge;
+        internal TextMeshProUGUI HeaderPrimaryColorText => headerPrimaryColorText;
+        internal Image HeaderSecondaryColorBadge => headerSecondaryColorBadge;
+        internal TextMeshProUGUI HeaderSecondaryColorText => headerSecondaryColorText;
+        internal PointerHoverRelay HeaderLeaderHoverRelay => headerLeaderHoverRelay;
+        internal TextMeshProUGUI HeaderDeckCountText => headerDeckCountText;
+        internal TextMeshProUGUI StatusMessageText => statusMessageText;
+        internal GameObject ConfirmModal => confirmModal;
 
         public bool CanChangeLeader
         {
@@ -83,8 +99,25 @@ namespace Game.DeckBuilder
         public event Action OnBottomBarRefreshed;
         public event Action OnDeckSaved;
 
+        /// <summary>
+        /// Detaches this In-Game Deck Builder component when the panel is owned by <see cref="MainMenuDeckViewerController"/>.
+        /// Prevents duplicate event bindings or in-game editing logic from running in the Main Menu.
+        /// </summary>
+        public void DetachForMainMenuViewer()
+        {
+            _detachedForMainMenuViewer = true;
+            UnbindEvents();
+            dragController?.CancelActiveDrag();
+            enabled = false;
+        }
+
         private void Awake()
         {
+            if (_detachedForMainMenuViewer || GetComponent<MainMenuDeckViewerController>() != null)
+            {
+                DetachForMainMenuViewer();
+                return;
+            }
             if (_model == null) _model = new DeckBuilderModel();
             EnsureDragController();
             BindEvents();
@@ -92,6 +125,11 @@ namespace Game.DeckBuilder
 
         private void Start()
         {
+            if (_detachedForMainMenuViewer || GetComponent<MainMenuDeckViewerController>() != null)
+            {
+                DetachForMainMenuViewer();
+                return;
+            }
             EnsureInitialized();
         }
 
@@ -372,13 +410,37 @@ namespace Game.DeckBuilder
                 deckNameInput.onValueChanged.AddListener(val => _model.DeckName = string.IsNullOrWhiteSpace(val) ? "Custom Deck" : val.Trim());
             }
 
-            if (changeLeaderButton != null) changeLeaderButton.onClick.AddListener(HandleChangeLeaderButtonClicked);
-            if (loadSavedButton != null) loadSavedButton.onClick.AddListener(HandleLoadSavedDeckRequested);
-            if (clearDeckButton != null) clearDeckButton.onClick.AddListener(HandleClearDeckButtonClicked);
-            if (saveDeckButton != null) saveDeckButton.onClick.AddListener(HandleSaveDeckButtonClicked);
+            if (changeLeaderButton != null)
+            {
+                changeLeaderButton.onClick.RemoveListener(HandleChangeLeaderButtonClicked);
+                changeLeaderButton.onClick.AddListener(HandleChangeLeaderButtonClicked);
+            }
+            if (loadSavedButton != null)
+            {
+                loadSavedButton.onClick.RemoveListener(HandleLoadSavedDeckRequested);
+                loadSavedButton.onClick.AddListener(HandleLoadSavedDeckRequested);
+            }
+            if (clearDeckButton != null)
+            {
+                clearDeckButton.onClick.RemoveListener(HandleClearDeckButtonClicked);
+                clearDeckButton.onClick.AddListener(HandleClearDeckButtonClicked);
+            }
+            if (saveDeckButton != null)
+            {
+                saveDeckButton.onClick.RemoveListener(HandleSaveDeckButtonClicked);
+                saveDeckButton.onClick.AddListener(HandleSaveDeckButtonClicked);
+            }
 
-            if (confirmYesButton != null) confirmYesButton.onClick.AddListener(HandleConfirmYes);
-            if (confirmNoButton != null) confirmNoButton.onClick.AddListener(CloseConfirmModal);
+            if (confirmYesButton != null)
+            {
+                confirmYesButton.onClick.RemoveListener(HandleConfirmYes);
+                confirmYesButton.onClick.AddListener(HandleConfirmYes);
+            }
+            if (confirmNoButton != null)
+            {
+                confirmNoButton.onClick.RemoveListener(CloseConfirmModal);
+                confirmNoButton.onClick.AddListener(CloseConfirmModal);
+            }
         }
 
         private void UnbindEvents()
@@ -426,6 +488,13 @@ namespace Game.DeckBuilder
                 headerLeaderHoverRelay.OnPointerEntered -= HandleHeaderLeaderHovered;
                 headerLeaderHoverRelay.OnPointerExited -= HandleHoverExited;
             }
+
+            if (changeLeaderButton != null) changeLeaderButton.onClick.RemoveListener(HandleChangeLeaderButtonClicked);
+            if (loadSavedButton != null) loadSavedButton.onClick.RemoveListener(HandleLoadSavedDeckRequested);
+            if (clearDeckButton != null) clearDeckButton.onClick.RemoveListener(HandleClearDeckButtonClicked);
+            if (saveDeckButton != null) saveDeckButton.onClick.RemoveListener(HandleSaveDeckButtonClicked);
+            if (confirmYesButton != null) confirmYesButton.onClick.RemoveListener(HandleConfirmYes);
+            if (confirmNoButton != null) confirmNoButton.onClick.RemoveListener(CloseConfirmModal);
         }
 
         private bool HasSavedDeckInPrefs()
@@ -453,6 +522,12 @@ namespace Game.DeckBuilder
 
             cardPoolPanel?.ResetFiltersToDefault();
             cardInspectorPanel?.Clear(leader);
+
+            if (deckNameInput != null)
+            {
+                deckNameInput.SetTextWithoutNotify(_model.DeckName);
+                deckNameInput.interactable = true;
+            }
 
             string pName = CardColorUtility.GetElementDisplayName(leader.PrimaryElement);
             string sName = CardColorUtility.GetElementDisplayName(leader.SecondaryElement);
@@ -620,7 +695,7 @@ namespace Game.DeckBuilder
             dragController?.CancelActiveDrag();
             _model.ClearDeck(keepLeader: false);
             cardPoolPanel?.ResetFiltersToDefault();
-            cardInspectorPanel?.Clear(_model != null ? _model.Leader : null);
+            cardInspectorPanel?.Clear(null);
             ShowTemporaryStatus("<color=#FFD166>Pick a new Leader card from the database window.</color>");
         }
 
@@ -673,49 +748,40 @@ namespace Game.DeckBuilder
             OnDeckSaved?.Invoke();
         }
 
-        public void ConfigureForLobby(Action onBackClicked)
+        /// <summary>
+        /// Explicitly configures this controller as the editable In-Game Deck Builder (during a run).
+        /// </summary>
+        public void ConfigureForInGameBuilder()
         {
-            CanChangeLeader = true;
+            CanChangeLeader = false;
             EnsureInitialized();
 
             if (_model != null)
             {
-                _model.UseRunInventoryLimits = false;
+                _model.UseRunInventoryLimits = true;
             }
 
             if (cardPoolPanel != null)
             {
-                cardPoolPanel.UseRunInventoryLimits = false;
-                cardPoolPanel.CanSelectLeader = true;
+                cardPoolPanel.UseRunInventoryLimits = true;
+                cardPoolPanel.CanSelectLeader = false;
+                cardPoolPanel.ShowOnlyOwnedLeaders = false;
             }
 
-            if (saveDeckButton != null)
+            if (deckListPanel != null)
             {
-                saveDeckButton.gameObject.SetActive(true);
-                var saveTxt = saveDeckButton.GetComponentInChildren<TextMeshProUGUI>(true);
-                if (saveTxt != null) saveTxt.text = "LƯU BỘ BÀI";
+                deckListPanel.IsReadOnly = false;
             }
 
-            Transform searchRoot = transform.Find("BottomBar") != null ? transform : GetComponentInParent<Canvas>(true)?.transform ?? transform;
-            Transform returnBtnTf = searchRoot.Find("BottomBar/Btn_ReturnToMap");
-            if (returnBtnTf != null && returnBtnTf.TryGetComponent<Button>(out var backBtn))
+            if (deckNameInput != null)
             {
-                returnBtnTf.gameObject.SetActive(true);
-                backBtn.interactable = true;
-                backBtn.onClick.RemoveAllListeners();
-                if (onBackClicked != null)
-                {
-                    backBtn.onClick.AddListener(() => onBackClicked());
-                }
-                var backTxt = returnBtnTf.GetComponentInChildren<TextMeshProUGUI>(true);
-                if (backTxt != null) backTxt.text = "QUAY LẠI";
-                if (returnBtnTf.TryGetComponent<Image>(out var backImg))
-                {
-                    backImg.color = new Color(0.22f, 0.26f, 0.34f, 1f);
-                }
+                deckNameInput.interactable = true;
             }
 
-            RefreshAllUI();
+            if (clearDeckButton != null)
+            {
+                clearDeckButton.gameObject.SetActive(true);
+            }
         }
 
         public void SyncFromSelectedDeckHolder()
@@ -815,6 +881,7 @@ namespace Game.DeckBuilder
 
             if (clearDeckButton != null)
             {
+                clearDeckButton.gameObject.SetActive(true);
                 clearDeckButton.interactable = _model.CardCount > 0;
             }
 

@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 51010779465b89944b33bd106d3a57e5, type: 3}
   m_Name: Effect_FlameCascade_Damage
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.DamageEffectSO
-  baseValue: 30
+  baseValue: 110
   element: 1
-  breakGaugeDamage: 15
+  breakGaugeDamage: 18

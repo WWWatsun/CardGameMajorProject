@@ -126,7 +126,8 @@ namespace Game.Networking.UI
         [SerializeField] private Button settingsCancelButton;
         [SerializeField] private Button settingsSaveButton;
 
-        [Header("uGUI - Deck Editor Elements")]
+        [Header("uGUI - Main Menu Deck Viewer Elements")]
+        [SerializeField] private MainMenuDeckViewerController mainMenuDeckViewer;
         [SerializeField] private DeckBuilderController lobbyDeckBuilder;
         [SerializeField] private Button deckEditorBackButton;
         [SerializeField] private Button[] deckEditorLeaderTabs = new Button[4];
@@ -272,9 +273,9 @@ namespace Game.Networking.UI
 
         private void OnDestroy()
         {
-            if (lobbyDeckBuilder != null)
+            if (mainMenuDeckViewer != null)
             {
-                lobbyDeckBuilder.OnDeckSaved -= HandleLobbyDeckBuilderSaved;
+                mainMenuDeckViewer.OnLeaderConfirmed -= HandleMainMenuLeaderConfirmed;
             }
             StopRoomDiscovery();
             UnhookNetworkEvents();
@@ -298,10 +299,9 @@ namespace Game.Networking.UI
             if (_currentState == LobbyState.DeckEditor)
             {
                 EnsureLobbyDeckBuilderWired();
-                if (lobbyDeckBuilder != null)
+                if (mainMenuDeckViewer != null)
                 {
-                    lobbyDeckBuilder.ConfigureForLobby(() => SetState(_returnStateAfterSubMenu));
-                    lobbyDeckBuilder.SyncFromSelectedDeckHolder();
+                    mainMenuDeckViewer.OpenViewer(_selectedLeaderIndex, () => SetState(_returnStateAfterSubMenu));
                 }
             }
 
@@ -363,7 +363,7 @@ namespace Game.Networking.UI
             if (settingsCancelButton != null) settingsCancelButton.onClick.AddListener(() => { LoadUserSettings(); SetState(_returnStateAfterSubMenu); });
             if (settingsSaveButton != null) settingsSaveButton.onClick.AddListener(() => { SaveUserSettings(); SetState(_returnStateAfterSubMenu); });
 
-            // Deck Editor
+            // Main Menu Deck Viewer (Read-Only Starter Deck)
             if (deckEditorBackButton != null) deckEditorBackButton.onClick.AddListener(() => SetState(_returnStateAfterSubMenu));
             if (deckEditorLeaderTabs != null)
             {
@@ -374,9 +374,9 @@ namespace Game.Networking.UI
                         deckEditorLeaderTabs[i].onClick.AddListener(() => { LoadPrebuiltDeckForLeader(idx, saveImmediately: true); RefreshUI(); });
                 }
             }
-            if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.onClick.AddListener(() => { LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: false); RefreshUI(); });
-            if (deckEditorSaveButton != null) deckEditorSaveButton.onClick.AddListener(() => { SaveCurrentDeckFromEditor(); SetState(_returnStateAfterSubMenu); });
-            if (deckEditorClearButton != null) deckEditorClearButton.onClick.AddListener(() => { _editingCards.Clear(); RefreshUI(); });
+            if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.gameObject.SetActive(false);
+            if (deckEditorClearButton != null) deckEditorClearButton.gameObject.SetActive(false);
+            if (deckEditorSaveButton != null) deckEditorSaveButton.onClick.AddListener(() => { LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true); SetState(_returnStateAfterSubMenu); });
 
             if (libraryRowAddButtons != null)
             {
@@ -510,24 +510,21 @@ namespace Game.Networking.UI
 
         private void OnLibraryAddClicked(int index)
         {
+            // Main Menu is a read-only Deck Viewer: clicking only previews the card
             var db = SelectedDeckHolder.GetDatabase();
             if (db != null && db.AllCards != null && index >= 0 && index < db.AllCards.Count)
             {
-                if (_editingCards.Count < SelectedDeckHolder.RequiredDeckSize)
-                {
-                    var card = db.AllCards[index];
-                    _editingCards.Add(card);
-                    _previewCard = card;
-                    RefreshUI();
-                }
+                _previewCard = db.AllCards[index];
+                RefreshUI();
             }
         }
 
         private void OnDeckRemoveClicked(int index)
         {
+            // Main Menu is a read-only Deck Viewer: clicking only previews the card
             if (index >= 0 && index < _editingCards.Count)
             {
-                _editingCards.RemoveAt(index);
+                _previewCard = _editingCards[index];
                 RefreshUI();
             }
         }
@@ -590,29 +587,8 @@ namespace Game.Networking.UI
 
         private void InitializeActiveDeck()
         {
-            var db = SelectedDeckHolder.GetDatabase();
-            bool loaded = SelectedDeckHolder.LoadFromPrefs(db);
-            if (!loaded || !SelectedDeckHolder.HasValidDeck)
-            {
-                LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true);
-            }
-            else
-            {
-                _editingCards.Clear();
-                _editingCards.AddRange(SelectedDeckHolder.SelectedCards);
-                if (SelectedDeckHolder.SelectedLeader != null)
-                {
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(i);
-                        if (prebuilt != null && prebuilt.LeaderCard == SelectedDeckHolder.SelectedLeader)
-                        {
-                            _selectedLeaderIndex = i;
-                            break;
-                        }
-                    }
-                }
-            }
+            // Main Menu always uses the selected Leader's official Starter Deck (read-only)
+            LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true);
 
             if (_editingCards.Count > 0)
             {
@@ -1070,27 +1046,32 @@ namespace Game.Networking.UI
                 lobbyDeckBuilder = deckEditorPanel.GetComponentInChildren<DeckBuilderController>(true);
             }
 
-            if (lobbyDeckBuilder != null)
+            if (mainMenuDeckViewer == null && deckEditorPanel != null)
             {
-                lobbyDeckBuilder.OnDeckSaved -= HandleLobbyDeckBuilderSaved;
-                lobbyDeckBuilder.OnDeckSaved += HandleLobbyDeckBuilderSaved;
+                mainMenuDeckViewer = deckEditorPanel.GetComponentInChildren<MainMenuDeckViewerController>(true);
+                if (mainMenuDeckViewer == null)
+                {
+                    GameObject hostObj = lobbyDeckBuilder != null ? lobbyDeckBuilder.gameObject : deckEditorPanel;
+                    mainMenuDeckViewer = hostObj.AddComponent<MainMenuDeckViewerController>();
+                }
+            }
+
+            if (mainMenuDeckViewer != null)
+            {
+                mainMenuDeckViewer.DetachLegacyInGameBuilderIfPresent();
+                mainMenuDeckViewer.OnLeaderConfirmed -= HandleMainMenuLeaderConfirmed;
+                mainMenuDeckViewer.OnLeaderConfirmed += HandleMainMenuLeaderConfirmed;
             }
         }
 
-        private void HandleLobbyDeckBuilderSaved()
+        private void HandleMainMenuLeaderConfirmed(LeaderCardSO confirmedLeader)
         {
-            _editingCards.Clear();
-            if (SelectedDeckHolder.SelectedCards != null)
-            {
-                _editingCards.AddRange(SelectedDeckHolder.SelectedCards);
-            }
-
-            if (SelectedDeckHolder.SelectedLeader != null)
+            if (confirmedLeader != null)
             {
                 for (int i = 0; i < 4; i++)
                 {
                     var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(i);
-                    if (prebuilt != null && prebuilt.LeaderCard == SelectedDeckHolder.SelectedLeader)
+                    if (prebuilt != null && prebuilt.LeaderCard == confirmedLeader)
                     {
                         _selectedLeaderIndex = i;
                         break;
@@ -1098,11 +1079,12 @@ namespace Game.Networking.UI
                 }
             }
 
+            LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true);
             PlayerPrefs.SetInt(LeaderIdxPrefsKey, _selectedLeaderIndex);
             PlayerPrefs.Save();
 
             SyncLocalLeaderSelectionToRoom(isReady: true);
-            _statusMessage = $"<color=#55ff55>Đã lưu Thủ lĩnh {SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex)} & Bộ bài ({_editingCards.Count}/{SelectedDeckHolder.RequiredDeckSize} lá)!</color>";
+            _statusMessage = $"<color=#55ff55>Đã chọn Thủ lĩnh {SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex)} với Bộ bài khởi đầu ({_editingCards.Count}/{SelectedDeckHolder.RequiredDeckSize} lá)!</color>";
             SetState(_returnStateAfterSubMenu);
         }
 
@@ -1110,7 +1092,7 @@ namespace Game.Networking.UI
         {
             RefreshTitleScreenUI();
             RefreshLobbyBrowserUI();
-            if (lobbyDeckBuilder == null)
+            if (mainMenuDeckViewer == null && lobbyDeckBuilder == null)
             {
                 RefreshDeckEditorUI();
             }
@@ -1123,7 +1105,7 @@ namespace Game.Networking.UI
             int reqSize = SelectedDeckHolder.RequiredDeckSize;
             if (titleDeckButtonText != null)
             {
-                titleDeckButtonText.text = $"BỘ BÀI & THỦ LĨNH ({leaderName} • <mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace>)";
+                titleDeckButtonText.text = $"XEM BỘ BÀI & THỦ LĨNH ({leaderName} • <mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace>)";
             }
             if (titleStatusText != null)
             {
@@ -1271,12 +1253,12 @@ namespace Game.Networking.UI
                 }
             }
 
-            bool canSave = _editingCards.Count == SelectedDeckHolder.RequiredDeckSize;
             if (deckEditorSaveButtonText != null)
             {
-                int req = SelectedDeckHolder.RequiredDeckSize;
-                deckEditorSaveButtonText.text = canSave ? $"Lưu Bộ Bài ({req}/{req})" : $"Tự Bù & Lưu ({_editingCards.Count}/{req})";
+                deckEditorSaveButtonText.text = "Xác Nhận Thủ Lĩnh";
             }
+            if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.gameObject.SetActive(false);
+            if (deckEditorClearButton != null) deckEditorClearButton.gameObject.SetActive(false);
 
             var db = SelectedDeckHolder.GetDatabase();
             var allCards = db != null ? db.AllCards : null;
@@ -1298,7 +1280,7 @@ namespace Game.Networking.UI
                         }
                         if (libraryRowAddButtons != null && i < libraryRowAddButtons.Length && libraryRowAddButtons[i] != null)
                         {
-                            libraryRowAddButtons[i].interactable = _editingCards.Count < SelectedDeckHolder.RequiredDeckSize;
+                            libraryRowAddButtons[i].gameObject.SetActive(false);
                         }
                     }
                     else
@@ -1326,6 +1308,10 @@ namespace Game.Networking.UI
                         if (deckRowNameTexts != null && i < deckRowNameTexts.Length && deckRowNameTexts[i] != null && card != null)
                         {
                             deckRowNameTexts[i].text = $"{i + 1}. {card.CardName} <color=#aaaaaa>[{card.Type}]</color>";
+                        }
+                        if (deckRowRemoveButtons != null && i < deckRowRemoveButtons.Length && deckRowRemoveButtons[i] != null)
+                        {
+                            deckRowRemoveButtons[i].gameObject.SetActive(false);
                         }
                     }
                     else

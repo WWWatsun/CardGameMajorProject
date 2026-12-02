@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_twin_strike
   cardName: Twin Strike
-  description: Deal 2 consecutive hits of 18 damage each (36 total).
+  description: Deal 2 rapid strikes totaling 28 damage (7 Break).
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 0
   cardType: 0
-  initialCooldown: 1.8
-  castTime: 0.3
+  initialCooldown: 4
+  castTime: 0.2
   targetType: 1
   castRange: 3.5
   effectRadius: 0

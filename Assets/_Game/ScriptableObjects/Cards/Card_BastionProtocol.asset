@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: def_bastion_protocol
   cardName: Bastion Protocol
-  description: Remove all debuffs from yourself, gain 70 Shield, and grant immunity
-    to Crowd Control for 4s.
+  description: Cleanse all debuffs from yourself, gain 75 Shield for 8s, and gain CC Immunity for 6s.
   cardArtwork: {fileID: 0}
   rarity: 3
   element: 5
   cardType: 1
-  initialCooldown: 4.5
-  castTime: 0.6
+  initialCooldown: 26
+  castTime: 0.45
   targetType: 0
   castRange: 0
   effectRadius: 0

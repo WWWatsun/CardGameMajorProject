@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 83585407dbdc17143b6c4e4f570dd777, type: 3}
   m_Name: Effect_FlameCascade_Burn
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.ApplyStatusEffectSO
-  baseValue: 6
+  baseValue: 10
   statusEffect: {fileID: 11400000, guid: af425800baa93a145b28590612109b02, type: 2}
-  duration: 4
+  duration: 5

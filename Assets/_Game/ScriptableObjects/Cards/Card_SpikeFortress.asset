@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: def_spike_fortress
   cardName: Spike Fortress
-  description: Gain 40 Shield and grant Reflect (return 45% of incoming physical
-    damage for 5s).
+  description: 'Gain 45 Shield for 7s and grant Reflect (return 55% of incoming damage for 6s).'
   cardArtwork: {fileID: 0}
   rarity: 2
   element: 3
   cardType: 1
-  initialCooldown: 3
-  castTime: 0.4
+  initialCooldown: 14
+  castTime: 0.35
   targetType: 0
   castRange: 0
   effectRadius: 0

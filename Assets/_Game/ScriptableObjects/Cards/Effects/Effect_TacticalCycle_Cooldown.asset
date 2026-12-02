@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ea297c235c4686140b21f14c8b6e63ab, type: 3}
   m_Name: Effect_TacticalCycle_Cooldown
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.CooldownModifierEffectSO
-  baseValue: 0
+  baseValue: 1.5
   instantlyComplete: 0

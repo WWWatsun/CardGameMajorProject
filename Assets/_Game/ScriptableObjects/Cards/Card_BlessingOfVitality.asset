@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_blessing_of_vitality
   cardName: Blessing of Vitality
-  description: Increase an ally's Max HP by 25 for the remainder of the battle and
-    heal them for 25.
+  description: Restore 36 HP to target ally and bolster their vitality.
   cardArtwork: {fileID: 21300000, guid: 92f55f7fb4b6bd04195d94d272a401e9, type: 3}
   rarity: 1
   element: 5
   cardType: 1
-  initialCooldown: 2.5
-  castTime: 0.4
+  initialCooldown: 8
+  castTime: 0.3
   targetType: 3
   castRange: 15
   effectRadius: 0

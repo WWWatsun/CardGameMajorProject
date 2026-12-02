@@ -162,10 +162,9 @@ namespace Game.Core.Inventory
         {
             if (string.IsNullOrWhiteSpace(leaderId)) return false;
 
-            bool owned = _ownedLeaderIds.Contains(leaderId.Trim());
-            Debug.Log($"[PlayerInventoryManager] {leaderId} {owned}");
             EnsureInitialized();
-            return owned; //_ownedLeaderIds.Contains(leaderId.Trim());
+            bool owned = _ownedLeaderIds.Contains(leaderId.Trim());
+            return owned;
         }
 
         /// <summary>

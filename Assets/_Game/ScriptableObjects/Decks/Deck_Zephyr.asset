@@ -15,23 +15,23 @@ MonoBehaviour:
   deckName: Zephyr - Windwalker Tempest Combo
   leaderCard: {fileID: 11400000, guid: a7c2dc2a3c4482b489c4f6f1e6b286a0, type: 2}
   cards:
-  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
-  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
-  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
-  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
-  - {fileID: 11400000, guid: 67aff13bdfe67d946a26b69748e8f963, type: 2}
-  - {fileID: 11400000, guid: 67aff13bdfe67d946a26b69748e8f963, type: 2}
-  - {fileID: 11400000, guid: 33b331e541f3bda4dac3844ea212c8c7, type: 2}
-  - {fileID: 11400000, guid: 33b331e541f3bda4dac3844ea212c8c7, type: 2}
-  - {fileID: 11400000, guid: 239c67cc133322f4182a9efd7366f00f, type: 2}
-  - {fileID: 11400000, guid: 375fc9ef24f228d478b5551ec4228312, type: 2}
   - {fileID: 11400000, guid: 2836474a93749b2419205c88a57c870b, type: 2}
-  - {fileID: 11400000, guid: 375fc9ef24f228d478b5551ec4228312, type: 2}
-  - {fileID: 11400000, guid: 92ff80cbf8a3c9f4f9ed6ad5f96a0f17, type: 2}
+  - {fileID: 11400000, guid: 2836474a93749b2419205c88a57c870b, type: 2}
+  - {fileID: 11400000, guid: 2836474a93749b2419205c88a57c870b, type: 2}
   - {fileID: 11400000, guid: cf82fc413a37d31488e2b85e1c8bfbe7, type: 2}
   - {fileID: 11400000, guid: cf82fc413a37d31488e2b85e1c8bfbe7, type: 2}
-  - {fileID: 11400000, guid: 9f0d5628edb2a1542818d8799dbeb5e4, type: 2}
+  - {fileID: 11400000, guid: cf82fc413a37d31488e2b85e1c8bfbe7, type: 2}
+  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
+  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
+  - {fileID: 11400000, guid: 73f57def5953b114a989d8792b0665a5, type: 2}
+  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
+  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
+  - {fileID: 11400000, guid: 960f813e611e99f4bacf26d972a03df1, type: 2}
   - {fileID: 11400000, guid: 3137533c09b452c4db5ea4e979831a4e, type: 2}
   - {fileID: 11400000, guid: 3137533c09b452c4db5ea4e979831a4e, type: 2}
-  - {fileID: 11400000, guid: 82d44ccb3c591bb479769d19f3fc17da, type: 2}
-  - {fileID: 11400000, guid: 83fb95daafa25ef449ceb29fe232b944, type: 2}
+  - {fileID: 11400000, guid: 3137533c09b452c4db5ea4e979831a4e, type: 2}
+  - {fileID: 11400000, guid: f403762442c5ce44fa68d6b69072931c, type: 2}
+  - {fileID: 11400000, guid: f403762442c5ce44fa68d6b69072931c, type: 2}
+  - {fileID: 11400000, guid: f403762442c5ce44fa68d6b69072931c, type: 2}
+  - {fileID: 11400000, guid: 529df93714f034a4b957cfb7d9e32881, type: 2}
+  - {fileID: 11400000, guid: 529df93714f034a4b957cfb7d9e32881, type: 2}

@@ -44,6 +44,7 @@ namespace Game.DeckBuilder.UI
         private DeckBuilderModel _model;
 
         public bool SuppressHover { get; set; }
+        public bool IsReadOnly { get; set; } = false;
 
         public event Action<CardDataSO> OnAddCopyRequested;
         public event Action<CardDataSO> OnRemoveCopyRequested;
@@ -226,8 +227,8 @@ namespace Game.DeckBuilder.UI
                 if (i < grouped.Count)
                 {
                     var group = grouped[i];
-                    bool canAddMore = _model.CanAddCard(group.Card);
-                    _entryPool[i].Setup(group.Card, group.Count, DeckBuilderModel.MaxCopiesPerCard, canAddMore);
+                    bool canAddMore = !IsReadOnly && _model.CanAddCard(group.Card);
+                    _entryPool[i].Setup(group.Card, group.Count, DeckBuilderModel.MaxCopiesPerCard, canAddMore, IsReadOnly);
                     _entryPool[i].transform.SetSiblingIndex(i);
                 }
                 else
@@ -360,8 +361,8 @@ namespace Game.DeckBuilder.UI
             }
         }
 
-        private void HandleAddClicked(CardDataSO card) => OnAddCopyRequested?.Invoke(card);
-        private void HandleRemoveClicked(CardDataSO card) => OnRemoveCopyRequested?.Invoke(card);
+        private void HandleAddClicked(CardDataSO card) { if (!IsReadOnly) OnAddCopyRequested?.Invoke(card); }
+        private void HandleRemoveClicked(CardDataSO card) { if (!IsReadOnly) OnRemoveCopyRequested?.Invoke(card); }
         private void HandleCardHovered(CardDataSO card)
         {
             if (!SuppressHover) OnCardHovered?.Invoke(card);
@@ -370,8 +371,8 @@ namespace Game.DeckBuilder.UI
         {
             if (!SuppressHover) OnCardUnhovered?.Invoke(card);
         }
-        private void HandleEntryDragStarted(DeckListEntryUI entry, PointerEventData eventData) => OnEntryDragStarted?.Invoke(entry, eventData);
-        private void HandleEntryDragging(DeckListEntryUI entry, PointerEventData eventData) => OnEntryDragging?.Invoke(entry, eventData);
-        private void HandleEntryDragEnded(DeckListEntryUI entry, PointerEventData eventData) => OnEntryDragEnded?.Invoke(entry, eventData);
+        private void HandleEntryDragStarted(DeckListEntryUI entry, PointerEventData eventData) { if (!IsReadOnly) OnEntryDragStarted?.Invoke(entry, eventData); }
+        private void HandleEntryDragging(DeckListEntryUI entry, PointerEventData eventData) { if (!IsReadOnly) OnEntryDragging?.Invoke(entry, eventData); }
+        private void HandleEntryDragEnded(DeckListEntryUI entry, PointerEventData eventData) { if (!IsReadOnly) OnEntryDragEnded?.Invoke(entry, eventData); }
     }
 }

@@ -18,7 +18,7 @@ MonoBehaviour:
   description: "Qu\xE1i tinh anh v\u1EDBi l\u01B0\u1EE3ng m\xE1u v\xE0 s\xE1t th\u01B0\u01A1ng
     l\u1EDBn."
   enemyArtwork: {fileID: -2143791696, guid: 5a204604330eae74f87732000301e920, type: 3}
-  maxHp: 120
+  maxHp: 500
   attackDamage: 12
   attackInterval: 2.5
   breakGauge: 25

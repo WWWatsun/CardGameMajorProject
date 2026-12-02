@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_tactical_cycle
   cardName: Tactical Cycle
-  description: Discard 1 selected card from hand and immediately draw a replacement
-    with 0s ICD.
+  description: 'Instant: Cycle immediately and reduce the cooldown of all other cards in hand by 1.5s.'
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 0
   cardType: 1
-  initialCooldown: 0.5
-  castTime: 0.1
+  initialCooldown: 1
+  castTime: 0
   targetType: 0
   castRange: 0
   effectRadius: 0
