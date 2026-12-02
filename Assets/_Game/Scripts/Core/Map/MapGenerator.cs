@@ -362,6 +362,7 @@ namespace Game.Core.Map
             int bossLayer = totalLayers - 1;
             int restLayer = totalLayers - 2;
             int secretLayer = totalLayers - 3;
+            var encounterRng = new System.Random(seed ^ 0x5F3759DF);
 
             for (int layer = 0; layer < totalLayers; layer++)
             {
@@ -388,7 +389,7 @@ namespace Game.Core.Map
                         node.roomType = GetRandomRoomType(rng);
                     }
 
-                    PopulateNodeEncounter(node, layer, rng);
+                    PopulateNodeEncounter(node, layer, encounterRng);
                 }
             }
         }

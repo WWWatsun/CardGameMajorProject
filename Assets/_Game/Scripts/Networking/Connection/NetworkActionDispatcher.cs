@@ -66,6 +66,8 @@ namespace Game.Networking.Connection
         public int CurrentFloor;
         public float RemainingTimer;
         public string PendingNodeId;
+        public int ResolvedRoomTypeCode; // 0 = unset (use node.roomType), > 0 = (RoomType)(ResolvedRoomTypeCode - 1)
+        public string PackedMapData;
     }
 
     public struct DeckEditingStatusBroadcast : IBroadcast
@@ -77,6 +79,12 @@ namespace Game.Networking.Connection
     public struct SyncDeckEditingStatusBroadcast : IBroadcast
     {
         public ulong[] EditingClientIds;
+    }
+
+    public struct RoomPresenceBroadcast : IBroadcast
+    {
+        public ulong ClientId;
+        public bool IsInRoom;
     }
 
     /// <summary>
@@ -96,9 +104,13 @@ namespace Game.Networking.Connection
 
         private readonly System.Collections.Generic.HashSet<ulong> _serverEditingPlayerIds = new System.Collections.Generic.HashSet<ulong>();
         private readonly System.Collections.Generic.HashSet<ulong> _activeEditingPlayerIds = new System.Collections.Generic.HashSet<ulong>();
+        private bool _hasCachedMapState = false;
+        private MapStateBroadcast _latestMapState;
 
         public System.Collections.Generic.IReadOnlyCollection<ulong> ActiveEditingPlayerIds => _activeEditingPlayerIds;
         public bool IsAnyPlayerEditingDeck => _activeEditingPlayerIds.Count > 0;
+        public bool HasCachedMapState => _hasCachedMapState;
+        public MapStateBroadcast LatestMapState => _latestMapState;
 
         private bool _broadcastsRegistered = false;
 
@@ -169,6 +181,7 @@ namespace Game.Networking.Connection
             nm.ServerManager.RegisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection, false);
             nm.ServerManager.RegisterBroadcast<RequestStateBroadcast>(OnServerRequestState, false);
             nm.ServerManager.RegisterBroadcast<DeckEditingStatusBroadcast>(OnServerDeckEditingStatus, false);
+            nm.ServerManager.RegisterBroadcast<RoomPresenceBroadcast>(OnServerRoomPresence, false);
 
             nm.ClientManager.RegisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
             nm.ClientManager.RegisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);
@@ -320,7 +333,7 @@ namespace Game.Networking.Connection
             }
         }
 
-        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer, string pendingNodeId = "")
+        public void BroadcastMapState(int mapSeed, bool isMapOpen, string currentNodeId, int currentFloor, float remainingTimer, string pendingNodeId = "", int resolvedRoomTypeCode = 0, string packedMapData = "")
         {
             if (!IsHost || !IsReady) return;
             EnsureBroadcastsRegistered();
@@ -331,14 +344,25 @@ namespace Game.Networking.Connection
                 CurrentNodeId = currentNodeId ?? string.Empty,
                 CurrentFloor = currentFloor,
                 RemainingTimer = remainingTimer,
-                PendingNodeId = pendingNodeId ?? string.Empty
+                PendingNodeId = pendingNodeId ?? string.Empty,
+                ResolvedRoomTypeCode = resolvedRoomTypeCode,
+                PackedMapData = packedMapData ?? string.Empty
             }, false);
         }
 
         private void OnClientMapState(MapStateBroadcast msg, Channel channel)
         {
             if (IsHost) return;
+            _latestMapState = msg;
+            _hasCachedMapState = true;
             OnMapStateUpdated?.Invoke(msg);
+        }
+
+        public void ClearCombatSessionState()
+        {
+            _hasCachedMapState = false;
+            _latestMapState = default;
+            ClearAllDeckEditingStatuses();
         }
 
         public void SendPlayCardAction(PlayCardAction action)
@@ -731,8 +755,32 @@ namespace Game.Networking.Connection
             }
         }
 
+        public void SubmitRoomPresence(bool isInRoom)
+        {
+            if (IsHost) return;
+            EnsureBroadcastsRegistered();
+            var clientMgr = InstanceFinder.ClientManager;
+            if (clientMgr == null || !clientMgr.Started) return;
+
+            var manager = NetworkConnectionManager.Instance;
+            ulong myId = manager != null ? manager.LocalClientId : 0;
+            clientMgr.Broadcast(new RoomPresenceBroadcast
+            {
+                ClientId = myId,
+                IsInRoom = isInRoom
+            }, Channel.Reliable);
+        }
+
+        private void OnServerRoomPresence(NetworkConnection conn, RoomPresenceBroadcast msg, Channel channel)
+        {
+            ulong clientId = conn != null ? (ulong)Mathf.Max(0, conn.ClientId) : msg.ClientId;
+            NetworkConnectionManager.Instance?.UpdateClientRoomPresence(clientId, msg.IsInRoom);
+        }
+
         private void OnDestroy()
         {
+            if (Instance != this) return;
+
             if (_broadcastsRegistered)
             {
                 var nm = InstanceFinder.NetworkManager;
@@ -743,6 +791,7 @@ namespace Game.Networking.Connection
                     nm.ServerManager?.UnregisterBroadcast<DeckSelectionBroadcast>(OnServerDeckSelection);
                     nm.ServerManager?.UnregisterBroadcast<RequestStateBroadcast>(OnServerRequestState);
                     nm.ServerManager?.UnregisterBroadcast<DeckEditingStatusBroadcast>(OnServerDeckEditingStatus);
+                    nm.ServerManager?.UnregisterBroadcast<RoomPresenceBroadcast>(OnServerRoomPresence);
 
                     nm.ClientManager?.UnregisterBroadcast<SnapshotBroadcast>(OnClientSnapshot);
                     nm.ClientManager?.UnregisterBroadcast<ActionRejectedBroadcast>(OnClientActionRejected);

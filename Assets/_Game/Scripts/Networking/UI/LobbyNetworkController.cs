@@ -34,6 +34,23 @@ namespace Game.Networking.UI
         public static string TargetIp { get; set; } = "127.0.0.1";
         public static ushort TargetPort { get; set; } = 25303;
         public static string LastErrorMessage { get; set; } = null;
+        public static string PendingPopupTitle { get; set; } = null;
+        public static string PendingPopupMessage { get; set; } = null;
+        public static float PendingPopupDuration { get; set; } = 3f;
+
+        public static void SetPendingPopup(string title, string message, float duration = 3f)
+        {
+            PendingPopupTitle = title;
+            PendingPopupMessage = message;
+            PendingPopupDuration = duration > 0f ? duration : 3f;
+        }
+
+        public static void ClearPendingPopup()
+        {
+            PendingPopupTitle = null;
+            PendingPopupMessage = null;
+            PendingPopupDuration = 3f;
+        }
 
         public static void Reset()
         {
@@ -176,6 +193,11 @@ namespace Game.Networking.UI
         private bool _isClone = false;
         private float _connectionTimeoutAt;
         private const float ConnectionTimeoutSeconds = 12f;
+        private bool _isVoluntaryLeave = false;
+        private GameObject _noticeDialogGO;
+        private TextMeshProUGUI _noticeTitleText;
+        private TextMeshProUGUI _noticeBodyText;
+        private Coroutine _noticeDialogCoroutine;
 
         // Player Profile & Settings State
         private string _playerName = "Overlord_VN";
@@ -256,6 +278,11 @@ namespace Game.Networking.UI
                 StopRoomDiscovery();
                 RefreshRoomMembers();
                 SetState(LobbyState.InRoom);
+                if (NetworkConnectionManager.Instance != null)
+                {
+                    NetworkConnectionManager.Instance.IsLocalPlayerInRoom = true;
+                }
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             }
             else if (_isClone)
             {
@@ -269,6 +296,7 @@ namespace Game.Networking.UI
             }
 
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void OnDestroy()
@@ -284,6 +312,20 @@ namespace Game.Networking.UI
         public void SetState(LobbyState newState)
         {
             _currentState = newState;
+
+            var netMgr = NetworkConnectionManager.Instance;
+            if (netMgr != null)
+            {
+                bool inRoomState = _currentState == LobbyState.InRoom
+                    || ((_currentState == LobbyState.DeckEditor || _currentState == LobbyState.Settings) && _returnStateAfterSubMenu == LobbyState.InRoom);
+                netMgr.IsLocalPlayerInRoom = inRoomState;
+
+                if (!inRoomState && _currentState != LobbyState.Connecting && netMgr.IsClient && !netMgr.IsHost)
+                {
+                    NetworkActionDispatcher.Instance?.SubmitRoomPresence(false);
+                    netMgr.Disconnect();
+                }
+            }
 
             if (_currentState == LobbyState.Settings)
             {
@@ -306,6 +348,7 @@ namespace Game.Networking.UI
             }
 
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void SetupAllButtonListeners()
@@ -439,6 +482,7 @@ namespace Game.Networking.UI
             if (directIpInput != null) directIpInput.text = targetIp;
             if (directPortInput != null) directPortInput.text = _portInput;
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void OnPasteClicked()
@@ -538,6 +582,7 @@ namespace Game.Networking.UI
             GUIUtility.systemCopyBuffer = endpointStr;
             _statusMessage = $"<color=#55ff55>Đã sao chép {endpointStr} vào bộ nhớ tạm!</color>";
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void LoadUserSettings()
@@ -788,20 +833,28 @@ namespace Game.Networking.UI
                 _statusMessage = "<color=#55ff55>Đã kết nối vào phòng thành công!</color>";
                 StopRoomDiscovery();
                 SetState(LobbyState.InRoom);
+                if (NetworkConnectionManager.Instance != null)
+                {
+                    NetworkConnectionManager.Instance.IsLocalPlayerInRoom = true;
+                }
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             }
             RefreshRoomMembers();
             SyncLocalLeaderSelectionToRoom(isReady: true);
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void HandlePlayerDisconnected(ulong clientId)
         {
             RefreshRoomMembers();
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void HandleDisconnectedFromServer()
         {
+            bool wasInRoom = _currentState == LobbyState.InRoom;
             _connectionTimeoutAt = 0f;
             if (!string.IsNullOrEmpty(LobbyLaunchConfig.LastErrorMessage))
             {
@@ -815,6 +868,124 @@ namespace Game.Networking.UI
             _roomMembers.Clear();
             StartRoomDiscovery();
             SetState(LobbyState.MainMenu);
+
+            if (!TryConsumePendingLobbyPopup() && !_isVoluntaryLeave && wasInRoom)
+            {
+                ShowTransientNoticeDialog("MẤT KẾT NỐI", "Mất kết nối tới chủ phòng.\nĐã quay về danh sách phòng.", 3f);
+            }
+        }
+
+        private bool TryConsumePendingLobbyPopup()
+        {
+            if (string.IsNullOrEmpty(LobbyLaunchConfig.PendingPopupTitle) && string.IsNullOrEmpty(LobbyLaunchConfig.PendingPopupMessage))
+            {
+                return false;
+            }
+
+            string title = LobbyLaunchConfig.PendingPopupTitle;
+            string message = LobbyLaunchConfig.PendingPopupMessage;
+            float duration = LobbyLaunchConfig.PendingPopupDuration;
+            LobbyLaunchConfig.ClearPendingPopup();
+
+            ShowTransientNoticeDialog(title, message, duration);
+            return true;
+        }
+
+        public void ShowTransientNoticeDialog(string title, string message, float duration = 3f)
+        {
+            Canvas targetCanvas = canvas != null ? canvas : FindFirstObjectByType<Canvas>();
+            if (targetCanvas == null) return;
+
+            if (_noticeDialogGO == null)
+            {
+                _noticeDialogGO = new GameObject("LobbyNoticeDialog", typeof(RectTransform));
+                _noticeDialogGO.transform.SetParent(targetCanvas.transform, false);
+                var rootRt = _noticeDialogGO.GetComponent<RectTransform>();
+                rootRt.anchorMin = Vector2.zero;
+                rootRt.anchorMax = Vector2.one;
+                rootRt.offsetMin = Vector2.zero;
+                rootRt.offsetMax = Vector2.zero;
+
+                var scrimImg = _noticeDialogGO.AddComponent<Image>();
+                scrimImg.color = new Color(0.03f, 0.04f, 0.07f, 0.72f);
+
+                var cardGO = new GameObject("NoticeCard", typeof(RectTransform));
+                cardGO.transform.SetParent(_noticeDialogGO.transform, false);
+                var cardRt = cardGO.GetComponent<RectTransform>();
+                cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+                cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cardRt.pivot = new Vector2(0.5f, 0.5f);
+                cardRt.sizeDelta = new Vector2(560f, 220f);
+
+                var borderImg = cardGO.AddComponent<Image>();
+                borderImg.color = new Color(0.85f, 0.28f, 0.28f, 0.95f);
+
+                var innerGO = new GameObject("NoticeInner", typeof(RectTransform));
+                innerGO.transform.SetParent(cardGO.transform, false);
+                var innerRt = innerGO.GetComponent<RectTransform>();
+                innerRt.anchorMin = Vector2.zero;
+                innerRt.anchorMax = Vector2.one;
+                innerRt.offsetMin = new Vector2(3f, 3f);
+                innerRt.offsetMax = new Vector2(-3f, -3f);
+
+                var innerImg = innerGO.AddComponent<Image>();
+                innerImg.color = new Color(0.09f, 0.10f, 0.15f, 0.98f);
+
+                var titleGO = new GameObject("Title", typeof(RectTransform));
+                titleGO.transform.SetParent(innerGO.transform, false);
+                var titleRt = titleGO.GetComponent<RectTransform>();
+                titleRt.anchorMin = new Vector2(0f, 1f);
+                titleRt.anchorMax = new Vector2(1f, 1f);
+                titleRt.pivot = new Vector2(0.5f, 1f);
+                titleRt.anchoredPosition = new Vector2(0f, -22f);
+                titleRt.sizeDelta = new Vector2(-40f, 44f);
+
+                _noticeTitleText = titleGO.AddComponent<TextMeshProUGUI>();
+                _noticeTitleText.fontSize = 30;
+                _noticeTitleText.fontStyle = FontStyles.Bold;
+                _noticeTitleText.alignment = TextAlignmentOptions.Center;
+                _noticeTitleText.color = new Color(1f, 0.42f, 0.42f, 1f);
+
+                var bodyGO = new GameObject("Body", typeof(RectTransform));
+                bodyGO.transform.SetParent(innerGO.transform, false);
+                var bodyRt = bodyGO.GetComponent<RectTransform>();
+                bodyRt.anchorMin = new Vector2(0f, 0f);
+                bodyRt.anchorMax = new Vector2(1f, 1f);
+                bodyRt.offsetMin = new Vector2(28f, 24f);
+                bodyRt.offsetMax = new Vector2(-28f, -76f);
+
+                _noticeBodyText = bodyGO.AddComponent<TextMeshProUGUI>();
+                _noticeBodyText.fontSize = 20;
+                _noticeBodyText.alignment = TextAlignmentOptions.Center;
+                _noticeBodyText.textWrappingMode = TextWrappingModes.Normal;
+                _noticeBodyText.color = new Color(0.92f, 0.93f, 0.96f, 1f);
+            }
+
+            if (_noticeTitleText != null) _noticeTitleText.text = string.IsNullOrEmpty(title) ? "THÔNG BÁO" : title;
+            if (_noticeBodyText != null) _noticeBodyText.text = message ?? string.Empty;
+
+            _noticeDialogGO.transform.SetAsLastSibling();
+            _noticeDialogGO.SetActive(true);
+
+            if (_noticeDialogCoroutine != null)
+            {
+                StopCoroutine(_noticeDialogCoroutine);
+                _noticeDialogCoroutine = null;
+            }
+            if (isActiveAndEnabled)
+            {
+                _noticeDialogCoroutine = StartCoroutine(HideNoticeDialogAfterDelay(duration > 0f ? duration : 3f));
+            }
+        }
+
+        private System.Collections.IEnumerator HideNoticeDialogAfterDelay(float duration)
+        {
+            yield return new WaitForSecondsRealtime(duration);
+            if (_noticeDialogGO != null)
+            {
+                _noticeDialogGO.SetActive(false);
+            }
+            _noticeDialogCoroutine = null;
         }
 
         private void Update()
@@ -948,6 +1119,11 @@ namespace Game.Networking.UI
                 RefreshRoomMembers();
                 SyncLocalLeaderSelectionToRoom(isReady: true);
                 SetState(LobbyState.InRoom);
+                if (NetworkConnectionManager.Instance != null)
+                {
+                    NetworkConnectionManager.Instance.IsLocalPlayerInRoom = true;
+                }
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             }
             else
             {
@@ -1000,11 +1176,13 @@ namespace Game.Networking.UI
 
         public void LeaveRoom()
         {
+            _isVoluntaryLeave = true;
             var manager = NetworkConnectionManager.Instance;
             if (manager != null)
             {
                 manager.Disconnect();
             }
+            _isVoluntaryLeave = false;
 
             _connectionTimeoutAt = 0f;
             _roomMembers.Clear();
