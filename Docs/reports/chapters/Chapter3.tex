@@ -69,38 +69,41 @@ Lớp trừu tượng \code{CombatEntityBase} đảm nhiệm khung xử lý dùn
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-    node distance=0.6cm and 1.0cm,
-    root/.style={draw=blue!60!black, fill=blue!7, rounded corners=3pt, minimum width=6.2cm, align=left, font=\scriptsize, inner sep=6pt, thick},
-    bossroot/.style={draw=red!60!black, fill=red!6, rounded corners=3pt, minimum width=6.4cm, align=left, font=\scriptsize, inner sep=6pt, thick},
-    child/.style={draw=black!70, fill=white, rounded corners=2pt, minimum width=5.6cm, align=left, font=\scriptsize, inner sep=5pt},
-    loopbox/.style={draw=teal!60!black, fill=teal!6, rounded corners=2pt, minimum width=5.6cm, align=left, font=\scriptsize, inner sep=5pt},
-    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+    node distance=0.65cm and 0.65cm,
+    root/.style={draw=blue!60!black, fill=blue!7, rounded corners=3pt, minimum width=7.2cm, align=left, font=\normalsize, inner sep=7pt, thick},
+    bossroot/.style={draw=red!60!black, fill=red!6, rounded corners=3pt, minimum width=7.6cm, align=left, font=\normalsize, inner sep=7pt, thick},
+    child/.style={draw=black!70, fill=white, rounded corners=2pt, minimum width=6.8cm, align=left, font=\normalsize, inner sep=6pt},
+    loopbox/.style={draw=teal!60!black, fill=teal!6, rounded corners=2pt, minimum width=6.8cm, align=left, font=\normalsize, inner sep=6pt},
+    arr/.style={-{Stealth[length=2.6mm]}, thick, draw=black!75}
 ]
     % Cot trai: Enemy_Template
     \node[root] (eroot) {\textbf{\code{Enemy\_Template.prefab} (Root)}\\
         $\bullet$ \code{EnemyCombatEntity} (\code{ICombatEntity})\\
         $\bullet$ \code{BoxCollider2D} + \code{CombatTargetReceiver}\\
         $\bullet$ \code{EntityVisualAnimator}};
-    \node[child, below=0.6cm of eroot] (esprite) {\textbf{\code{Enemy\_Sprite}} (\code{SpriteRenderer})\\
+    \node[child, below=0.65cm of eroot] (esprite) {\textbf{\code{Enemy\_Sprite}} (\code{SpriteRenderer})\\
         $\bullet$ Nạp Artwork, Tint, Scale từ \code{EnemyDataSO}};
-    \node[child, below=0.45cm of esprite] (eui) {\textbf{\code{Enemy\_Overhead\_UI}} (\code{EntityWorldHealthBarUI})\\
-        $\bullet$ \code{HP\_Background} / \code{HP\_Fill} / \code{HP\_Text} / \code{Name\_Text}};
-    \node[loopbox, below=0.55cm of eui] (eloop) {\textbf{Event Loop qua \code{Update()} (Host):}\\
+    \node[child, below=0.5cm of esprite] (eui) {\textbf{\code{Enemy\_Overhead\_UI}}\\
+        $\bullet$ \code{EntityWorldHealthBarUI}\\
+        $\bullet$ \code{HP\_Background} / \code{HP\_Fill} / \code{Name\_Text}};
+    \node[loopbox, below=0.6cm of eui] (eloop) {\textbf{Event Loop qua \code{Update()} (Host):}\\
         $\bullet$ Giảm \code{\_attackTimer} $\rightarrow$ \code{PerformHostAttack()}\\
         $\bullet$ Nếu \code{isBroken}: đếm ngược \code{\_breakTimer}};
 
     % Cot phai: BossPrefab
-    \node[bossroot, right=1.4cm of eroot] (broot) {\textbf{\code{BossPrefab.prefab} (Root)}\\
+    \node[bossroot, right=0.65cm of eroot] (broot) {\textbf{\code{BossPrefab.prefab} (Root)}\\
         $\bullet$ \code{BossCombatEntity} (\code{ICombatEntity})\\
         $\bullet$ \textbf{\code{BehaviorGraphAgent} + \code{Blackboard}} (\code{BehaviorTree})\\
-        $\bullet$ \code{BoxCollider2D} + \code{CombatTargetReceiver} + \code{EntityVisualAnimator}};
-    \node[child, below=0.6cm of broot] (bsprite) {\textbf{\code{Boss\_Sprite}} (\code{SpriteRenderer})\\
+        $\bullet$ \code{BoxCollider2D} + \code{CombatTargetReceiver}\\
+        $\bullet$ \code{EntityVisualAnimator}};
+    \node[child, below=0.65cm of broot] (bsprite) {\textbf{\code{Boss\_Sprite}} (\code{SpriteRenderer})\\
         $\bullet$ Nạp Artwork, Tint, Scale từ \code{BossesSO}};
-    \node[child, below=0.45cm of bsprite] (bui) {\textbf{\code{Boss\_Overhead\_UI}} (\code{BossWorldUIController})\\
-        $\bullet$ 3 thanh: \code{HP\_Fill}, \code{Atk\_Fill}, \code{Break\_Fill} + \code{Boss\_Name}};
-    \node[loopbox, below=0.55cm of bui] (bloop) {\textbf{Behavior Tree Loop (\code{BehaviorGraphAgent}):}\\
+    \node[child, below=0.5cm of bsprite] (bui) {\textbf{\code{Boss\_Overhead\_UI}} (\code{BossWorldUIController})\\
+        $\bullet$ 3 thanh: \code{HP\_Fill}, \code{Atk\_Fill}, \code{Break\_Fill}\\
+        $\bullet$ Tên Boss: \code{Boss\_Name}};
+    \node[loopbox, below=0.6cm of bui] (bloop) {\textbf{Behavior Tree Loop (\code{BehaviorGraphAgent}):}\\
         $\bullet$ Nhánh rẽ: \code{HpCheck}, \code{CheckBreak} $\rightarrow$ \code{ApplyBreak}\\
-        $\bullet$ Chu kỳ: \code{SetTarget} $\rightarrow$ \code{AtkTimer} $\rightarrow$ \code{Attack} / \code{BossSkill}};
+        $\bullet$ Chu kỳ: \code{SetTarget} $\rightarrow$ \code{AtkTimer} $\rightarrow$ \code{Attack} / \code{Skill}};
 
     \draw[arr] (eroot.south) -- (esprite.north);
     \draw[arr] (esprite.south) -- (eui.north);
@@ -115,6 +118,13 @@ Lớp trừu tượng \code{CombatEntityBase} đảm nhiệm khung xử lý dùn
 \label{fig:enemy_boss_prefab}
 \end{figure}
 
+\subsection{Thiết kế Tầng Trình diễn Thị giác và Giao diện (\code{CardHandSplineVisual} \& \code{ViewSystem})}
+Để mang lại trải nghiệm thao tác thẻ bài trực quan trong chiến đấu thời gian thực, phần nhìn (\textit{Presentation Layer}) được thiết kế tách biệt hoàn toàn khỏi logic bộ bài và trạng thái mạng:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Tay bài hình quạt theo đường cong Spline (\code{CardHandSplineVisual}):} Thay vì xếp bài theo hàng ngang cứng nhắc, các lá bài trên tay được bố trí dọc theo một đường cong Bezier của \code{SplineContainer} gồm 3 nút điều khiển mặc định trải dài 900~px (\code{(-450,-40)}, \code{(0,30)}, \code{(450,-40)}). Hệ thống tự tính toán vị trí và góc nghiêng tiếp tuyến (\code{rotationMultiplier = 1.15f}) theo số lượng bài trên tay, kết hợp hiệu ứng nhấc bài khi rê chuột (\code{hoverLiftY = 90f}, \code{hoverScale = 1.18f}) và kéo-thả trực tiếp vào mục tiêu.
+    \item \textbf{Kiến trúc Giao diện Mô-đun (\code{UIViewManager} \& \code{UIAnimationPresetSO}):} Toàn bộ cửa sổ UI được \code{UIViewManager} tổ chức thành 6 tầng hiển thị xếp chồng (\code{backgroundLayer}, \code{screenLayer}, \code{hudLayer}, \code{popupLayer}, \code{overlayLayer}, \code{toastLayer}) kèm ngăn xếp lịch sử màn hình (\code{\_screenHistory}). Hiệu ứng đóng/mở giao diện được tách thành tài sản \code{UIAnimationPresetSO} (hỗ trợ chạy song song hoặc tuần tự thông qua \code{UIElementAnimator} và \code{UIStaggerGroup}) và kích hoạt gián tiếp qua \code{UIEventBus}.
+\end{itemize}
+
 \section{Thiết kế Hệ thống 25 lớp \code{ScriptableObject}}
 Qua rà soát toàn bộ mã nguồn, dự án tổ chức 25 lớp kế thừa \code{ScriptableObject} thành bốn nhóm chức năng chính được tổng hợp trong Bảng~\ref{tab:scriptable_objects}.
 
@@ -122,26 +132,25 @@ Qua rà soát toàn bộ mã nguồn, dự án tổ chức 25 lớp kế thừa 
 \centering
 \caption{Phân loại 25 lớp ScriptableObject trong hệ thống}
 \label{tab:scriptable_objects}
-\small
-\begin{tabularx}{\textwidth}{@{}L{3.1cm}L{5.0cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}L{5.6cm}Y@{}}
 \toprule
-\textbf{Nhóm chức năng} & \textbf{Các lớp \code{ScriptableObject}} & \textbf{Vai trò chính} \\
+\textbf{Nhóm chức năng} & \textbf{Các lớp \code{ScriptableObject}} & \textbf{Công năng chính} \\
 \midrule
 Thẻ bài, Bộ bài \& Gói bài &
 \code{CardDataSO}, \code{CardDatabaseSO}, \code{PlayerDeckDataSO}, \code{LeaderCardSO}, \code{PassiveSkillSO}, \code{PackDataSO}, \code{StatusEffectSO} &
-Định nghĩa thuộc tính thẻ bài (ID, tên, \code{InitialCooldown}, \code{CastTime}, \code{TargetType}, \code{AIIntentTag}), kho thẻ toàn cục, bộ bài 20 lá và cấu hình gói mở thẻ. \\
+Lưu thông tin lá bài, kho thẻ, bộ bài 20 lá, Thủ lĩnh và gói mở thẻ. \\
 \addlinespace
 Hiệu ứng Thẻ bài (Đa hình) &
-\code{CardEffectSO} (abstract) cùng 9 lớp con: \code{DamageEffectSO}, \code{ShieldBashEffectSO}, \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, \code{SummonEffectSO} &
-Đóng gói từng hành vi hiệu ứng thành tài sản độc lập theo mẫu Strategy, cho phép gắn danh sách nhiều hiệu ứng vào một \code{CardDataSO}. \\
+\code{CardEffectSO} cùng 9 lớp con: \code{DamageEffectSO}, \code{ShieldBashEffectSO}, \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, \code{SummonEffectSO} &
+Định nghĩa từng loại hiệu ứng riêng biệt để gắn linh hoạt vào các lá bài. \\
 \addlinespace
 Quái vật, Boss \& Kỹ năng Boss &
-\code{EnemyDataSO}, \code{BossesSO}, \code{BossSkillSO} (abstract), \code{BossHeavyStrikeSkillSO}, \code{BossRegenerationSkillSO} &
-Lưu trữ chỉ số HP, ATK, \code{AttackInterval}, \code{BreakGauge}, màu sắc/tỷ lệ hiển thị và danh sách kỹ năng riêng của Boss. \\
+\code{EnemyDataSO}, \code{BossesSO}, \code{BossSkillSO}, \code{BossHeavyStrikeSkillSO}, \code{BossRegenerationSkillSO} &
+Lưu chỉ số chiến đấu, hình ảnh và bộ kỹ năng riêng của quái và Boss. \\
 \addlinespace
 Cấu hình Hệ thống \& Giao diện &
 \code{GameCoreSettingsSO}, \code{GameEventSO}, \code{UIAnimationPresetSO} &
-Lưu luật chơi cốt lõi (\code{deckSize = 20}, \code{handSize = 5}, \code{globalCooldown = 0.5f}, \code{serverTickRate = 30}), kênh sự kiện UI và cấu hình hoạt ảnh. \\
+Lưu luật chơi chung, kênh sự kiện giao diện và hiệu ứng chuyển động UI. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -154,24 +163,24 @@ Hình~\ref{fig:card_effect_so_hierarchy} và Hình~\ref{fig:boss_skill_so_hierar
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-    sobase/.style={draw=gray!70!black, dashed, fill=gray!8, rounded corners=2pt, align=center, font=\scriptsize, inner sep=5pt},
-    abs/.style={draw=blue!65!black, fill=blue!8, rounded corners=2pt, align=center, font=\scriptsize, inner sep=5pt, thick},
-    cls/.style={draw=teal!65!black, fill=teal!6, rounded corners=2pt, align=center, font=\scriptsize, inner sep=4pt, minimum width=4.0cm, minimum height=0.85cm},
-    cardbox/.style={draw=orange!70!black, fill=orange!8, rounded corners=2pt, align=left, font=\scriptsize, inner sep=5pt, thick},
-    inh/.style={-{Triangle[open, length=2.8mm, width=2.2mm]}, thick, draw=black!80},
-    agg/.style={{Diamond[open, length=2.8mm, width=2.0mm]}-{Stealth[length=2.2mm]}, thick, draw=orange!70!black}
+    sobase/.style={draw=gray!70!black, dashed, fill=gray!8, rounded corners=2pt, align=center, font=\normalsize, inner sep=6pt},
+    abs/.style={draw=blue!65!black, fill=blue!8, rounded corners=2pt, align=center, font=\normalsize, inner sep=6pt, thick},
+    cls/.style={draw=teal!65!black, fill=teal!6, rounded corners=2pt, align=center, font=\normalsize, inner sep=6pt, minimum width=5.6cm, minimum height=1.15cm},
+    cardbox/.style={draw=orange!70!black, fill=orange!8, rounded corners=2pt, align=left, font=\normalsize, inner sep=6pt, thick},
+    inh/.style={-{Triangle[open, length=3.0mm, width=2.4mm]}, thick, draw=black!80},
+    agg/.style={{Diamond[open, length=3.0mm, width=2.2mm]}-{Stealth[length=2.4mm]}, thick, draw=orange!70!black}
 ]
     % Top: ScriptableObject, CardEffectSO, CardDataSO
-    \node[sobase] (so) at (0, 2.1) {\code{<<UnityEngine>>}\\ \textbf{\code{ScriptableObject}}};
-    \node[abs, minimum width=6.0cm] (ce) at (0, 0.5) {
+    \node[sobase] (so) at (0, 3.4) {\code{<<UnityEngine>>}\\ \textbf{\code{ScriptableObject}}};
+    \node[abs, minimum width=7.4cm] (ce) at (0, 1.0) {
         \code{<<abstract>>} \textbf{\code{CardEffectSO}}\\
-        \rule{5.6cm}{0.3pt}\\
+        \rule{6.8cm}{0.3pt}\\
         \code{\# baseValue : float}\\
-        \code{+ Execute(caster, target, context) : void}
+        \code{+ Execute(caster, target, context)}
     };
-    \node[cardbox] (cd) at (-6.0, 0.5) {
+    \node[cardbox] (cd) at (-8.6, 1.0) {
         \textbf{\code{CardDataSO}}\\
-        \rule{3.8cm}{0.3pt}\\
+        \rule{4.8cm}{0.3pt}\\
         \code{- cardId, cardName : string}\\
         \code{- initialCooldown : float}\\
         \code{- targetType : TargetType}\\
@@ -179,39 +188,38 @@ Hình~\ref{fig:card_effect_so_hierarchy} và Hình~\ref{fig:boss_skill_so_hierar
     };
 
     \draw[inh] (ce.north) -- (so.south);
-    \draw[agg] (cd.east) -- node[above, font=\scriptsize]{1..*} (ce.west);
+    \draw[agg] (cd.east) -- node[above, font=\small]{1..*} (ce.west);
 
     % 2 cot cac lop con truc tiep cua CardEffectSO (truc doc o giua x = 0)
-    % Cot trai (x = -3.1)
-    \node[cls] (dmg)  at (-3.1, -1.6) {\textbf{\code{DamageEffectSO}}\\ \code{- breakGaugeDamage : float}};
-    \node[cls] (heal) at (-3.1, -2.9) {\textbf{\code{HealEffectSO}}\\ \code{+ Execute(...)}};
-    \node[cls] (shd)  at (-3.1, -4.2) {\textbf{\code{ShieldEffectSO}}\\ \code{+ Execute(...)}};
-    \node[cls] (brk)  at (-3.1, -5.5) {\textbf{\code{BreakGaugeEffectSO}}\\ \code{+ Execute(...)}};
+    % Cot trai (x = -3.8)
+    \node[cls] (dmg)  at (-3.8, -2.2) {\textbf{\code{DamageEffectSO}}\\ \code{- breakGaugeDamage : float}};
+    \node[cls] (heal) at (-3.8, -4.1) {\textbf{\code{HealEffectSO}}\\ \code{+ Execute(...)}};
+    \node[cls] (shd)  at (-3.8, -6.0) {\textbf{\code{ShieldEffectSO}}\\ \code{+ Execute(...)}};
+    \node[cls] (brk)  at (-3.8, -7.9) {\textbf{\code{BreakGaugeEffectSO}}\\ \code{+ Execute(...)}};
 
-    % Cot phai (x = +3.1)
-    \node[cls] (stat) at (3.1, -1.6) {\textbf{\code{ApplyStatusEffectSO}}\\ \code{- status : StatusEffectSO}};
-    \node[cls] (cln)  at (3.1, -2.9) {\textbf{\code{CleanseEffectSO}}\\ \code{+ Execute(...)}};
-    \node[cls] (cdm)  at (3.1, -4.2) {\textbf{\code{CooldownModifierEffectSO}}\\ \code{+ Execute(...)}};
-    \node[cls] (sum)  at (3.1, -5.5) {\textbf{\code{SummonEffectSO}}\\ \code{+ Execute(...)}};
+    % Cot phai (x = +3.8)
+    \node[cls] (stat) at (3.8, -2.2) {\textbf{\code{ApplyStatusEffectSO}}\\ \code{- status : StatusEffectSO}};
+    \node[cls] (cln)  at (3.8, -4.1) {\textbf{\code{CleanseEffectSO}}\\ \code{+ Execute(...)}};
+    \node[cls] (cdm)  at (3.8, -6.0) {\textbf{\code{CooldownModifierEffectSO}}\\ \code{+ Execute(...)}};
+    \node[cls] (sum)  at (3.8, -7.9) {\textbf{\code{SummonEffectSO}}\\ \code{+ Execute(...)}};
 
     % Lop con cap 2 ben trai DamageEffectSO
-    \node[cls, minimum width=3.5cm] (sbash) at (-7.6, -1.6) {\textbf{\code{ShieldBashEffectSO}}\\ \code{+ GetDamage(shield) : int}};
+    \node[cls, minimum width=5.0cm] (sbash) at (-10.4, -2.2) {\textbf{\code{ShieldBashEffectSO}}\\ \code{+ GetDamage(shield) : int}};
     \draw[inh] (sbash.east) -- (dmg.west);
 
     % Truc doc trung tam (x = 0) noi len ce.south
-    \coordinate (spineTop) at (0, -0.4);
-    \draw[inh] (0, -5.5) -- (ce.south);
+    \draw[inh] (0, -7.9) -- (ce.south);
 
     % Cac nhanh ngang khong chong cheo vao truc doc trung tam
-    \draw[thick] (dmg.east)  -- (0, -1.6);
-    \draw[thick] (heal.east) -- (0, -2.9);
-    \draw[thick] (shd.east)  -- (0, -4.2);
-    \draw[thick] (brk.east)  -- (0, -5.5);
+    \draw[thick] (dmg.east)  -- (0, -2.2);
+    \draw[thick] (heal.east) -- (0, -4.1);
+    \draw[thick] (shd.east)  -- (0, -6.0);
+    \draw[thick] (brk.east)  -- (0, -7.9);
 
-    \draw[thick] (stat.west) -- (0, -1.6);
-    \draw[thick] (cln.west)  -- (0, -2.9);
-    \draw[thick] (cdm.west)  -- (0, -4.2);
-    \draw[thick] (sum.west)  -- (0, -5.5);
+    \draw[thick] (stat.west) -- (0, -2.2);
+    \draw[thick] (cln.west)  -- (0, -4.1);
+    \draw[thick] (cdm.west)  -- (0, -6.0);
+    \draw[thick] (sum.west)  -- (0, -7.9);
 \end{tikzpicture}%
 }
 \caption{Sơ đồ lớp (Class Diagram) cấu trúc đa hình của \code{CardEffectSO} và liên kết với \code{CardDataSO}}
@@ -222,58 +230,58 @@ Hình~\ref{fig:card_effect_so_hierarchy} và Hình~\ref{fig:boss_skill_so_hierar
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-    abs/.style={draw=blue!65!black, fill=blue!8, rounded corners=2pt, align=center, font=\scriptsize, inner sep=5pt, thick},
-    cls/.style={draw=teal!65!black, fill=teal!6, rounded corners=2pt, align=center, font=\scriptsize, inner sep=4pt, minimum width=3.8cm, minimum height=0.8cm},
-    box/.style={draw=orange!70!black, fill=orange!8, rounded corners=2pt, align=left, font=\scriptsize, inner sep=5pt, thick},
-    inh/.style={-{Triangle[open, length=2.8mm, width=2.2mm]}, thick, draw=black!80},
-    agg/.style={{Diamond[open, length=2.8mm, width=2.0mm]}-{Stealth[length=2.2mm]}, thick, draw=orange!70!black}
+    abs/.style={draw=blue!65!black, fill=blue!8, rounded corners=2pt, align=center, font=\normalsize, inner sep=6pt, thick},
+    cls/.style={draw=teal!65!black, fill=teal!6, rounded corners=2pt, align=center, font=\normalsize, inner sep=6pt, minimum width=5.6cm, minimum height=1.1cm},
+    box/.style={draw=orange!70!black, fill=orange!8, rounded corners=2pt, align=left, font=\normalsize, inner sep=6pt, thick},
+    inh/.style={-{Triangle[open, length=3.0mm, width=2.4mm]}, thick, draw=black!80},
+    agg/.style={{Diamond[open, length=3.0mm, width=2.2mm]}-{Stealth[length=2.4mm]}, thick, draw=orange!70!black}
 ]
-    % Cum ben trai: BossesSO -> BossSkillSO -> 2 lop con
-    \node[box] (boss) at (-6.8, 0) {
+    % Cum tren: BossesSO -> BossSkillSO -> 2 lop con
+    \node[box] (boss) at (-5.4, 0) {
         \textbf{\code{BossesSO}}\\
-        \rule{3.4cm}{0.3pt}\\
+        \rule{4.6cm}{0.3pt}\\
         \code{- bossId, bossHp, bossAtk}\\
         \code{- bossBreakGauge}\\
         \code{- skills : List<BossSkillSO>}
     };
-    \node[abs, minimum width=4.8cm] (bskill) at (-1.2, 0) {
+    \node[abs, minimum width=6.4cm] (bskill) at (2.6, 0) {
         \code{<<abstract>>} \textbf{\code{BossSkillSO}}\\
-        \rule{4.4cm}{0.3pt}\\
+        \rule{5.8cm}{0.3pt}\\
         \code{- cooldown, castTime : float}\\
         \code{+ Execute(boss, target) : void}
     };
-    \node[cls] (heavy) at (-3.4, -2.0) {
+    \node[cls] (heavy) at (-1.0, -2.8) {
         \textbf{\code{BossHeavyStrikeSkillSO}}\\
         \code{+ Execute(boss, target)}
     };
-    \node[cls] (regen) at (1.0, -2.0) {
+    \node[cls] (regen) at (6.2, -2.8) {
         \textbf{\code{BossRegenerationSkillSO}}\\
         \code{+ Execute(boss, target)}
     };
 
-    \draw[agg] (boss.east) -- node[above, font=\scriptsize]{1..*} (bskill.west);
-    \coordinate (bbus) at (-1.2, -1.1);
+    \draw[agg] (boss.east) -- node[above, font=\small]{1..*} (bskill.west);
+    \coordinate (bbus) at (2.6, -1.5);
     \draw[inh] (bbus) -- (bskill.south);
     \draw[thick] (heavy.north) |- (bbus);
     \draw[thick] (regen.north) |- (bbus);
 
-    % Cum ben phai: Bo bai & Kho the (tach biet khoang cach rong)
-    \node[box] (pdeck) at (5.8, 0) {
+    % Cum duoi: Bo bai & Kho the (xep doc de giu chieu rong gon, chu to)
+    \node[box] (pdeck) at (-5.4, -5.8) {
         \textbf{\code{PlayerDeckDataSO}}\\
-        \rule{3.8cm}{0.3pt}\\
+        \rule{4.8cm}{0.3pt}\\
         \code{- leaderCard : LeaderCardSO}\\
         \code{- cards : List<CardDataSO>}
     };
-    \node[cls, minimum width=4.1cm] (leader) at (5.8, -1.8) {
+    \node[cls] (leader) at (2.6, -5.8) {
         \textbf{\code{LeaderCardSO}}\\
         \code{- passive : PassiveSkillSO}
     };
-    \node[cls, minimum width=4.1cm] (cdb) at (5.8, -3.1) {
+    \node[cls, minimum width=6.6cm] (cdb) at (2.6, -7.8) {
         \textbf{\code{CardDatabaseSO} / \code{PackDataSO}}\\
         \code{- allCards : List<CardDataSO>}
     };
 
-    \draw[agg] (pdeck.south) -- (leader.north);
+    \draw[agg] (pdeck.east) -- (leader.west);
 \end{tikzpicture}%
 }
 \caption{Sơ đồ lớp đa hình \code{BossSkillSO} và quan hệ kết hợp các \code{ScriptableObject} dữ liệu}
@@ -294,6 +302,12 @@ Danh sách các Thủ lĩnh đã mở khóa được \code{PlayerInventoryManage
     \item \textbf{Tại Sảnh chờ và Chọn bộ bài (\code{SelectedDeckHolder}):} Lọc và xác nhận người chơi chỉ được phép chọn những Thủ lĩnh đã mở khóa vào đội hình xuất phát.
 \end{itemize}
 
+\subsection{Thiết kế Hệ thống Mở gói thẻ bài (Card Pack) và Công cụ Card Editor}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Cấu trúc Gói thẻ bài (\code{PackDataSO}):} Mỗi gói bài chuẩn chứa \code{cardsPerPack = 5} lá bài ngẫu nhiên lấy từ \code{CardDatabaseSO}. Tỷ lệ rơi được điều khiển bằng trọng số độ hiếm (\code{Common 65\%}, \code{Uncommon 23\%}, \code{Rare 8.5\%}, \code{Epic 3.0\%}, \code{Legendary 0.5\%}), kèm quy tắc bảo hiểm ở ô thứ 5 luôn đạt tối thiểu bậc \code{Rare} (\code{hasGuaranteedSlot = true}). Khi mở gói trong lượt chơi, hàm \code{OpenPack(database, leaderFilter)} tự động lọc nhóm thẻ phù hợp với 2 màu nguyên tố của Thủ lĩnh (\code{leaderFilter.SupportsElement}) cộng với nhóm thẻ trung tính (\code{Neutral}).
+    \item \textbf{Thiết kế Công cụ Biên tập (\code{CardDatabaseWindow}, \code{BossDataWindow}):} Cung cấp cửa sổ biên tập trực quan ngay trong Unity Editor để quản lý tập trung toàn bộ thẻ bài, Thủ lĩnh, hiệu ứng trạng thái và Boss, hỗ trợ kiểm tra lỗi dữ liệu (trùng ID, thiếu hiệu ứng) và đồng bộ tự động vào \code{CardDatabaseSO}.
+\end{itemize}
+
 \section{Thiết kế Thuật toán Sinh Bản đồ Thủ tục (Map Generation)}
 Hệ thống bản đồ trong \code{GameplayMap.cs} gồm 3 thành phần dữ liệu: \code{RoomType} (6 loại: \code{Normal}, \code{Elite}, \code{Rest}, \code{Shop}, \code{Secret}, \code{Boss}), \code{RoomNode} (\code{id}, \code{layer}, \code{column}, \code{roomType}, \code{outNodeIds}, \code{encounterIds}, \code{xPosition}) và \code{GameplayMap} (\code{totalLayers}, từ điển \code{nodes}, danh sách tầng \code{layers}). Phương thức \code{MapGenerator.GenerateMap()} dùng \code{System.Random(seed)} (tự sinh trong $[10000, 999999]$ nếu \code{seed == 0}) theo quy trình 5 bước:
 \begin{enumerate}[leftmargin=1.5em]
@@ -311,16 +325,15 @@ Hệ thống bản đồ trong \code{GameplayMap.cs} gồm 3 thành phần dữ 
 \centering
 \caption{Quy tắc phân bổ loại phòng theo tầng trong \code{MapGenerator}}
 \label{tab:map_room_rules}
-\small
-\begin{tabularx}{\textwidth}{@{}L{3.6cm}L{3.2cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}L{3.8cm}L{3.6cm}Y@{}}
 \toprule
-\textbf{Vị trí Tầng} & \textbf{Loại phòng} & \textbf{Quy tắc / Trọng số} \\
+\textbf{Vị trí Tầng} & \textbf{Loại phòng} & \textbf{Công năng / Quy tắc} \\
 \midrule
-Tầng 0 (Khởi đầu) & \code{Normal} & Cố định $100\%$ quái thường để người chơi khởi động bộ bài. \\
-Tầng 1 -- 6 & Ngẫu nhiên có trọng số & \code{Normal} ($40\%$), \code{Elite} ($15\%$), \code{Rest} ($15\%$), \code{Shop} ($15\%$), \code{Secret} ($15\%$). \\
-Tầng 7 (\code{totalLayers - 3}) & \code{Secret} & Cố định tầng bí mật trước giai đoạn chuẩn bị cuối. \\
-Tầng 8 (\code{totalLayers - 2}) & \code{Rest} & Cố định trạm nghỉ hồi phục ngay trước khi gặp Boss. \\
-Tầng 9 (\code{totalLayers - 1}) & \code{Boss} & Cố định 1 nút Boss duy nhất hội tụ từ toàn bộ tầng 8. \\
+Tầng 0 (Khởi đầu) & \code{Normal} & Cố định quái thường để người chơi khởi động bộ bài. \\
+Tầng 1 -- 6 & Ngẫu nhiên có trọng số & \code{Normal} ($40\%$), \code{Elite}, \code{Rest}, \code{Shop}, \code{Secret} (mỗi loại $15\%$). \\
+Tầng 7 (\code{totalLayers - 3}) & \code{Secret} & Tầng sự kiện bí mật trước giai đoạn chuẩn bị cuối. \\
+Tầng 8 (\code{totalLayers - 2}) & \code{Rest} & Trạm nghỉ hồi phục máu ngay trước khi gặp Boss. \\
+Tầng 9 (\code{totalLayers - 1}) & \code{Boss} & Phòng Boss cuối hội tụ từ toàn bộ các nhánh tầng 8. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -335,37 +348,47 @@ Kiến trúc phân hệ mạng được tổ chức thành năm tầng phân tá
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-    node distance=0.8cm and 1.2cm,
-    box/.style={draw=blue!55!black, rounded corners=3pt, fill=white, minimum width=4.2cm, minimum height=0.95cm, align=center, font=\footnotesize\ttfamily, thick},
-    purebox/.style={draw=teal!60!black, rounded corners=3pt, fill=teal!6, minimum width=4.2cm, minimum height=0.95cm, align=center, font=\footnotesize\ttfamily, thick},
-    gpbox/.style={draw=orange!60!black, rounded corners=3pt, fill=orange!6, minimum width=4.1cm, minimum height=0.9cm, align=center, font=\footnotesize\ttfamily, thick},
-    arrow/.style={-{Stealth[length=2.5mm]}, thick, draw=black!75},
-    darrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick, draw=blue!70!black}
+    box/.style={draw=blue!55!black, rounded corners=3pt, fill=white, minimum width=4.6cm, minimum height=1.15cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
+    purebox/.style={draw=teal!60!black, rounded corners=3pt, fill=teal!6, minimum width=4.6cm, minimum height=1.15cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
+    gpbox/.style={draw=orange!60!black, rounded corners=3pt, fill=orange!6, minimum width=4.6cm, minimum height=1.1cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
+    lbl/.style={font=\footnotesize\sffamily, fill=white, inner sep=2pt},
+    arrow/.style={-{Stealth[length=2.6mm]}, thick, draw=black!80},
+    darrow/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick, draw=blue!70!black}
 ]
-    \node[box] (lobby) {LobbyNetworkController\\NetworkHUD};
-    \node[box, right=1.4cm of lobby] (ncm) {NetworkConnectionManager\\(Host/Client/Port/Scene)};
-    \node[box, right=1.4cm of ncm] (lds) {LanRoomDiscoveryService\\(UDP Port 47777)};
+    % Tang 1: UI, Ket noi & Kham pha LAN
+    \node[box] (lobby) at (-6.4, 6.2) {LobbyNetworkController\\NetworkHUD};
+    \node[box] (ncm)   at (0.0, 6.2)  {NetworkConnectionManager\\(Host/Client/Port/Scene)};
+    \node[box] (lds)   at (6.4, 6.2)  {LanRoomDiscoveryService\\(UDP Port 47777)};
 
-    \node[box, below=1.4cm of ncm] (nad) {NetworkActionDispatcher\\(11 FishNet IBroadcast)};
-    \node[purebox, right=1.4cm of nad] (contracts) {Contracts \& DTOs\\(IGameAction, GameSnapshotDto)};
+    % Tang 2: Kenh truyen tin & Hop dong du lieu
+    \node[box]     (nad)       at (0.0, 3.3) {NetworkActionDispatcher\\(11 FishNet IBroadcast)};
+    \node[purebox] (contracts) at (6.4, 3.3) {Contracts \& DTOs\\(IGameAction, SnapshotDto)};
 
-    \node[box, below=1.4cm of lobby] (ncb) {NetworkCombatBridge\\(Client Reconciliation)};
-    \node[purebox, below=1.4cm of nad] (hcs) {HostCombatSession\\(30 Hz Tick, ITargetQuery)};
-    \node[purebox, right=1.4cm of hcs] (valeng) {ActionValidator (6 Gates)\\ServerCombatEngine \& States};
+    % Tang 3 & 4: Doi chieu Client, Phien Host & Validator/Engine
+    \node[box]     (ncb)    at (-6.4, 0.4) {NetworkCombatBridge\\(Client Reconciliation)};
+    \node[purebox] (hcs)    at (0.0, 0.4)  {HostCombatSession\\(30 Hz Tick, ITargetQuery)};
+    \node[purebox] (valeng) at (6.4, 0.4)  {ActionValidator (6 Gates)\\ServerCombatEngine};
 
-    \node[gpbox, below=1.3cm of ncb] (gpclient) {PlayerDeckController\\MapSelectionUI / DeckBuilderView};
-    \node[gpbox, below=1.3cm of hcs] (gpserver) {EnemyWaveManager / BossCombatEntity\\RestingNode / DeckSelectionController};
+    % Tang 5: Tich hop Gameplay / UI
+    \node[gpbox] (gpclient) at (-6.4, -2.3) {PlayerDeckController\\MapSelectionUI / DeckBuilder};
+    \node[gpbox] (gpserver) at (0.0, -2.3)  {EnemyWaveManager / Boss\\RestingNode / DeckSelection};
 
-    \draw[arrow] (lobby) -- node[above, font=\scriptsize]{StartHost/Client} (ncm);
-    \draw[darrow] (ncm) -- node[above, font=\scriptsize]{UDP Beacon} (lds);
-    \draw[arrow] (ncm) -- node[right, font=\scriptsize]{Init \& Room Sync} (nad);
-    \draw[arrow] (ncm.south east) -- node[right, pos=0.35, font=\scriptsize]{Quản lý} (hcs.north west);
-    \draw[darrow] (nad) -- (contracts);
-    \draw[darrow] (ncb) -- node[above, font=\scriptsize]{Action / Reject} (nad);
-    \draw[darrow] (nad) -- node[right, font=\scriptsize]{Process / Snapshot} (hcs);
-    \draw[darrow] (hcs) -- node[above, font=\scriptsize]{Validate \& Calc} (valeng);
-    \draw[darrow] (ncb) -- (gpclient);
-    \draw[arrow] (gpserver) -- node[right, font=\scriptsize]{Host Sync} (hcs);
+    % Cac ket noi vuong goc sach se (khong cat qua node hay chu)
+    \draw[arrow]  (lobby.east) -- node[lbl, above]{StartHost/Client} (ncm.west);
+    \draw[darrow] (ncm.east)   -- node[lbl, above]{UDP Beacon} (lds.west);
+    \draw[arrow]  (ncm.south)  -- node[lbl]{Init \& Sync} (nad.north);
+    \draw[darrow] (nad.east)   -- node[lbl, above]{Serialize} (contracts.west);
+
+    % ncb <-> nad di theo goc vuong o (-6.4, 3.3)
+    \draw[darrow] (ncb.north) |- node[lbl, pos=0.72]{Action / Reject} (nad.west);
+
+    % ncm -> hcs di vong qua khe ben trai (x = -3.1) de khong cat qua nad
+    \draw[arrow] ([xshift=-1.2cm]ncm.south) -- (-1.2, 4.9) -- (-3.1, 4.9) -- node[lbl]{Quản lý} (-3.1, 1.9) -- (-1.2, 1.9) -- ([xshift=-1.2cm]hcs.north);
+
+    \draw[darrow] (nad.south) -- node[lbl]{Process / Snapshot} (hcs.north);
+    \draw[darrow] (hcs.east)  -- node[lbl, above]{Validate \& Calc} (valeng.west);
+    \draw[darrow] (ncb.south) -- node[lbl]{Reconcile UI} (gpclient.north);
+    \draw[arrow]  (gpserver.north) -- node[lbl]{Host Sync} (hcs.south);
 \end{tikzpicture}%
 }
 \caption{Kiến trúc năm tầng phân hệ mạng và các điểm kết nối sang Gameplay/UI}
@@ -374,18 +397,17 @@ Kiến trúc phân hệ mạng được tổ chức thành năm tầng phân tá
 
 \begin{table}[H]
 \centering
-\small
 \caption{So sánh đánh đổi kiến trúc giữa phương án phổ thông và thiết kế của đề tài}
 \label{tab:architecture-tradeoffs}
-\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.2cm}L{5.0cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.4cm}L{4.8cm}Y@{}}
 \toprule
-Khía cạnh & Cách tiếp cận phổ thông & Thiết kế lựa chọn trong đồ án \& Lý do \\
+Khía cạnh & Cách tiếp cận phổ thông & Thiết kế lựa chọn \& Công năng \\
 \midrule
-Kênh truyền thông điệp & Gắn RPC trực tiếp lên từng đối tượng lá bài, quái vật và bảng UI trong từng cảnh. & Dùng \textbf{Broadcast Bus tập trung} (\code{NetworkActionDispatcher}) đặt trên đối tượng bền vững xuyên cảnh. Tránh hoàn toàn lỗi rớt thông điệp hoặc sai thứ tự khởi tạo khi chuyển cảnh liên tục. \\
+Kênh truyền thông điệp & Gắn RPC rời rạc lên từng đối tượng trong cảnh. & Dùng \textbf{Broadcast Bus tập trung} giúp không mất gói tin khi chuyển cảnh. \\
 \addlinespace
-Lưu trữ trạng thái trận đấu & Gắn biến đồng bộ trực tiếp lên các thành phần đồ họa quản lý máu và hoạt ảnh. & Đóng gói toàn bộ chân lý trận đấu vào các lớp C\# thuần (\code{PlayerSessionState}, \code{BossSessionState}, \code{EnemySessionState}) trong \code{HostCombatSession}. Ngăn hiệu ứng hình ảnh làm sai lệch dữ liệu gốc và hỗ trợ kiểm thử độc lập. \\
+Lưu trữ trạng thái trận đấu & Gắn biến đồng bộ lên đối tượng hiển thị máu/hoạt ảnh. & Tách trạng thái sang lớp C\# thuần để chống sai lệch và dễ kiểm thử. \\
 \addlinespace
-Kiểm soát hợp lệ & Kiểm tra điều kiện bằng các nhánh rẽ rải rác ngay trong sự kiện bấm nút của giao diện. & Gom thành sáu chốt bảo mật tuần tự trong \code{ActionValidator} thông qua giao diện truy vấn trừu tượng, giúp từng lớp bảo vệ đều có thể kiểm chứng bằng ca kiểm thử riêng. \\
+Kiểm soát hợp lệ & Kiểm tra điều kiện rải rác ngay trên nút bấm giao diện. & Gom thành 6 chốt kiểm duyệt tập trung phía máy chủ để chặn gian lận. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -396,18 +418,17 @@ Mỗi bản tin khám phá phòng của \code{LanRoomDiscoveryService} trao đ�
 
 \begin{table}[H]
 \centering
-\small
 \caption{Cấu trúc khung gói tin nhị phân UDP LAN Discovery}
 \label{tab:udp-packet}
-\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.1cm}L{2.2cm}L{2.6cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.4cm}L{2.2cm}L{2.6cm}Y@{}}
 \toprule
-Trường dữ liệu & Kiểu & Kích thước & Ý nghĩa giao thức \\
+Trường dữ liệu & Kiểu & Kích thước & Công năng giao thức \\
 \midrule
-Magic & \code{int32} & 4 bytes & Chữ ký cố định \code{0x4347524D} xác thực gói tin thuộc trò chơi. \\
-ProtocolVersion & \code{byte} & 1 byte & Định danh phiên bản cấu trúc (hiện tại là phiên bản \code{1}). \\
-PacketType & \code{byte} & 1 byte & Phân loại bản tin: \code{Query} (1 -- Client hỏi), \code{Advertisement} (2 -- Host quảng bá), \code{Goodbye} (3 -- Host đóng phòng). \\
-RoomId & \code{Text} & $\le 1 + 96$ bytes & Mã phòng duy nhất ghi kèm tiền tố độ dài 1 byte, giới hạn an toàn trong 96 bytes UTF-8. \\
-Advertisement Payload & Chuỗi + Số & Biến thiên & Đi kèm bản tin Advertisement: chứa \code{RoomName}, \code{GameplayPort}, \code{PlayerCount}, \code{MaxPlayers}, \code{Mode} và \code{State}. \\
+Magic & \code{int32} & 4 bytes & Nhận diện gói tin hợp lệ của trò chơi. \\
+ProtocolVersion & \code{byte} & 1 byte & Xác định phiên bản cấu trúc gói tin. \\
+PacketType & \code{byte} & 1 byte & Phân loại gói tin: hỏi phòng, quảng bá, hoặc đóng phòng. \\
+RoomId & \code{Text} & $\le 97$ bytes & Mã định danh duy nhất của phòng chơi. \\
+Advertisement Payload & Chuỗi + Số & Biến thiên & Chứa tên phòng, cổng, số người chơi và trạng thái phòng. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -417,62 +438,60 @@ Mọi trao đổi sau kết nối được chuẩn hóa qua 11 bản tin \code{I
 
 \begin{table}[H]
 \centering
-\small
 \caption{Danh mục 11 bản tin IBroadcast trong NetworkActionDispatcher}
 \label{tab:broadcasts}
-\begin{tabularx}{\textwidth}{@{}>{\ttfamily\footnotesize\raggedright\arraybackslash}p{5.1cm}L{2.3cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily\small\raggedright\arraybackslash}p{5.6cm}L{2.8cm}Y@{}}
 \toprule
-Tên bản tin Broadcast & Chiều truyền & Dữ liệu mang theo và Vai trò \\
+{\normalsize\textbf{Tên bản tin Broadcast}} & \textbf{Chiều truyền} & \textbf{Công năng chính} \\
 \midrule
-RegisterHandBroadcast & Client $\rightarrow$ Server & Đồng bộ 5 lá bài khởi đầu trên tay khi người chơi vừa vào màn chiến đấu (\code{CardIds}, \code{InstanceIds}, \code{Cooldowns}). \\
+RegisterHandBroadcast & Client $\rightarrow$ Server & Gửi 5 lá bài khởi đầu lên máy chủ khi vào trận. \\
 \addlinespace
-PlayCardBroadcast & Client $\rightarrow$ Server & Truyền hợp đồng hành động \code{PlayCardAction} yêu cầu thi triển lá bài vào mục tiêu chỉ định. \\
+PlayCardBroadcast & Client $\rightarrow$ Server & Gửi yêu cầu đánh lá bài lên mục tiêu chỉ định. \\
 \addlinespace
-ActionRejectedBroadcast & Server $\rightarrow$ Client & Thông báo từ chối kèm lý do (\code{Reason}) gửi đích danh tới máy khách vi phạm quy tắc. \\
+ActionRejectedBroadcast & Server $\rightarrow$ Client & Báo từ chối hành động kèm lý do về cho máy khách. \\
 \addlinespace
-SnapshotBroadcast & Server $\rightarrow$ All & Phát chụp trạng thái toàn cục \code{GameSnapshotDto} cùng danh sách sự kiện chiến đấu phát sinh. \\
+SnapshotBroadcast & Server $\rightarrow$ All & Phát trạng thái trận đấu và sự kiện mới xuống cả phòng. \\
 \addlinespace
-RoomMembersBroadcast & Server $\rightarrow$ All & Đồng bộ mảng định danh thành viên đang có mặt trong phòng. \\
+RoomMembersBroadcast & Server $\rightarrow$ All & Cập nhật danh sách thành viên trong phòng chơi. \\
 \addlinespace
-DeckSelectionBroadcast & Client $\rightarrow$ Server & Gửi lựa chọn Leader và trạng thái sẵn sàng của người chơi cục bộ lên Host. \\
+DeckSelectionBroadcast & Client $\rightarrow$ Server & Gửi lựa chọn Thủ lĩnh và trạng thái sẵn sàng của người chơi. \\
 \addlinespace
-SyncDeckSelectionsBroadcast & Server $\rightarrow$ All & Phát đồng loạt bảng chọn tướng và trạng thái sẵn sàng của cả phòng tới giao diện. \\
+SyncDeckSelectionsBroadcast & Server $\rightarrow$ All & Đồng bộ lựa chọn Thủ lĩnh của cả phòng lên giao diện. \\
 \addlinespace
-RequestStateBroadcast & Client $\rightarrow$ Server & Cơ chế kéo trạng thái theo nhu cầu gồm 5 chế độ: thành viên phòng, chọn bài, triệu hồi quái thử nghiệm, bản đồ và snapshot. \\
+RequestStateBroadcast & Client $\rightarrow$ Server & Yêu cầu máy chủ gửi bù trạng thái khi vừa chuyển cảnh. \\
 \addlinespace
-MapStateBroadcast & Server $\rightarrow$ All & Đồng bộ hạt giống bản đồ (\code{MapSeed}), trạng thái đóng/mở, nút hiện tại, tầng và bộ đếm giờ biểu quyết. \\
+MapStateBroadcast & Server $\rightarrow$ All & Đồng bộ hạt giống bản đồ, vị trí hiện tại và đồng hồ chọn đường. \\
 \addlinespace
-DeckEditingStatusBroadcast & Client $\rightarrow$ Server & Báo cho Host biết thành viên đang mở hoặc đã đóng giao diện chỉnh sửa bộ bài. \\
+DeckEditingStatusBroadcast & Client $\rightarrow$ Server & Báo cho Host biết thành viên đang mở hoặc đóng sửa bộ bài. \\
 \addlinespace
-SyncDeckEditingStatusBroadcast & Server $\rightarrow$ All & Phát tập người chơi đang chỉnh sửa bộ bài để tạm dừng đồng hồ chọn đường trên bản đồ. \\
+SyncDeckEditingStatusBroadcast & Server $\rightarrow$ All & Tạm dừng đồng hồ bản đồ khi có thành viên đang sửa bài. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \begin{table}[H]
 \centering
-\small
 \caption{Tổng hợp 8 gói DTO truyền tải trạng thái trận đấu và phòng chơi}
 \label{tab:dtos}
-\begin{tabularx}{\textwidth}{@{}>{\ttfamily\footnotesize\raggedright\arraybackslash}p{4.3cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily\small\raggedright\arraybackslash}p{4.8cm}Y@{}}
 \toprule
-Tên DTO & Thành phần dữ liệu và Vai trò đồng bộ \\
+{\normalsize\textbf{Tên DTO}} & \textbf{Công năng đồng bộ} \\
 \midrule
-GameSnapshotDto & Đóng gói \code{ServerTick}, \code{ServerTime}, danh sách người chơi, trạng thái Boss, danh sách quái và hàng đợi sự kiện trong nhịp mô phỏng. \\
+GameSnapshotDto & Đóng gói toàn bộ trạng thái trận đấu và sự kiện trong mỗi nhịp 30~Hz. \\
 \addlinespace
-PlayerNetworkDto & Mang định danh kết nối, định danh thực thể, tên hiển thị, HP/MaxHp, Giáp, trạng thái sống, số lượng bài ở các cọc, các lá trên tay và hiệu ứng trạng thái. \\
+PlayerNetworkDto & Lưu thông tin máu, giáp, số bài các cọc và tay bài của từng người chơi. \\
 \addlinespace
-HandCardNetworkDto & Mang mã phiên bản thẻ bài, mã bài, tên hiển thị, thời gian hồi chiêu còn lại, tổng hồi chiêu và trạng thái sẵn sàng. \\
+HandCardNetworkDto & Lưu mã bài và thời gian hồi chiêu còn lại của từng lá trên tay. \\
 \addlinespace
-BossNetworkDto & Mang thông tin HP/MaxHp, Giáp, chỉ số \code{CurrentBreakGauge}/\code{MaxBreakGauge}, trạng thái Break, thời gian choáng còn lại, ý định đòn đánh và hiệu ứng. \\
+BossNetworkDto & Lưu máu, giáp, thanh Break và trạng thái choáng của Boss. \\
 \addlinespace
-EnemyNetworkDto & Mang định danh thực thể, mã dữ liệu, phân bậc (\code{Creep}, \code{Elite}, hoặc \code{Boss}), HP, Giáp, thanh Break, tọa độ hai chiều, màu sắc và tỉ lệ hiển thị. \\
+EnemyNetworkDto & Lưu phân bậc, máu, giáp, vị trí và hiển thị của quái vật. \\
 \addlinespace
-CombatEventDto & Ghi nhận sự kiện thuộc 9 loại \code{CombatEventType} (\code{DamageDealt}, \code{HealApplied}, \code{ShieldApplied}, \code{StatusApplied}, \code{StatusRemoved}, \code{CardPlayed}, \code{BossBreakTriggered}, \code{BossBreakRecovered}, \code{EntityDied}) phục vụ kích hoạt VFX/SFX. \\
+CombatEventDto & Ghi nhận các sự kiện chiến đấu để kích hoạt hiệu ứng hình ảnh, âm thanh. \\
 \addlinespace
-StatusEffectNetworkDto & Mang loại hiệu ứng, thời gian hiệu lực còn lại, số tầng tích lũy và giá trị tác động. \\
+StatusEffectNetworkDto & Lưu loại hiệu ứng trạng thái, thời gian hiệu lực và số tầng tích lũy. \\
 \addlinespace
-RoomAdvertisementDto & Mang thông tin phòng LAN cùng thuộc tính \code{IsJoinable} đánh giá điều kiện còn chỗ trống, có cổng hợp lệ và phòng đang ở trạng thái cho phép tham gia. \\
+RoomAdvertisementDto & Chứa thông tin phòng LAN và điều kiện cho phép tham gia phòng. \\
 \bottomrule
 \end{tabularx}
 \end{table}

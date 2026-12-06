@@ -24,24 +24,23 @@ Hệ thống được xây dựng trên nền tảng Unity Engine kết hợp c�
 
 \begin{table}[H]
 \centering
-\small
 \caption{Các công nghệ và gói thư viện chính trong dự án}
 \label{tab:techstack}
-\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.6cm}L{4.2cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.6cm}L{4.4cm}Y@{}}
 \toprule
-Thành phần & Phiên bản / Định danh & Vai trò kỹ thuật trong hệ thống \\
+Thành phần & Phiên bản / Định danh & Công năng chính \\
 \midrule
-Unity Engine & \code{6000.3.8f1} & Môi trường thực thi chính, quản lý vòng đời cảnh và hệ thống giao diện uGUI (\tcode{com.unity.ugui 2.0.0}). \\
+Unity Engine & \code{6000.3.8f1} & Môi trường chạy game và giao diện uGUI. \\
 \addlinespace
-Unity Behavior & \tcode{com.unity.behavior 1.0.16} & Thư viện cây hành vi điều khiển Boss tự chủ, được kiểm soát chỉ chạy trên máy Host để tránh phân kỳ AI. \\
+Unity Behavior & \tcode{com.unity.behavior 1.0.16} & Điều khiển hành vi tự chủ cho Boss. \\
 \addlinespace
-FishNet + Tugboat & \tcode{com.firstgeargames.\allowbreak fishnet} & Hạ tầng mạng UDP hỗ trợ kênh tin cậy/không tin cậy, quản lý kết nối, đồng bộ chuyển cảnh và tuần tự hóa nhị phân cho \code{IBroadcast}. \\
+FishNet + Tugboat & \tcode{com.firstgeargames.\allowbreak fishnet} & Truyền tải mạng, đồng bộ cảnh và dữ liệu. \\
 \addlinespace
-System.Net.Sockets & .NET Standard BCL & Tầng socket UDP thuần phi đồng bộ phục vụ dịch vụ khám phá phòng LAN trước khi kết nối FishNet. \\
+System.Net.Sockets & .NET Standard BCL & Tìm phòng chơi tự động trong mạng LAN. \\
 \addlinespace
-ParrelSync & \tcode{com.veriorpies.\allowbreak parrelsync} & Công cụ nhân bản cửa sổ Unity Editor cho phép chạy thử nghiệm nhiều tiến trình mạng cục bộ trên cùng một máy tính. \\
+ParrelSync & \tcode{com.veriorpies.\allowbreak parrelsync} & Mở nhiều cửa sổ Unity để thử nghiệm mạng. \\
 \addlinespace
-Unity Test Framework & \tcode{com.unity.test-framework 1.6.0} & Nền tảng kiểm thử phục vụ xác minh tự động logic mạng và bộ bài ở mức Headless. \\
+Unity Test Framework & \tcode{com.unity.test-framework 1.6.0} & Chạy kiểm thử tự động cho logic game và mạng. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -53,22 +52,21 @@ Hệ thống áp dụng có chọn lọc các mẫu thiết kế hướng đối
 \centering
 \caption{Tổng hợp các Design Pattern được áp dụng trong dự án}
 \label{tab:design_patterns_summary}
-\small
-\begin{tabularx}{\textwidth}{@{}L{3.2cm}L{4.5cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}L{3.5cm}L{4.7cm}Y@{}}
 \toprule
-\textbf{Design Pattern} & \textbf{Thành phần tiêu biểu} & \textbf{Mục đích sử dụng} \\
+\textbf{Design Pattern} & \textbf{Thành phần tiêu biểu} & \textbf{Công năng chính} \\
 \midrule
-Strategy Pattern & \code{CardEffectSO}, \code{BossSkillSO} và các lớp con & Đóng gói từng thuật toán hiệu ứng thẻ bài và kỹ năng Boss thành đối tượng hoán đổi được, gắn động qua Inspector. \\
+Strategy Pattern & \code{CardEffectSO}, \code{BossSkillSO} và các lớp con & Tách mỗi hiệu ứng bài và kỹ năng Boss thành đối tượng riêng, dễ gắn kết hợp. \\
 \addlinespace
-Observer Pattern \& Event Bus & \code{CombatEntityBase}, \code{CardDeckSystem}, \code{UIEventBus}, \code{GameEventSO} & Phát thông báo thay đổi HP, Shield, Break, Hand và chuyển cảnh UI mà không tạo tham chiếu cứng giữa Gameplay và UI. \\
+Observer \& Event Bus & \code{CombatEntityBase}, \code{CardDeckSystem}, \code{UIEventBus} & Thông báo thay đổi máu, giáp, bài và mở giao diện mà không phụ thuộc chéo. \\
 \addlinespace
-Singleton Pattern & \code{EnemyWaveManager}, \code{MapManager}, \code{UIViewManager}, \code{PlayerRunInventory} & Cung cấp điểm truy cập toàn cục duy nhất cho các trình quản lý trạng thái cấp phiên chơi hoặc quản lý giao diện. \\
+Singleton Pattern & \code{EnemyWaveManager}, \code{MapManager}, \code{UIViewManager} & Cung cấp điểm truy cập duy nhất cho các trình quản lý phiên và giao diện. \\
 \addlinespace
-Template Method & \code{CombatEntityBase} $\rightarrow$ \code{BossCombatEntity}, \code{PlayerCombatEntity} & Định nghĩa khung xử lý chuẩn cho \code{TakeDamage}, \code{ApplyBreakDamage}, \code{Die} với các hook \code{virtual} cho lớp con mở rộng. \\
+Template Method & \code{CombatEntityBase} $\rightarrow$ \code{BossCombatEntity} & Dùng chung luồng nhận sát thương, cho phép lớp con tùy biến bước riêng. \\
 \addlinespace
-Facade / Domain Separation & \code{PlayerDeckController} bao bọc \code{CardDeckSystem} & Tách logic bộ bài thành C\# thuần túy độc lập MonoBehaviour, phục vụ kiểm thử đơn vị và đồng bộ mạng. \\
+Facade / Domain Separation & \code{PlayerDeckController} bao bọc \code{CardDeckSystem} & Tách logic bộ bài khỏi Unity để dễ bảo trì và kiểm thử. \\
 \addlinespace
-Parameter Object & \code{EffectContext}, \code{DamageInfo} & Gom nhóm ngữ cảnh thi triển và thông tin sát thương thành một cấu trúc đóng gói gọn gàng khi truyền qua nhiều tầng. \\
+Parameter Object & \code{EffectContext}, \code{DamageInfo} & Gom thông tin thi triển và sát thương thành một gói gọn gàng. \\
 \bottomrule
 \end{tabularx}
 \end{table}
