@@ -1,11 +1,20 @@
-\chapter{KIỂM THỬ VÀ ĐÁNH GIÁ}
+% ==============================================================================
+\chapter{Kết quả, Kiểm thử và Đánh giá}
+\label{chap:testing_evaluation}
+% ==============================================================================
+
+\section{Kết quả đạt được}
+Hệ thống đã hoàn thiện đầy đủ cả hai phân hệ Gameplay và Mạng nhiều người chơi trên nền Unity Engine:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Phân hệ Gameplay:} Hoàn thành cơ chế chiến đấu thời gian thực \textit{Cooldown-Only}, thanh \textit{Break Gauge} và sát thương theo thời gian (\textit{DoT}), hệ thống 25 lớp \code{ScriptableObject} hướng dữ liệu kết hợp các mẫu thiết kế (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Template Method}, \textit{Singleton}), AI Boss bằng \textit{Behavior Tree} với 8 custom nodes và trình sinh bản đồ 10 tầng không giao cắt.
+    \item \textbf{Phân hệ Mạng:} Hoàn thành kiến trúc Listen-Server 5 tầng hỗ trợ 2--4 người chơi qua LAN/ParrelSync, khám phá phòng tự động UDP với Directed Subnet Broadcast, kênh trung chuyển tập trung 11 \code{IBroadcast} chống giả mạo danh tính, bộ kiểm duyệt bảo mật 6 lớp và đồng bộ Snapshot 30~Hz xuyên suốt vòng đời trận đấu.
+\end{itemize}
 
 \section{Kiểm thử mức đơn vị không giao diện (Headless Unit Test)}
-
-Nhờ thiết kế cô lập phần lõi phiên đấu và bộ kiểm duyệt bảo mật thành các lớp C\# thuần túy, toàn bộ hành vi cốt lõi của tầng mạng được kiểm chứng bằng bộ \textbf{25 ca kiểm thử đơn vị} trong \code{NetworkValidationAndDeckTests} chạy hoàn toàn trong bộ nhớ của Unity Editor Test Runner mà không cần dựng Scene đồ họa hay mở socket vật lý. Bảng~\ref{tab:tests} phân loại chi tiết các kịch bản kiểm thử và bất biến kỹ thuật đã được xác minh.
+Nhờ thiết kế cô lập phần lõi phiên đấu, bộ bài và bộ kiểm duyệt bảo mật thành các lớp C\# thuần túy, toàn bộ hành vi cốt lõi được kiểm chứng bằng bộ \textbf{25 ca kiểm thử đơn vị} trong \code{NetworkValidationAndDeckTests} chạy hoàn toàn trong bộ nhớ của Unity Editor Test Runner mà không cần dựng Scene đồ họa hay mở socket vật lý. Bảng~\ref{tab:tests} phân loại chi tiết các kịch bản kiểm thử và bất biến kỹ thuật đã được xác minh.
 
 \begin{longtable}{@{}>{\centering\arraybackslash\small}p{1.2cm}>{\raggedright\arraybackslash\scriptsize}p{5.5cm}>{\raggedright\arraybackslash\small}p{7.7cm}@{}}
-\caption{Danh mục 25 ca kiểm thử đơn vị mức Headless cho phân hệ mạng} \label{tab:tests} \\
+\caption{Danh mục 25 ca kiểm thử đơn vị mức Headless} \label{tab:tests} \\
 \toprule
 \textbf{STT} & {\small\textbf{Tên ca kiểm thử}} & \textbf{Mục tiêu xác minh kỹ thuật} \\
 \midrule
@@ -30,13 +39,13 @@ Nhờ thiết kế cô lập phần lõi phiên đấu và bộ kiểm duyệt b
 \bottomrule
 \end{longtable}
 
-\section{Kiểm thử tích hợp đa cửa sổ và Đánh giá thiết kế mạng}
-
+\section{Kiểm thử tích hợp đa cửa sổ và Đánh giá thiết kế}
 Song song với kiểm thử đơn vị mức logic, hệ thống hỗ trợ quy trình kiểm thử tích hợp cục bộ bằng công cụ \textbf{ParrelSync} kết hợp bảng điều khiển \code{NetworkHUD} ngay trên cùng một máy trạm. Kịch bản kiểm chứng tích hợp bao phủ bốn tình huống thực tế: (1) khởi tạo phòng trên Host, tìm thấy phòng tự động qua giao thức UDP Discovery từ cửa sổ Clone và kết nối qua tệp cổng chia sẻ; (2) đồng bộ hóa lựa chọn tướng, trạng thái khóa đồng hồ bản đồ khi có thành viên mở chỉnh sửa bộ bài và chuyển cảnh đồng loạt vào chiến đấu; (3) nhiều người chơi xả bài đồng thời lên cùng một Boss có Behavior Tree chạy trên Host và quan sát tính đồng nhất của thanh máu, Break Gauge, hiệu ứng và lá bài mới rút; và (4) thử nghiệm mô phỏng đứt kết nối và tái kết nối từ giao diện \code{NetworkHUD}.
 
-Về mặt đánh giá thiết kế kiến trúc, mô hình Broadcast tập trung kết hợp trạng thái thuần C\# và đối chiếu Snapshot 30~Hz cho thấy sự phù hợp cao với đặc thù của game thẻ bài thời gian thực:
-\begin{itemize}[leftmargin=1.5cm]
+Về mặt đánh giá thiết kế kiến trúc, mô hình kết hợp giữa Gameplay hướng dữ liệu và mạng Broadcast tập trung với đối chiếu Snapshot 30~Hz cho thấy sự phù hợp cao với đặc thù của game thẻ bài thời gian thực:
+\begin{itemize}[leftmargin=1.5em]
     \item \textbf{Tính ổn định xuyên cảnh cao:} Nhờ đưa tầng giao tiếp lên đối tượng bền vững và tách rời hoàn toàn logic nghiệp vụ khỏi GameObject trong cảnh, hệ thống không gặp lỗi rớt kết nối hay mất tham chiếu RPC khi tổ đội đi qua liên tiếp nhiều chặng bản đồ roguelike.
     \item \textbf{Khả năng kháng gian lận vững chắc:} Chuỗi sáu chốt bảo vệ trong \code{ActionValidator} kết hợp cơ chế tự tra cứu chỉ số lá bài gốc ở máy chủ đảm bảo máy khách không thể thay đổi sát thương, bỏ qua thời gian hồi chiêu hay giả mạo danh tính đồng đội.
     \item \textbf{Cân bằng giữa phản hồi tức thì và tính đúng đắn:} Chiến lược tiêu thụ bài cục bộ không tự rút ngẫu nhiên cộng với cửa sổ chống nháy 0.6 giây giúp người chơi có cảm giác điều khiển nhạy bén mà vẫn giữ được quyền quyết định lá bài rút mới hoàn toàn nằm tại máy chủ.
+    \item \textbf{Khả năng mở rộng nội dung linh hoạt:} Nhờ kiến trúc 25 lớp \code{ScriptableObject} và mẫu \textit{Strategy}, việc bổ sung thẻ bài, hiệu ứng mới hoặc Boss mới không làm ảnh hưởng tới mã nguồn lõi hay tầng đồng bộ mạng.
 \end{itemize}

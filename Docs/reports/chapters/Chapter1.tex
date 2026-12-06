@@ -1,0 +1,43 @@
+% ==============================================================================
+\chapter{Tổng quan đề tài}
+\label{chap:overview}
+% ==============================================================================
+
+\section{Tổng quan (Overview)}
+Đồ án tập trung nghiên cứu, thiết kế và hiện thực một trò chơi thẻ bài nhập vai trực tuyến theo thời gian thực (\textit{Real-time Co-op Roguelike Card RPG}) trên nền tảng PC bằng Unity Engine. Trò chơi cho phép một người chơi (chơi đơn) hoặc tổ đội từ hai đến bốn người chơi phối hợp cùng lúc chống lại các đợt quái vật (\textit{Creep}, \textit{Elite}) và Boss có hành vi tự chủ, vượt qua bản đồ phân tầng nhiều nhánh để tiến tới trận chiến cuối cùng.
+
+Khác với các trò chơi thẻ bài theo lượt truyền thống vốn chỉ trao đổi từng thông điệp rời rạc theo thứ tự lượt, hệ thống kết hợp cơ chế xây dựng bộ bài roguelike (20 lá bài kèm thẻ Chủ lực \textit{Leader Card}) với chiến đấu thời gian thực dựa trên hồi chiêu thuần túy (\textit{Cooldown-Only}). Theo đúng tinh thần roguelike, mỗi lượt vượt ải (\textit{run}) người chơi đều khởi đầu với bộ bài cơ bản (\textbf{Starter Deck}); các lá bài mở thêm qua gói thưởng trong hành trình chỉ tồn tại đến hết lượt đó, và khi bước vào một lượt chơi mới, bộ bài được đặt lại về Starter Deck (trong khi Coin và các Thủ lĩnh đã mua vẫn được lưu giữ dài hạn). Song song với đó, toàn bộ phiên chơi nhiều người được vận hành theo mô hình \textbf{Host-Authoritative (Listen-Server)} trên mạng nội bộ (LAN), bảo đảm tính nhất quán trạng thái, độ trễ phản hồi mượt mà và khả năng chống gian lận phía máy chủ.
+
+\section{Lý do chọn đề tài}
+Thể loại trò chơi thẻ bài kết hợp roguelike (như \textit{Slay the Spire}) đã chứng minh sức hút lớn nhờ chiều sâu chiến thuật trong việc xây dựng bộ bài và thích nghi qua từng chặng bản đồ. Tuy nhiên, phần lớn các sản phẩm thuộc thể loại này hiện nay vẫn trung thành với lối chơi theo lượt (\textit{turn-based}) và thiên về trải nghiệm chơi đơn. Khi mở rộng sang chế độ trực tuyến nhiều người chơi theo cơ chế \textbf{chiến đấu thời gian thực dựa trên hồi chiêu}, các thách thức kỹ thuật tăng lên rõ rệt ở cả hai phía:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Thách thức về đồng bộ thời gian thực và bảo mật mạng:} Nhiều người chơi có thể cùng lúc tung lá bài vào cùng một mục tiêu, thời gian hồi chiêu của từng lá bài trôi liên tục theo từng khung hình, và bất kỳ sai lệch nhỏ nào giữa các máy cũng dẫn tới tình trạng lệch trạng thái (\textit{desync}). Trong nhiều dự án game trực tuyến quy mô nhỏ, logic mạng thường bị trộn lẫn trực tiếp vào giao diện người dùng hoặc dựa vào sự tin tưởng ngầm định đối với phía máy khách, dẫn đến khó kiểm thử tự động và dễ bị khai thác gian lận.
+    \item \textbf{Thách thức về kiến trúc Gameplay mở rộng và AI tự chủ:} Một game thẻ bài nhập vai đòi hỏi số lượng lớn thẻ bài, hiệu ứng trạng thái, kỹ năng Boss và màn chơi đa dạng. Nếu lập trình theo lối rẽ nhánh cứng, mã nguồn sẽ nhanh chóng phình to và khó bảo trì. Việc nghiên cứu kết hợp các mẫu thiết kế hướng đối tượng (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Template Method}), kiến trúc hướng dữ liệu (\code{ScriptableObject}), cây hành vi (\textit{Behavior Tree}), thuật toán sinh bản đồ không giao cắt cùng kiến trúc mạng \textit{Host-Authoritative} tách biệt hoàn toàn khỏi lớp đồ họa mang lại giá trị học thuật rõ nét cho Đồ án Tốt nghiệp ngành Khoa học máy tính.
+\end{enumerate}
+
+\section{Mục tiêu đề tài}
+Đồ án hướng tới năm mục tiêu kỹ thuật trọng tâm cho cả phân hệ Gameplay và phân hệ Mạng:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Xây dựng hệ thống chiến đấu Cooldown-Only:} Hiện thực cơ chế đánh bài không tiêu hao năng lượng, quản lý bộ bài 20 lá (tối đa 5 lá trên tay), thanh choáng \textit{Break Gauge}, hiệu ứng sát thương theo thời gian (\textit{DoT}) và kiểm tra mục tiêu hợp lệ.
+    \item \textbf{Kiến trúc hướng dữ liệu và dễ mở rộng:} Tổ chức dữ liệu thẻ bài, hiệu ứng đa hình, quái vật, Boss và cấu hình hệ thống bằng 25 lớp \code{ScriptableObject} kết hợp các mẫu thiết kế chuẩn để thêm nội dung mới mà không sửa mã lõi.
+    \item \textbf{AI Boss tự chủ và Bản đồ thủ tục:} Điều khiển hành vi Boss bằng \textit{Behavior Tree} (\code{com.unity.behavior}) và sinh bản đồ phân tầng 10 tầng không giao cắt lấy cảm hứng từ \textit{Slay the Spire}.
+    \item \textbf{Khám phá phòng LAN và Đồng bộ nhất quán:} Người chơi tự động tìm thấy phòng chơi trong cùng mạng LAN mà không cần cấu hình IP thủ công, duy trì trạng thái đồng nhất từ phòng chờ, chọn tướng, chỉnh sửa bộ bài, biểu quyết chọn đường trên bản đồ đến giao tranh thời gian thực và tổng kết phần thưởng.
+    \item \textbf{Xác thực chống gian lận và Khả năng kiểm thử tự động:} Thiết lập hàng rào kiểm duyệt đa lớp trên máy Host và tách biệt hoàn toàn miền logic cốt lõi khỏi thành phần hiển thị Unity để chạy bộ kiểm thử đơn vị không giao diện (\textit{Headless Unit Test}).
+\end{enumerate}
+
+\section{Phạm vi đề tài}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Phạm vi phân hệ Gameplay:} Hiện thực trọn vẹn hệ thống chiến đấu thời gian thực (\code{ICombatEntity}, \code{CombatEntityBase}, \code{PlayerCombatEntity}, \code{EnemyCombatEntity}, \code{BossCombatEntity}), bộ bài \code{CardDeckSystem}, 9 chiến lược hiệu ứng \code{CardEffectSO}, cây hành vi Boss với 8 custom nodes, thuật toán sinh bản đồ 5 bước và hệ thống quản lý giao diện \code{UIViewManager}.
+    \item \textbf{Phạm vi phân hệ Mạng:} Hiện thực mô hình Host-Authoritative (Listen-Server) cho tổ đội 2--4 người chơi trong mạng LAN và môi trường đa cửa sổ cục bộ (ParrelSync), bao gồm dịch vụ khám phá phòng UDP, tầng truyền tải FishNet với 11 \code{IBroadcast} và 8 DTO, bộ kiểm duyệt 6 lớp và đồng bộ Snapshot 30~Hz.
+    \item \textbf{Phạm vi ngoài đề tài hiện tại:} Việc triển khai máy chủ chuyên dụng (\textit{Dedicated Server}) trên hạ tầng đám mây công cộng qua Internet, cơ chế chuyển quyền điều phối (\textit{Host Migration}) khi máy chủ đột ngột ngắt kết nối và nén sai phân (\textit{Delta Compression}) được định hướng cho giai đoạn phát triển tiếp theo.
+\end{itemize}
+
+\section{Cấu trúc báo cáo}
+Phần còn lại của báo cáo được tổ chức thành năm chương nối tiếp nhau:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Chương 2 -- Kiến thức nền:} Trình bày đặc điểm thể loại game thẻ bài thời gian thực, các công nghệ sử dụng, hệ thống các mẫu thiết kế, mô hình hướng dữ liệu \code{ScriptableObject}, cơ sở lý thuyết Behavior Tree, sinh bản đồ thủ tục, kiến trúc mạng Host-Authoritative và nguyên lý tách biệt miền nghiệp vụ.
+    \item \textbf{Chương 3 -- Thiết kế hệ thống (Systematic Design):} Mô tả chi tiết thiết kế phân hệ chiến đấu, hệ thống 25 lớp \code{ScriptableObject}, thuật toán sinh bản đồ 5 bước, kiến trúc mạng năm tầng, cấu trúc gói tin UDP/IBroadcast/DTO và luồng xử lý \textit{Request -- Validate -- Execute -- Broadcast}.
+    \item \textbf{Chương 4 -- Hiện thực hệ thống (Implementation):} Trình bày chi tiết cách cài đặt Behavior Tree cho Boss, hiện thực từng tầng của phân hệ mạng nhiều người chơi, các điểm tích hợp xuyên suốt Gameplay/UI và phân tích hoạt động của năm vòng lặp cốt lõi (\textit{Core Loops}).
+    \item \textbf{Chương 5 -- Kết quả, Kiểm thử và Đánh giá:} Tổng hợp kết quả đạt được, chi tiết 25 ca kiểm thử đơn vị mức Headless, các kịch bản kiểm thử tích hợp đa cửa sổ ParrelSync và đánh giá kiến trúc hệ thống.
+    \item \textbf{Chương 6 -- Tổng kết:} Đúc kết các kết quả nổi bật, phân tích các hạn chế hiện tại và đề xuất hướng mở rộng trong tương lai.
+\end{itemize}
