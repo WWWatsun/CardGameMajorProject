@@ -287,7 +287,7 @@ Song hành với cầu nối chiến đấu, \code{LobbyNetworkController} quả
 \endhead
 \code{PlayerDeckController} & Chuyển thao tác đánh bài qua cầu nối mạng và chờ máy chủ rút lá thay thế. \\
 \addlinespace
-\code{MapSelectionUI} & Đồng bộ hạt giống bản đồ, vị trí hiện tại và tạm dừng đồng hồ khi có người sửa bài. \\
+\code{MapSelectionUI} & Chỉ Host chọn nút cho cả đoàn (\code{IsHostPlayer}), đồng bộ hạt giống, vị trí và đồng hồ 30s. \\
 \addlinespace
 \code{DeckBuilderView} & Báo trạng thái đang sửa bài để tránh bị chuyển cảnh đột ngột. \\
 \addlinespace
@@ -302,6 +302,15 @@ Song hành với cầu nối chiến đấu, \code{LobbyNetworkController} quả
 \code{CombatViewSystemBootstrapper} & Hiển thị màn hình tổng kết chiến thắng toàn đội khi hạ Boss cuối. \\
 \bottomrule
 \end{longtable}
+
+Hình~\ref{fig:map_node_selection_sequence} minh họa chi tiết luồng tương tác mạng giữa các phân hệ khi tạm dừng đồng hồ sửa bộ bài, Host chọn nút bản đồ cho cả đoàn, hồi máu tại \code{RestingNode} và lưu thưởng Coin dài hạn sau khi hạ Boss cuối.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{map_node_selection_seq.png}
+\caption{Biểu đồ tuần tự luồng Chọn nút Bản đồ, Khóa đồng hồ sửa bài và Lưu thưởng sau Boss}
+\label{fig:map_node_selection_sequence}
+\end{figure}
 
 \section{Hiện thực Phần nhìn, Các UI Template và Công cụ Editor}
 
@@ -379,7 +388,7 @@ LeaderPickerCard.prefab & \code{LeaderPickerCardUI} & Thẻ chọn Thủ lĩnh k
 \addlinespace
 DeckBuilderView.prefab & \code{DeckBuilderView} (\code{UIView}) & Màn hình xây dựng và tùy chỉnh bộ bài 20 lá. \\
 \addlinespace
-MapSelectionView.prefab & \code{MapSelectionUI} (\code{UIView}) & Màn hình bản đồ 10 tầng cho phép cuộn và chọn nút sự kiện. \\
+MapSelectionView.prefab & \code{MapSelectionUI} (\code{UIView}) & Màn hình bản đồ 10 tầng cho phép Host chọn nút sự kiện cho cả đoàn. \\
 \addlinespace
 PackOpeningView.prefab & \code{PackOpeningView} (\code{UIView}) & Màn hình mở gói 5 thẻ bài thưởng sau trận hoặc tại cửa hàng. \\
 \bottomrule
@@ -502,7 +511,7 @@ Mỗi đòn đánh tạo \code{DamageInfo} đi qua \code{CombatEntityBase.TakeDa
 \end{figure}
 
 \subsection{Vòng lặp Tiến trình Bản đồ và Vòng đời Bộ bài theo lượt}
-Người chơi khởi đầu lượt vượt ải với bộ bài cơ bản (\textbf{Starter Deck}) được nạp vào \code{PlayerRunInventory} thông qua \code{EnsureInitializedWithStartingDeck()} / \code{InitializeWithDeck()}. Trên bản đồ 10 tầng, người chơi chọn nút hợp lệ (\code{MapManager.LegalNode}) $\rightarrow$ \code{HandleNodeSelection} mở phòng chiến đấu (\code{EnemyWaveManager.SummonEncounter}), trạm nghỉ hồi 20\% HP (\code{RestingNode}), hoặc cửa hàng mở gói thẻ (\code{PackOpeningView}) $\rightarrow$ khi \code{OnAllEnemiesDefeated} phát ra, các thẻ bài mở được chỉ ghi tạm thời vào bộ nhớ phiên của \code{PlayerRunInventory} (\code{\_inventoryCards}, \code{\_ownedCardCounts}) để dùng trong \code{DeckBuilderView} suốt lượt đó mà không ghi đè xuống tệp \code{PlayerDeckDataSO} gốc hay \code{PlayerPrefs}. Khi kết thúc lượt (thắng Boss tầng 9 hoặc thất bại) và bắt đầu một \textit{gameloop} mới, \code{PlayerRunInventory.ResetInventory()} dọn sạch các thẻ bài thu thập được ở lượt cũ, đưa người chơi trở về đúng Starter Deck ban đầu (Hình~\ref{fig:loop_map_progression}).
+Người chơi khởi đầu lượt vượt ải với bộ bài cơ bản (\textbf{Starter Deck}) được nạp vào \code{PlayerRunInventory} thông qua \code{EnsureInitializedWithStartingDeck()} / \code{InitializeWithDeck()}. Trên bản đồ 10 tầng, \textbf{Host} đại diện chọn nút hợp lệ cho cả đoàn (\code{SelectNodeAsHost} / \code{MapManager.LegalNode}, Client bấm vào sẽ hiện thông báo chỉ Host mới có quyền chọn; nếu hết 30 giây Host chưa chọn sẽ tự động chọn nút kế tiếp) $\rightarrow$ \code{HandleNodeSelection} mở phòng chiến đấu (\code{EnemyWaveManager.SummonEncounter}), trạm nghỉ hồi 20\% HP (\code{RestingNode}), hoặc cửa hàng mở gói thẻ (\code{PackOpeningView}) $\rightarrow$ khi \code{OnAllEnemiesDefeated} phát ra, các thẻ bài mở được chỉ ghi tạm thời vào bộ nhớ phiên của \code{PlayerRunInventory} (\code{\_inventoryCards}, \code{\_ownedCardCounts}) để dùng trong \code{DeckBuilderView} suốt lượt đó mà không ghi đè xuống tệp \code{PlayerDeckDataSO} gốc hay \code{PlayerPrefs}. Khi kết thúc lượt (thắng Boss tầng 9 hoặc thất bại) và bắt đầu một \textit{gameloop} mới, \code{PlayerRunInventory.ResetInventory()} dọn sạch các thẻ bài thu thập được ở lượt cũ, đưa người chơi trở về đúng Starter Deck ban đầu (Hình~\ref{fig:loop_map_progression}).
 
 \begin{figure}[H]
 \centering
@@ -514,7 +523,7 @@ Người chơi khởi đầu lượt vượt ải với bộ bài cơ bản (\te
     arr/.style={-{Stealth[length=2.3mm]}, thick, draw=black!80}
 ]
     \node[stepbox] (start) at (0, 0) {Khởi đầu Run\\ (\textbf{Starter Deck})};
-    \node[stepbox] (node)  at (4.0, 0) {Chọn nút hợp lệ\\ (\code{LegalNode})};
+    \node[stepbox] (node)  at (4.0, 0) {Host chọn nút hợp lệ\\ (\code{SelectNodeAsHost})};
     \node[stepbox] (room)  at (8.1, 0) {Đánh quái / Trạm nghỉ\\ / Mở gói bài};
     \node[stepbox] (pack)  at (12.2, 0) {Thêm thẻ tạm vào\\ \code{PlayerRunInventory}};
     \node[cond]    (boss)  at (12.2, -2.2) {Hết lượt?\\ (Boss / Thua)};

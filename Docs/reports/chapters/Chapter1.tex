@@ -10,7 +10,7 @@
 Lấy cảm hứng từ dòng game \textit{Roguelike Deck-builder} tiêu biểu như \textit{Slay the Spire}, hệ thống kết hợp chiều sâu chiến thuật xây dựng bộ bài với nhịp độ chiến đấu thời gian thực dựa trên hồi chiêu thuần túy (\textit{Cooldown-Only}). Một phiên chơi hoàn chỉnh diễn ra theo trình tự khép kín:
 \begin{enumerate}[leftmargin=1.5em]
     \item \textbf{Sảnh chờ và Chuẩn bị Đội hình:} Người chơi có thể tạo phòng mới hoặc tự động tìm kiếm phòng chơi trong mạng LAN thông qua dịch vụ khám phá phòng UDP. Tại đây, mỗi thành viên chọn một nhân vật Thủ lĩnh (\textit{Leader Card}) đã sở hữu và xuất phát với bộ bài cơ bản gồm 20 lá (\textbf{Starter Deck}).
-    \item \textbf{Khám phá Bản đồ Thủ tục 10 tầng:} Tổ đội biểu quyết chọn hướng đi trên bản đồ phân tầng không giao cắt gồm 6 loại nút sự kiện (\code{Normal}, \code{Elite}, \code{Rest}, \code{Shop}, \code{Secret}, \code{Boss}).
+    \item \textbf{Khám phá Bản đồ Thủ tục 10 tầng:} Trên bản đồ phân tầng không giao cắt gồm 6 loại nút sự kiện (\code{Normal}, \code{Elite}, \code{Rest}, \code{Shop}, \code{Secret}, \code{Boss}), \textbf{Host} là người đại diện chọn nút tiếp theo cho cả đoàn (với bộ đếm thời gian 30 giây); các thành viên còn lại theo dõi tiến trình bản đồ được đồng bộ tức thì.
     \item \textbf{Chiến đấu Thời gian thực Cooldown-Only:} Thay vì đánh theo lượt và tiêu hao năng lượng, mỗi người chơi cầm tối đa 5 lá bài trên tay được xếp hình quạt dọc đường cong Spline. Khi bộ đếm hồi chiêu ban đầu của lá bài về \code{0}, người chơi kéo-thả bài để tấn công, tạo giáp, hồi máu, giải hiệu ứng hoặc dồn sát thương phá vỡ thanh \textit{Break Gauge} của Boss.
     \item \textbf{Vòng đời Bộ bài theo lượt và Kinh tế Meta-Game:} Các lá bài mở thêm từ gói thưởng (\textit{Card Pack}) dọc đường chỉ tồn tại trong bộ nhớ của lượt vượt ải hiện tại; khi bắt đầu lượt chơi mới, bộ bài được đặt lại về \textbf{Starter Deck} để giữ tính công bằng và giá trị chơi lại. Ngược lại, khi hạ gục Boss cuối, người chơi nhận phần thưởng Coin lưu bền vững để vào Cửa hàng Thủ lĩnh mua và mở khóa các nhân vật mới cho những lần chơi tiếp theo.
 \end{enumerate}
@@ -19,64 +19,7 @@ Hình~\ref{fig:actor_usecase} minh họa sơ đồ tác nhân và các ca sử d
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[
-    uc/.style={ellipse, draw=blue!65!black, fill=blue!6, minimum width=4.4cm, minimum height=0.9cm, align=center, font=\small, thick},
-    huc/.style={ellipse, draw=red!65!black, fill=red!6, minimum width=4.6cm, minimum height=0.9cm, align=center, font=\small, thick},
-    sys/.style={draw=black!65, dashed, rounded corners=6pt, fill=gray!4, inner sep=10pt},
-    ln/.style={thick, draw=black!75},
-    inh/.style={-{Triangle[open, length=3.0mm, width=2.4mm]}, thick, draw=black!80}
-]
-    % System boundary
-    \node[sys, minimum width=10.8cm, minimum height=9.2cm] (box) at (0, 0) {};
-    \node[font=\bfseries\normalsize] at (0, 4.2) {Hệ thống Game Thẻ Bài Trực Tuyến};
-
-    % Cot trai: 6 Use Cases cua Player
-    \node[uc] (u1) at (-2.5, 3.1) {Tìm / Tham gia phòng LAN};
-    \node[uc] (u2) at (-2.5, 1.8) {Chọn Thủ lĩnh \& Starter Deck};
-    \node[uc] (u3) at (-2.5, 0.5) {Mua Thủ lĩnh bằng Coin};
-    \node[uc] (u4) at (-2.5, -0.8) {Biểu quyết Bản đồ 10 tầng};
-    \node[uc] (u5) at (-2.5, -2.1) {Đánh bài Cooldown-Only};
-    \node[uc] (u6) at (-2.5, -3.4) {Mở Card Pack theo lượt};
-
-    % Cot phai: 3 Use Cases dac quyen cua Host
-    \node[huc] (h1) at (2.8, 2.2) {Tạo \& Quảng bá phòng UDP};
-    \node[huc] (h2) at (2.8, 0.0) {Kiểm duyệt 6 chốt \& Tick 30 Hz};
-    \node[huc] (h3) at (2.8, -2.2) {Điều phối Boss AI (Behavior Tree)};
-
-    % Actor ben trai: Player (Client)
-    \coordinate (phead) at (-7.4, 0.8);
-    \draw[thick] (phead) circle (0.32cm);
-    \draw[thick] (-7.4, 0.48) -- (-7.4, -0.45);
-    \draw[thick] (-7.85, 0.18) -- (-6.95, 0.18);
-    \draw[thick] (-7.4, -0.45) -- (-7.8, -1.1);
-    \draw[thick] (-7.4, -0.45) -- (-7.0, -1.1);
-    \node[font=\bfseries\small] (plbl) at (-7.4, -1.55) {Player (Client)};
-
-    % Actor ben phai: Host (Listen-Server)
-    \coordinate (hhead) at (7.6, 0.8);
-    \draw[thick] (hhead) circle (0.32cm);
-    \draw[thick] (7.6, 0.48) -- (7.6, -0.45);
-    \draw[thick] (7.15, 0.18) -- (8.05, 0.18);
-    \draw[thick] (7.6, -0.45) -- (7.2, -1.1);
-    \draw[thick] (7.6, -0.45) -- (8.0, -1.1);
-    \node[font=\bfseries\small, align=center] (hlbl) at (7.6, -1.65) {Host\\(Listen-Server)};
-
-    % Ket noi Player -> 6 Use Cases
-    \draw[ln] (-6.9, 0.15) -- (u1.west);
-    \draw[ln] (-6.9, 0.15) -- (u2.west);
-    \draw[ln] (-6.9, 0.15) -- (u3.west);
-    \draw[ln] (-6.9, 0.15) -- (u4.west);
-    \draw[ln] (-6.9, 0.15) -- (u5.west);
-    \draw[ln] (-6.9, 0.15) -- (u6.west);
-
-    % Ket noi Host -> 3 Host Use Cases + ghi chu ke thua vai tro Player
-    \draw[ln] (7.1, 0.15) -- (h1.east);
-    \draw[ln] (7.1, 0.15) -- (h2.east);
-    \draw[ln] (7.1, 0.15) -- (h3.east);
-    \draw[inh, dashed] (hlbl.south) -- ++(0, -2.5) -| node[below=3pt, pos=0.25, font=\footnotesize\itshape]{Kế thừa vai trò Player} (plbl.south);
-\end{tikzpicture}%
-}
+\includegraphics[width=0.95\textwidth]{actors.png}
 \caption{Sơ đồ Tác nhân và Ca sử dụng (\textit{Actor / Use Case Diagram})}
 \label{fig:actor_usecase}
 \end{figure}
@@ -92,51 +35,7 @@ Hình~\ref{fig:actor_usecase} minh họa sơ đồ tác nhân và các ca sử d
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[
-    blk/.style={draw=black!80, rounded corners=4pt, minimum width=6.4cm, minimum height=2.1cm, align=left, font=\small, inner sep=8pt, thick},
-    pres/.style={blk, draw=orange!70!black, fill=orange!7},
-    gp/.style={blk, draw=blue!65!black, fill=blue!6},
-    data/.style={blk, draw=teal!65!black, fill=teal!6},
-    net/.style={blk, draw=red!60!black, fill=red!6},
-    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
-    arr/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick, draw=black!75}
-]
-    \node[pres] (p) at (-4.0, 2.2) {
-        \textbf{1. Trình diễn \& Giao diện (Presentation)}\\
-        \rule{5.8cm}{0.3pt}\\
-        $\bullet$ \code{CardHandSplineVisual} \& UI Templates\\
-        $\bullet$ \code{UIViewManager} (6 tầng) + \code{UIEventBus}\\
-        $\bullet$ Pipeline hoạt ảnh \code{DOTween}, \code{EntityVisualAnimator}
-    };
-    \node[gp] (g) at (4.0, 2.2) {
-        \textbf{2. Lối chơi \& AI (Gameplay \& AI)}\\
-        \rule{5.8cm}{0.3pt}\\
-        $\bullet$ \code{CombatEntityBase} (\textit{Break Gauge}, DoT)\\
-        $\bullet$ \code{CardDeckSystem} (\textit{Cooldown-Only})\\
-        $\bullet$ \textit{Behavior Tree} Boss, \code{MapGenerator}, \code{DeckShop}
-    };
-    \node[data] (d) at (-4.0, -1.6) {
-        \textbf{3. Dữ liệu \& Công cụ (Data \& Tools)}\\
-        \rule{5.8cm}{0.3pt}\\
-        $\bullet$ 25 lớp \code{ScriptableObject} (\code{CardEffectSO})\\
-        $\bullet$ \code{PlayerRunInventory} vs \code{PlayerInventoryManager}\\
-        $\bullet$ \code{CardDatabaseWindow}, \code{BossDataWindow}
-    };
-    \node[net] (n) at (4.0, -1.6) {
-        \textbf{4. Mạng Nhiều Người Chơi (Networking)}\\
-        \rule{5.8cm}{0.3pt}\\
-        $\bullet$ \code{LanRoomDiscoveryService} (UDP 47777)\\
-        $\bullet$ \code{NetworkActionDispatcher} (11 \code{IBroadcast})\\
-        $\bullet$ \code{HostCombatSession} (30 Hz) + \code{ActionValidator}
-    };
-
-    \draw[arr] (p.east) -- node[lbl, above=3pt]{Events} (g.west);
-    \draw[arr] (p.south) -- node[lbl, right=3pt]{Read Assets} (d.north);
-    \draw[arr] (g.south) -- node[lbl, right=3pt]{Sync 30 Hz} (n.north);
-    \draw[arr] (d.east) -- node[lbl, above=3pt]{Resolve ID} (n.west);
-\end{tikzpicture}%
-}
+\includegraphics[width=0.98\textwidth]{overall_4_block.png}
 \caption{Kiến trúc tổng thể bốn khối của hệ thống trò chơi}
 \label{fig:system_overview}
 \end{figure}
@@ -156,7 +55,7 @@ Thể loại trò chơi thẻ bài kết hợp roguelike (như \textit{Slay the 
     \item \textbf{Kiến trúc hướng dữ liệu và Công cụ biên tập:} Tổ chức dữ liệu thẻ bài, 9 chiến lược hiệu ứng đa hình \code{CardEffectSO}, quái vật, Boss và gói bài bằng 25 lớp \code{ScriptableObject}, đi kèm cửa sổ biên tập trực quan trong Unity Editor để mở rộng nội dung mà không sửa mã lõi.
     \item \textbf{AI Boss tự chủ và Bản đồ thủ tục:} Điều khiển hành vi Boss bằng \textit{Behavior Tree} (\code{com.unity.behavior}) hỗ trợ ngắt đòn khi vỡ Break Gauge, và sinh bản đồ phân tầng 10 tầng không giao cắt lấy cảm hứng từ \textit{Slay the Spire}.
     \item \textbf{Trải nghiệm Thị giác và Kinh tế Meta-Game:} Xây dựng tay bài đường cong Spline, hệ thống UI Prefab Template, Pipeline hoạt ảnh \code{DOTween} và tách biệt kho bài theo lượt (\code{PlayerRunInventory}) với kho Thủ lĩnh dài hạn (\code{PlayerInventoryManager}).
-    \item \textbf{Khám phá phòng LAN và Đồng bộ nhất quán:} Người chơi tự động tìm thấy phòng chơi trong cùng mạng LAN mà không cần cấu hình IP thủ công, duy trì trạng thái đồng nhất từ phòng chờ, chọn tướng, chỉnh sửa bộ bài, biểu quyết chọn đường trên bản đồ đến giao tranh thời gian thực và tổng kết phần thưởng.
+    \item \textbf{Khám phá phòng LAN và Đồng bộ nhất quán:} Người chơi tự động tìm thấy phòng chơi trong cùng mạng LAN mà không cần cấu hình IP thủ công, duy trì trạng thái đồng nhất từ phòng chờ, chọn tướng, chỉnh sửa bộ bài, đồng bộ bản đồ khi Host chọn nút cho cả đoàn đến giao tranh thời gian thực và tổng kết phần thưởng.
     \item \textbf{Xác thực chống gian lận và Kiểm thử tự động:} Thiết lập hàng rào kiểm duyệt 6 lớp trên máy Host và tách biệt hoàn toàn miền logic cốt lõi khỏi thành phần hiển thị Unity để chạy bộ kiểm thử đơn vị không giao diện (\textit{Headless Unit Test}).
 \end{enumerate}
 

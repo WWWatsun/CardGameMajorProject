@@ -312,43 +312,7 @@ Danh sách các Thủ lĩnh đã mở khóa được \code{PlayerInventoryManage
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[
-    pbox/.style={draw=orange!70!black, fill=orange!8, rounded corners=3pt, minimum width=3.5cm, minimum height=1.05cm, align=center, font=\small, thick},
-    rbox/.style={draw=teal!65!black, fill=teal!7, rounded corners=3pt, minimum width=3.5cm, minimum height=1.05cm, align=center, font=\small, thick},
-    zbox/.style={draw=black!55, dashed, rounded corners=5pt, inner sep=8pt},
-    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
-    arr/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80},
-    darr/.style={{Stealth[length=2.3mm]}-{Stealth[length=2.3mm]}, thick, draw=blue!70!black}
-]
-    % Vung 1: Kho do dai han (PlayerPrefs)
-    \node[zbox, fill=orange!3, minimum width=15.4cm, minimum height=3.1cm] (z1) at (0, 2.2) {};
-    \node[font=\bfseries\small, text=orange!70!black] at (-4.3, 3.45) {Tầng 1: Kho đồ Dài hạn (\code{PlayerPrefs} — Bền vững qua các phiên)};
-
-    \node[pbox] (win)  at (-5.6, 2.0) {\code{NetworkCombatBridge}\\ (Hạ Boss cuối)};
-    \node[pbox] (pim)  at (-0.8, 2.0) {\code{PlayerInventoryManager}\\ (\code{Coins}, \code{\_ownedLeaderIds})};
-    \node[pbox] (shop) at (4.4, 2.0)  {\code{DeckShopManager / UI}\\ (\code{BuyLeader}, \code{500} Coin)};
-    \node[pbox, minimum width=2.8cm] (sdh) at (4.4, -0.3) {\code{SelectedDeckHolder}\\ (\code{IsLeaderOwned})};
-
-    \draw[arr]  (win.east) -- node[lbl, above=3pt]{+100 Coin} (pim.west);
-    \draw[darr] (pim.east) -- node[lbl, above=3pt]{\code{Spend} / \code{Unlock}} (shop.west);
-    \draw[arr]  (pim.south) |- node[lbl, below=3pt, pos=0.72]{Kiểm tra sở hữu} (sdh.west);
-
-    % Vung 2: Kho bai theo luot (RAM)
-    \node[zbox, fill=teal!3, minimum width=15.4cm, minimum height=3.3cm] (z2) at (0, -2.5) {};
-    \node[font=\bfseries\small, text=teal!70!black] at (-4.4, -1.15) {Tầng 2: Kho bài Theo lượt (\code{PlayerRunInventory} — RAM trong 1 Run)};
-
-    \node[rbox] (st)   at (-5.6, -2.6) {Starter Deck (20 lá)\\ của Thủ lĩnh đã chọn};
-    \node[rbox] (pri)  at (-0.8, -2.6) {\code{PlayerRunInventory}\\ (\code{\_inventoryCards})};
-    \node[rbox] (pack) at (4.4, -2.6)  {\code{PackOpeningView} /\\ \code{DeckBuilderView}};
-    \node[rbox, draw=red!65!black, fill=red!6, minimum height=0.85cm] (rst) at (-0.8, -4.6) {Hết Run (Thắng/Thua) $\rightarrow$ \code{ResetInventory()}};
-
-    \draw[arr]  (st.east) -- node[lbl, above=3pt]{Khởi tạo} (pri.west);
-    \draw[darr] (pri.east) -- node[lbl, above=3pt]{Thêm thẻ tạm} (pack.west);
-    \draw[arr]  (pri.south) -- (rst.north);
-    \draw[arr]  (rst.west) -| node[lbl, below=3pt, pos=0.25]{Quay về đầu Run mới} (st.south);
-\end{tikzpicture}%
-}
+\includegraphics[width=0.98\textwidth]{inventory.png}
 \caption{Luồng dữ liệu giữa hai tầng Kho đồ: \code{PlayerInventoryManager} (Dài hạn) và \code{PlayerRunInventory} (Theo lượt)}
 \label{fig:inventory_data_flow}
 \end{figure}
@@ -511,7 +475,7 @@ SyncDeckSelectionsBroadcast & Server $\rightarrow$ All & Đồng bộ lựa ch�
 \addlinespace
 RequestStateBroadcast & Client $\rightarrow$ Server & Yêu cầu máy chủ gửi bù trạng thái khi vừa chuyển cảnh. \\
 \addlinespace
-MapStateBroadcast & Server $\rightarrow$ All & Đồng bộ hạt giống bản đồ, vị trí hiện tại và đồng hồ chọn đường. \\
+MapStateBroadcast & Server $\rightarrow$ All & Đồng bộ hạt giống bản đồ, nút hiện tại được Host chọn và đồng hồ 30s. \\
 \addlinespace
 DeckEditingStatusBroadcast & Client $\rightarrow$ Server & Báo cho Host biết thành viên đang mở hoặc đóng sửa bộ bài. \\
 \addlinespace
@@ -552,41 +516,16 @@ Mọi thay đổi trạng thái giao tranh đi qua chu trình bốn bước tạ
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[
-    actor/.style={draw=black!75, fill=blue!6, rounded corners=2pt, minimum width=2.5cm, minimum height=0.8cm, align=center, font=\scriptsize\bfseries},
-    lifeline/.style={dashed, draw=black!45},
-    msg/.style={-{Stealth[length=2.2mm]}, thick, draw=black!85},
-    ret/.style={-{Stealth[length=2.2mm]}, dashed, thick, draw=teal!60!black},
-    rej/.style={-{Stealth[length=2.2mm]}, dashed, thick, draw=red!70!black}
-]
-    \node[actor] (ui) {Client UI /\\DeckController};
-    \node[actor, right=1.0cm of ui] (ncb) {NetworkCombat\\Bridge};
-    \node[actor, right=1.0cm of ncb] (nad) {NetworkAction\\Dispatcher};
-    \node[actor, right=1.0cm of nad] (hcs) {HostCombat\\Session};
-    \node[actor, right=1.0cm of hcs] (val) {ActionValidator\\\& Engine};
-
-    \foreach \n in {ui, ncb, nad, hcs, val} {
-        \draw[lifeline] (\n.south) -- ++(0,-10.2cm);
-    }
-
-    \draw[msg] ([yshift=-0.7cm]ui.south) -- node[above, font=\scriptsize]{\code{TryPlayCard} (tiêu thụ tạm, không tự rút)} ([yshift=-0.7cm]ncb.south);
-    \draw[msg] ([yshift=-1.4cm]ncb.south) -- node[above, font=\scriptsize]{\code{SubmitPlayCard} (đánh dấu vùng đệm chờ)} ([yshift=-1.4cm]nad.south);
-    \draw[msg] ([yshift=-2.2cm]nad.south) -- node[above, font=\scriptsize]{\code{PlayCardBroadcast} $\rightarrow$ Host ghi đè danh tính gửi} ([yshift=-2.2cm]hcs.south);
-    \draw[msg] ([yshift=-3.0cm]hcs.south) -- node[above, font=\scriptsize]{\code{ValidateAction} (6 chốt kiểm duyệt)} ([yshift=-3.0cm]val.south);
-
-    \draw[rej] ([yshift=-4.0cm]val.south) -- node[above, font=\scriptsize, text=red!75!black]{Không hợp lệ (ErrorCode \& Lý do)} ([yshift=-4.0cm]hcs.south);
-    \draw[rej] ([yshift=-4.7cm]hcs.south) -- node[above, font=\scriptsize, text=red!75!black]{\code{ActionRejectedBroadcast} (Client gửi lỗi)} ([yshift=-4.7cm]nad.south);
-    \draw[rej] ([yshift=-5.3cm]nad.south) -- node[above, font=\scriptsize, text=red!75!black]{\code{NotifyActionRejected}} ([yshift=-5.3cm]ncb.south);
-
-    \draw[ret] ([yshift=-6.4cm]val.south) -- node[above, font=\scriptsize, text=teal!70!black]{Hợp lệ $\rightarrow$ \code{ServerCombatEngine} \& Rút bài} ([yshift=-6.4cm]hcs.south);
-    \draw[msg] ([yshift=-7.3cm]hcs.south) -- node[above, font=\scriptsize]{\code{GenerateSnapshot} (tức thì hoặc Tick 30 Hz)} ([yshift=-7.3cm]nad.south);
-    \draw[msg] ([yshift=-8.2cm]nad.south) -- node[above, font=\scriptsize]{\code{SnapshotBroadcast} $\rightarrow$ Toàn phòng} ([yshift=-8.2cm]ncb.south);
-    \draw[ret] ([yshift=-9.1cm]ncb.south) -- node[above, font=\scriptsize, text=teal!70!black]{\code{ValidateAndReconcileState} + VFX/SFX} ([yshift=-9.1cm]ui.south);
-\end{tikzpicture}%
-}
+\includegraphics[width=0.98\textwidth]{validation_seq.png}
 \caption{Biểu đồ tuần tự luồng đánh bài, xác thực phía máy chủ và đối chiếu Snapshot}
 \label{fig:playcard-sequence}
 \end{figure}
 
-Một phiên chơi hoàn chỉnh đi qua sáu giai đoạn: (1) Khám phá và ghép phòng qua UDP Discovery hoặc nhập IP; (2) Sảnh chờ và Chọn bộ bài (1--4 thành viên, Leader Card, sẵn sàng); (3) Chuyển cảnh đồng bộ qua FishNet; (4) Khởi tạo phiên chiến đấu và Đăng ký 5 lá bài khởi đầu qua \code{RegisterClientHandToServer}; (5) Giao tranh thời gian thực và Di chuyển bản đồ (khóa đồng hồ khi có thành viên sửa bộ bài); và (6) Tổng kết chiến thắng hoặc Ngắt kết nối dọn sạch phiên.
+Một phiên chơi hoàn chỉnh đi qua sáu giai đoạn: (1) Khám phá và ghép phòng qua UDP Discovery hoặc nhập IP; (2) Sảnh chờ và Chọn bộ bài (1--4 thành viên, Leader Card, sẵn sàng); (3) Chuyển cảnh đồng bộ qua FishNet; (4) Khởi tạo phiên chiến đấu và Đăng ký 5 lá bài khởi đầu qua \code{RegisterClientHandToServer}; (5) Giao tranh thời gian thực và Di chuyển bản đồ (chỉ Host chọn nút cho cả đoàn với đồng hồ 30s, tự tạm dừng khi có thành viên sửa bộ bài); và (6) Tổng kết chiến thắng hoặc Ngắt kết nối dọn sạch phiên. Hình~\ref{fig:lobby_scene_sequence} minh họa chi tiết biểu đồ tuần tự từ giai đoạn khám phá phòng LAN, chọn Thủ lĩnh cho tới chuyển cảnh vào đấu trường.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{lobby_seq.png}
+\caption{Biểu đồ tuần tự luồng Khám phá phòng LAN, Sảnh chờ và Chuyển cảnh vào Đấu trường}
+\label{fig:lobby_scene_sequence}
+\end{figure}
