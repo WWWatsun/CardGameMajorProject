@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_blizzard_blast
   cardName: Blizzard Blast
-  description: Deal 22 damage to all enemies and Slow them by 35% for 4s.
+  description: 'Deal 190 damage (24 Break) to all enemies and Slow them by 40% for 6s.'
   cardArtwork: {fileID: 21300000, guid: fc26979618a9a864b9392fa5fd1c9613, type: 3}
   rarity: 3
   element: 2
   cardType: 0
-  initialCooldown: 4
-  castTime: 0.7
+  initialCooldown: 22
+  castTime: 0.55
   targetType: 2
   castRange: 15
   effectRadius: 8

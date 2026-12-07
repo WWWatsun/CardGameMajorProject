@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 773881c293949bb40bca4d493a5a944c, type: 3}
   m_Name: Effect_RoarOfChallenge_Shield
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.ShieldEffectSO
-  baseValue: 20
+  baseValue: 16
   shieldStatus: {fileID: 11400000, guid: 8438f06a297480344b9ed9282fafa009, type: 2}
-  duration: 8
+  duration: 5

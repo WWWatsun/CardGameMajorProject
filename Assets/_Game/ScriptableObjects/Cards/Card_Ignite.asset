@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_ignite
   cardName: Ignite
-  description: Deal 12 damage and apply Burn (deals 8 damage per second for 5s).
+  description: Deal 12 chip damage and apply Burn (8 damage per second for 5s).
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 1
   cardType: 0
-  initialCooldown: 1.5
-  castTime: 0.3
+  initialCooldown: 5
+  castTime: 0.2
   targetType: 1
   castRange: 12
   effectRadius: 0

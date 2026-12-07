@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: def_stand_your_ground
   cardName: Stand Your Ground
-  description: Grant all allies 20 Shield.
+  description: Grant all allies 24 Shield for 6s.
   cardArtwork: {fileID: 0}
   rarity: 1
   element: 3
   cardType: 1
-  initialCooldown: 2.5
-  castTime: 0.5
+  initialCooldown: 11
+  castTime: 0.3
   targetType: 4
   castRange: 15
   effectRadius: 0

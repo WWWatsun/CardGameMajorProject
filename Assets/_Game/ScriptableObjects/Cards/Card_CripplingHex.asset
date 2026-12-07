@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_crippling_hex
   cardName: Crippling Hex
-  description: Apply Weakness to target (reduces outgoing damage by 30% for 6s).
+  description: 'Apply Weakness to target enemy, reducing outgoing damage by 30% for 6s.'
   cardArtwork: {fileID: 0}
-  rarity: 1
+  rarity: 0
   element: 6
   cardType: 1
-  initialCooldown: 2
-  castTime: 0.3
+  initialCooldown: 6
+  castTime: 0.2
   targetType: 1
   castRange: 12
   effectRadius: 0

@@ -265,10 +265,6 @@ namespace Game.DeckBuilder.UI
             {
                 activeLeader = _model.Leader;
             }
-            if (activeLeader == null && SelectedDeckHolder.SelectedLeader != null)
-            {
-                activeLeader = SelectedDeckHolder.SelectedLeader;
-            }
 
             _inspectedCard = null;
             if (cardContentGroup != null) cardContentGroup.SetActive(false);
@@ -303,7 +299,7 @@ namespace Game.DeckBuilder.UI
         {
             if (deckStatusText == null || deckStatusBanner == null) return;
 
-            var leader = (model != null && model.HasLeader) ? model.Leader : SelectedDeckHolder.SelectedLeader;
+            var leader = model != null ? model.Leader : SelectedDeckHolder.SelectedLeader;
             if (leader == null)
             {
                 deckStatusBanner.color = new Color(0.22f, 0.22f, 0.28f, 1f);

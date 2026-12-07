@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 51010779465b89944b33bd106d3a57e5, type: 3}
   m_Name: Effect_CrushingMace_Damage
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.DamageEffectSO
-  baseValue: 25
+  baseValue: 48
   element: 0
-  breakGaugeDamage: 20
+  breakGaugeDamage: 18

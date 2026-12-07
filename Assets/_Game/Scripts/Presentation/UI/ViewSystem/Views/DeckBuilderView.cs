@@ -73,7 +73,7 @@ namespace Game.Presentation.UI.ViewSystem.Views
 
             if (controller != null)
             {
-                controller.CanChangeLeader = false;
+                controller.ConfigureForInGameBuilder();
                 controller.AutoWireReferences();
             }
         }
@@ -272,8 +272,8 @@ namespace Game.Presentation.UI.ViewSystem.Views
             // 5. Populate and synchronize controller model with the active combat deck
             if (controller != null)
             {
-                // In run mode, leader is locked!
-                controller.CanChangeLeader = false;
+                // In-Game Deck Builder: editable with run inventory, leader locked for the run
+                controller.ConfigureForInGameBuilder();
 
                 controller.EnsureInitialized();
 

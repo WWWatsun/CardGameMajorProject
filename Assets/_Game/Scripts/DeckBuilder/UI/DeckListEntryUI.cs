@@ -37,6 +37,7 @@ namespace Game.DeckBuilder.UI
         private CardDataSO _card;
         private bool _startedOnActionButton;
         private bool _suppressNextClick;
+        private bool _isReadOnly;
 
         public CardDataSO Card => _card;
 
@@ -87,9 +88,10 @@ namespace Game.DeckBuilder.UI
             if (removeButton != null) removeButton.onClick.RemoveListener(HandleRemove);
         }
 
-        public void Setup(CardDataSO card, int copyCount, int maxCopies, bool canAddMore)
+        public void Setup(CardDataSO card, int copyCount, int maxCopies, bool canAddMore, bool isReadOnly = false)
         {
             _card = card;
+            _isReadOnly = isReadOnly;
             if (_card == null)
             {
                 gameObject.SetActive(false);
@@ -132,18 +134,25 @@ namespace Game.DeckBuilder.UI
 
             if (addButton != null)
             {
-                addButton.interactable = canAddMore;
+                addButton.gameObject.SetActive(!_isReadOnly);
+                addButton.interactable = !_isReadOnly && canAddMore;
+            }
+
+            if (removeButton != null)
+            {
+                removeButton.gameObject.SetActive(!_isReadOnly);
+                removeButton.interactable = !_isReadOnly;
             }
         }
 
         private void HandleAdd()
         {
-            if (_card != null) OnAddClicked?.Invoke(_card);
+            if (!_isReadOnly && _card != null) OnAddClicked?.Invoke(_card);
         }
 
         private void HandleRemove()
         {
-            if (_card != null) OnRemoveClicked?.Invoke(_card);
+            if (!_isReadOnly && _card != null) OnRemoveClicked?.Invoke(_card);
         }
 
         public void SetDragSourceActive(bool active)
@@ -188,7 +197,7 @@ namespace Game.DeckBuilder.UI
         {
             if (_card == null) return;
 
-            bool allowDrag = !_startedOnActionButton && !IsPointerOnActionButton(eventData);
+            bool allowDrag = !_isReadOnly && !_startedOnActionButton && !IsPointerOnActionButton(eventData);
             if (_scrollForwarder.TryBeginDrag(eventData, GetParentScrollRect(), allowDrag))
             {
                 _suppressNextClick = true;
@@ -224,7 +233,7 @@ namespace Game.DeckBuilder.UI
                 return;
             }
 
-            if (eventData.button == PointerEventData.InputButton.Right)
+            if (!_isReadOnly && eventData.button == PointerEventData.InputButton.Right)
             {
                 OnRemoveClicked?.Invoke(_card);
             }

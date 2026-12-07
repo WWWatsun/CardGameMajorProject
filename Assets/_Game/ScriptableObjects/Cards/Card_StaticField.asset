@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_static_field
   cardName: Static Field
-  description: Afflict target for 4s; whenever they act, they suffer 14 damage and
-    a 0.5s micro-stun.
+  description: Electrify target for 5s; punishes enemy actions for 24 damage.
   cardArtwork: {fileID: 0}
-  rarity: 1
+  rarity: 0
   element: 4
   cardType: 1
-  initialCooldown: 2.5
-  castTime: 0.4
+  initialCooldown: 7
+  castTime: 0.25
   targetType: 1
   castRange: 12
   effectRadius: 0

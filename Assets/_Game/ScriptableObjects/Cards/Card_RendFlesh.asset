@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_rend_flesh
   cardName: Rend Flesh
-  description: Deal 16 damage and inflict Bleed (target takes 6 damage every time
-    they execute an action for 6s).
+  description: Deal 16 damage (7 Break) and inflict Bleed (8 damage per second for 6s).
   cardArtwork: {fileID: 0}
-  rarity: 1
+  rarity: 0
   element: 6
   cardType: 0
-  initialCooldown: 1.5
-  castTime: 0.3
+  initialCooldown: 6
+  castTime: 0.25
   targetType: 1
   castRange: 3.5
   effectRadius: 0

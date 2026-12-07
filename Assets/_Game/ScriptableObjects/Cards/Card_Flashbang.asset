@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_flashbang
   cardName: Flashbang
-  description: Interrupt the target enemy's skill cast and apply a 2s Slow.
+  description: 'Snap-interrupt target enemy for 0.5s and apply a 30% Slow for 3s.'
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 5
   cardType: 1
-  initialCooldown: 1
-  castTime: 0.1
+  initialCooldown: 3
+  castTime: 0.05
   targetType: 1
   castRange: 12
   effectRadius: 0

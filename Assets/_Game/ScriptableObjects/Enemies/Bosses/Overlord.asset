@@ -16,7 +16,7 @@ MonoBehaviour:
   bossName: Overlord
   description: 
   bossArtwork: {fileID: -8460734759587872963, guid: e3968ae32e1c07f4a9b7ff55eae6408a, type: 3}
-  bossHp: 400
+  bossHp: 2000
   bossAtk: 15
   bossAttackIntervals: 6
   bossBreakGauge: 40

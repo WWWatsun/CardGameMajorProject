@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: def_roar_of_challenge
   cardName: Roar of Challenge
-  description: Taunt target enemy for 4s and gain 20 Shield.
+  description: Taunt target enemy for 5s and gain 16 Shield for 5s.
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 0
   cardType: 1
-  initialCooldown: 1
-  castTime: 0.3
+  initialCooldown: 5
+  castTime: 0.2
   targetType: 1
   castRange: 10
   effectRadius: 0

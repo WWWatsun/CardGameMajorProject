@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_disarm
   cardName: Disarm
-  description: Silence target enemy, preventing all special abilities and skill casts
-    for 3s.
+  description: Silence target enemy for 3.5s, preventing special abilities and skill casts.
   cardArtwork: {fileID: 0}
   rarity: 1
   element: 0
   cardType: 1
-  initialCooldown: 2
-  castTime: 0.3
+  initialCooldown: 6.5
+  castTime: 0.15
   targetType: 1
   castRange: 8
   effectRadius: 0

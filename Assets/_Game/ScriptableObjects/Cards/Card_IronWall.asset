@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: def_iron_wall
   cardName: Iron Wall
-  description: Gain 30 Shield.
+  description: Gain 22 Shield for 5s.
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 3
   cardType: 1
-  initialCooldown: 1.5
-  castTime: 0.2
+  initialCooldown: 4
+  castTime: 0.15
   targetType: 0
   castRange: 0
   effectRadius: 0

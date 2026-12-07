@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: def_parry_riposte
   cardName: Parry & Riposte
-  description: Block the next incoming attack within 2.5s; retaliate against the
-    attacker for 40 damage.
+  description: 'Snap-block incoming damage with 100% Reflect for 2s and retaliate for 15 chip damage (8 Break).'
   cardArtwork: {fileID: 0}
   rarity: 1
   element: 0
   cardType: 1
-  initialCooldown: 1
-  castTime: 0.1
+  initialCooldown: 3
+  castTime: 0.05
   targetType: 0
   castRange: 0
   effectRadius: 0

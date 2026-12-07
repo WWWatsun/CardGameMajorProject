@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_adrenaline_rush
   cardName: Adrenaline Rush
-  description: Increase ally attack/cast speed by 35% and reduce current ICDs by
-    0.5s for 4s.
+  description: 'Grant 35% Speed for 5s and reduce the cooldown of all other cards in hand by 2.5s.'
   cardArtwork: {fileID: 21300000, guid: 43379e1f0548b8249a3d16e9ec14357d, type: 3}
-  rarity: 2
+  rarity: 1
   element: 4
   cardType: 1
-  initialCooldown: 1.5
-  castTime: 0.2
+  initialCooldown: 8
+  castTime: 0.15
   targetType: 0
   castRange: 0
   effectRadius: 0

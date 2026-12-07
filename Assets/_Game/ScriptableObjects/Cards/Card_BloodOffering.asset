@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_blood_offering
   cardName: Blood Offering
-  description: Sacrifice 15 HP to reduce the ICD of all remaining cards in hand by
-    1.5s.
+  description: 'Instant: Sacrifice 12 HP to reduce the cooldown of all other cards in hand by 3.5s.'
   cardArtwork: {fileID: 21300000, guid: 86df4ae24d81cba418e0a234a1af60e9, type: 3}
-  rarity: 2
+  rarity: 1
   element: 6
   cardType: 1
-  initialCooldown: 1
-  castTime: 0.2
+  initialCooldown: 3
+  castTime: 0
   targetType: 0
   castRange: 0
   effectRadius: 0

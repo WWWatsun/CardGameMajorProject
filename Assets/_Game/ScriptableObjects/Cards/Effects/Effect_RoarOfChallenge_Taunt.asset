@@ -14,4 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.ApplyStatusEffectSO
   baseValue: 0
   statusEffect: {fileID: 11400000, guid: 3895e6456f68c3d43938a032d4daf3c7, type: 2}
-  duration: 4
+  duration: 5

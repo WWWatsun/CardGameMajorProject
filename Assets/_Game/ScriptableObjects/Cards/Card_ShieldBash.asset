@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_shield_bash
   cardName: Shield Bash
-  description: Deal damage equal to your current Shield value (capped at 50) and
-    interrupt the target's action.
+  description: Deal damage equal to your current Shield (min 14, cap 65), deal 15 Break, and interrupt for 0.6s.
   cardArtwork: {fileID: 0}
   rarity: 1
   element: 0
   cardType: 0
-  initialCooldown: 2
-  castTime: 0.3
+  initialCooldown: 6
+  castTime: 0.2
   targetType: 1
   castRange: 3.5
   effectRadius: 0

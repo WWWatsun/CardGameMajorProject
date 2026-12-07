@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: smn_spirit_wolf
   cardName: 'Summon: Spirit Wolf'
-  description: Summon a wolf (40 HP) that attacks targets for 12 damage every 1.5s.
+  description: Summon a Spirit Wolf for 20s that continuously attacks enemies (18 power).
   cardArtwork: {fileID: 0}
   rarity: 2
   element: 3
   cardType: 4
-  initialCooldown: 3.5
-  castTime: 0.7
+  initialCooldown: 18
+  castTime: 0.65
   targetType: 6
   castRange: 10
   effectRadius: 2

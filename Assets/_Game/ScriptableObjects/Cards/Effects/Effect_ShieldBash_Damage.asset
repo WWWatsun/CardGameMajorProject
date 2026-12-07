@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bb60f21c8a431df4fbb8a4c57d0e2ce4, type: 3}
   m_Name: Effect_ShieldBash_Damage
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.ShieldBashEffectSO
-  baseValue: 35
+  baseValue: 14
   element: 0
-  breakGaugeDamage: 5
-  maxShieldCap: 50
+  breakGaugeDamage: 15
+  maxShieldCap: 65
