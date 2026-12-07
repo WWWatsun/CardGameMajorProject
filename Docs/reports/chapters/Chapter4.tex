@@ -3,6 +3,64 @@
 \label{chap:implementation}
 % ==============================================================================
 
+\section{Hiện thực Cơ chế Chiến đấu và Quản lý Trạng thái}
+\subsection{Luồng Thi triển Lá bài và Nhận sát thương}
+Trong trận đấu, \code{PlayerDeckController.Update()} đẩy bước thời gian \code{Time.deltaTime} vào \code{CardDeckSystem.Update()} để giảm dần \code{currentInitialCooldown} của tối đa 5 lá trên tay. Khi người chơi thả một lá bài đã sẵn sàng (\code{IsReady}) vào mục tiêu hợp lệ theo \code{TargetValidationHelper.Validate()}, hệ thống đóng gói \code{EffectContext} và duyệt tuần tự danh sách \code{CardDataSO.Effects} để gọi \code{Execute(caster, target, context)}.
+
+Khi một thực thể (\code{PlayerCombatEntity}, \code{EnemyCombatEntity} hoặc \code{BossCombatEntity}) chịu sát thương, phương thức \code{CombatEntityBase.TakeDamage(DamageInfo)} xử lý theo thứ tự chuẩn:
+\begin{enumerate}[leftmargin=1.5em]
+    \item Kiểm tra \code{IsAlive}; nếu đã tử vong thì bỏ qua.
+    \item \textbf{Khấu trừ Khiên trước Máu:} Nếu \code{CurrentShield > 0}, lượng sát thương được trừ vào \code{StatusEffectType.Shield} trong \code{\_activeStatuses} trước; phần sát thương dư mới trừ vào \code{currentHp} và phát sự kiện \code{OnShieldChanged}, \code{OnStatusChanged}.
+    \item Phát \code{OnDamageTaken} và \code{OnHealthChanged} để lớp trình diễn cập nhật thanh máu và \code{DamagePopup}.
+    \item Nếu \code{damageInfo.BreakGaugeDamage > 0}, chuyển tiếp sang \code{ApplyBreakDamage} (được ghi đè ở Boss/Enemy).
+    \item Nếu \code{currentHp <= 0}, gọi \code{Die()} để dừng toàn bộ hiệu ứng DoT và phát \code{OnDeath}.
+\end{enumerate}
+
+\subsection{Cơ chế Áp dụng và Lưu trữ Trạng thái (\code{ApplyStatus})}
+Việc gắn hiệu ứng trạng thái diễn ra qua hai bước phối hợp giữa tài sản hiệu ứng (\code{ApplyStatusEffectSO} hoặc \code{ShieldEffectSO}) và thực thể nhận (\code{CombatEntityBase}):
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Phía nguồn phát (\code{ApplyStatusEffectSO.Execute}):} Kiểm tra tính hợp lệ của \code{statusEffect} (đảm bảo \code{statusEffect.IsHarmful}), sau đó duyệt danh sách \code{context.Targets} (hỗ trợ cả đơn mục tiêu lẫn diện rộng) hoặc \code{target} đơn lẻ để gọi \code{entity.ApplyStatus(statusEffect, duration, baseValue)}.
+    \item \textbf{Phía thực thể nhận (\code{CombatEntityBase}):} Trạng thái được lưu tập trung trong hai cấu trúc từ điển:
+    \begin{itemize}[leftmargin=1.2em]
+        \item \code{\_activeStatuses} (\code{Dictionary<StatusEffectType, float>}): lưu loại trạng thái và giá trị hoặc thời lượng còn lại, cho phép truy vấn nhanh qua \code{HasStatus()} và hiển thị lên UI qua \code{ActiveStatuses}.
+        \item \code{\_activeDotCoroutines} (\code{Dictionary<StatusEffectType, Coroutine>}): quản lý các tiến trình gây sát thương theo thời gian đang hoạt động.
+    \end{itemize}
+    \item \textbf{Xử lý theo nhóm trạng thái:} Nếu là \code{StatusEffectType.Shield}, giá trị khiên mới được cộng dồn vào lượng khiên hiện có và giới hạn trong \code{[0, maxHp]}. Nếu thuộc nhóm sát thương theo thời gian (\code{Burn}, \code{Poison}, \code{Bleed} qua \code{IsDotStatus}), hàm \code{StartDot()} dừng Coroutine cũ (nếu đang chạy để làm mới thời gian) và khởi chạy \code{DotRoutine} trừ máu định kỳ mỗi \code{tickInterval} giây, tự động dọn dẹp qua \code{RemoveStatus()} khi hết thời hạn hoặc khi \code{Die()}.
+\end{itemize}
+
+\begin{lstlisting}[language={[Sharp]C}, caption={Lưu trữ, thêm và xóa trạng thái trong \code{CombatEntityBase}}]
+protected readonly Dictionary<StatusEffectType, float> _activeStatuses = new();
+protected readonly Dictionary<StatusEffectType, Coroutine> _activeDotCoroutines = new();
+
+public virtual void ApplyStatus(StatusEffectSO statusEffect, float duration, float flatValue)
+{
+    if (statusEffect == null || !IsAlive) return;
+    float val = flatValue > 0f ? flatValue : duration;
+
+    if (statusEffect.StatusType == StatusEffectType.Shield)
+    {
+        float cur = _activeStatuses.TryGetValue(StatusEffectType.Shield, out float s) ? s : 0f;
+        _activeStatuses[StatusEffectType.Shield] = Mathf.Clamp(cur + Mathf.Max(0f, flatValue), 0f, maxHp);
+    }
+    else
+        _activeStatuses[statusEffect.StatusType] = val;
+
+    OnStatusChanged?.Invoke(statusEffect.StatusType, _activeStatuses[statusEffect.StatusType]);
+    if (IsDotStatus(statusEffect.StatusType)) StartDot(statusEffect, duration, flatValue);
+}
+
+public virtual void RemoveStatus(StatusEffectType statusType)
+{
+    if (_activeDotCoroutines.TryGetValue(statusType, out var routine) && routine != null)
+    {
+        StopCoroutine(routine);
+        _activeDotCoroutines.Remove(statusType);
+    }
+    if (_activeStatuses.Remove(statusType))
+        OnStatusChanged?.Invoke(statusType, 0f);
+}
+\end{lstlisting}
+
 \section{Hiện thực Behavior Tree cho AI Boss}
 Hành vi tự chủ của Boss trong chiến đấu được cài đặt bằng gói \textbf{Unity Behavior} (\code{com.unity.behavior}). Trên Prefab của Boss gắn thành phần \code{BehaviorGraphAgent} liên kết với vùng nhớ chia sẻ \code{Blackboard}. Trong \code{BossCombatEntity.Start()} và \code{Initialize()}, thực thể truy xuất \code{BehaviorGraphAgent} và nạp các thông số khởi tạo từ \code{BossesSO} vào Blackboard (\code{player\_entity}, \code{attack\_interval}, \code{attack\_damage}). Trong môi trường nhiều người chơi, hàm \code{NetworkCombatBridge.ConfigureBossAuthority} bảo đảm bộ thực thi Behavior Tree chỉ chạy duy nhất trên máy Host để tránh tình trạng nhiều máy khách cùng tự suy luận hành vi Boss dẫn tới bất đồng bộ.
 
@@ -147,7 +205,56 @@ Mọi yêu cầu hành động khi vào tới \code{HostCombatSession} đều ph
     \item \textbf{Chốt 5 -- Xác minh quyền sở hữu lá bài bốn tầng và dung sai hồi chiêu:} Trong \code{ValidatePlayCard}, máy chủ kiểm chứng lá bài trên tay qua chuỗi đối chiếu dự phòng bốn tầng: (i) mã phiên bản duy nhất của lá bài trên tay, (ii) mã định danh hoặc tên lá bài tĩnh, (iii) vị trí ô bài trên tay, và (iv) tra cứu đối chiếu từ cơ sở dữ liệu tĩnh trên máy chủ; sau đó kiểm tra hồi chiêu còn lại với biên độ dung sai độ trễ mạng \code{350~ms} (\code{LatencyToleranceSeconds}).
     \item \textbf{Chốt 6 -- Kiểm tra mục tiêu hợp lệ và tầm thi triển:} Đảm bảo trận đấu còn kẻ địch sống sót, mục tiêu tồn tại và còn sống, đồng thời khoảng cách bình phương không vượt quá tầm đánh tối đa \code{35~m}.
 \end{enumerate}
-Kết quả kiểm duyệt được trả về qua cấu trúc \code{ValidationResult} kèm 11 mã lỗi phân biệt rõ ràng (\code{ValidationErrorCode}).
+Kết quả kiểm duyệt được trả về qua cấu trúc \code{ValidationResult} kèm 11 mã lỗi phân biệt rõ ràng (\code{ValidationErrorCode}), như minh họa đường ống dừng nhanh tại Hình~\ref{fig:action_validator_pipeline}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    gate/.style={draw=blue!65!black, fill=blue!6, rounded corners=3pt, minimum width=3.5cm, minimum height=1.05cm, align=center, font=\small, thick},
+    inp/.style={draw=black!75, fill=gray!10, rounded corners=3pt, minimum width=3.0cm, minimum height=1.0cm, align=center, font=\small, thick},
+    ok/.style={draw=teal!65!black, fill=teal!8, rounded corners=3pt, minimum width=3.6cm, minimum height=1.0cm, align=center, font=\small, thick},
+    fail/.style={draw=red!70!black, fill=red!8, rounded corners=3pt, minimum width=6.6cm, minimum height=0.95cm, align=center, font=\small, thick},
+    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
+    arr/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80},
+    farr/.style={-{Stealth[length=2.2mm]}, dashed, thick, draw=red!70!black}
+]
+    % Hang 1: Input + Chot 1, 2, 3
+    \node[inp]  (in) at (-6.0, 2.2) {\code{PlayCardAction}\\ (Đã ghi đè ID)};
+    \node[gate] (g1) at (-1.5, 2.2) {\textbf{Chốt 1:} Anti-Replay\\ (FIFO 2.000 \code{ActionId})};
+    \node[gate] (g2) at (3.2, 2.2)  {\textbf{Chốt 2:} Phiên\\ \& Khớp danh tính};
+    \node[gate] (g3) at (7.9, 2.2)  {\textbf{Chốt 3:} Sống\\ \& Không \code{Stun}};
+
+    % Hang 2: Chot 4, 5, 6 + Pass
+    \node[gate] (g4) at (-1.5, -1.0) {\textbf{Chốt 4:} Rate Limit\\ (\code{80ms} \& GCD)};
+    \node[gate] (g5) at (3.2, -1.0)  {\textbf{Chốt 5:} Sở hữu 4 tầng\\ \& Dung sai \code{350ms}};
+    \node[gate] (g6) at (7.9, -1.0)  {\textbf{Chốt 6:} Mục tiêu\\ \& Tầm \code{35m}};
+    \node[ok]   (ex) at (7.9, -3.1)  {\code{HostCombatSession}\\ \code{.ExecutePlayCard()}};
+
+    % Fail box o giua duoi
+    \node[fail] (rj) at (0.8, -3.1) {\code{ValidationResult(Fail)} + \code{ActionRejectedBroadcast}\\ (Gửi đích danh Client vi phạm)};
+
+    % Luong Pass tuan tu
+    \draw[arr] (in.east) -- (g1.west);
+    \draw[arr] (g1.east) -- (g2.west);
+    \draw[arr] (g2.east) -- (g3.west);
+    \draw[arr] (g3.south) -- (7.9, 0.8) -- (-3.8, 0.8) |- (g4.west);
+    \draw[arr] (g4.east) -- (g5.west);
+    \draw[arr] (g5.east) -- (g6.west);
+    \draw[arr] (g6.south) -- node[lbl, right=3pt]{Hợp lệ} (ex.north);
+
+    % Luong Fail nhanh (khong cat qua hop nao)
+    \draw[farr] (g1.south) -- (-1.5, 1.15) -| (-5.0, -3.1) -- (rj.west);
+    \draw[farr] (g2.south) -- (3.2, 1.15) -- (-5.0, 1.15);
+    \draw[farr] (g4.south) -- (g4.south |- rj.north);
+    \draw[farr] (g5.south) -- (g5.south |- rj.north);
+    \draw[farr] (g6.west) ++(0, -0.3) -- ++(-0.4, 0) |- ([yshift=0.25cm]rj.east);
+    \node[lbl, text=red!75!black] at (0.8, -2.1) {Vi phạm bất kỳ chốt nào $\rightarrow$ Dừng nhanh (\textit{Fail-Fast})};
+\end{tikzpicture}%
+}
+\caption{Đường ống kiểm duyệt bảo mật sáu lớp dừng nhanh (\code{ActionValidator})}
+\label{fig:action_validator_pipeline}
+\end{figure}
 
 \subsection{Nguồn chân lý duy nhất (\textit{Single Source of Truth}) và Động cơ Toán học}
 Lớp \code{HostCombatSession} nắm giữ toàn bộ trạng thái thực tế của các thực thể trong trận (\code{PlayerSessionState}, \code{BossSessionState}, \code{EnemySessionState}) và trực tiếp cài đặt giao diện \code{ITargetQuery} phục vụ \code{ActionValidator}. Khi khởi đầu trận đấu hoặc đánh quái theo đợt (\code{StartSession}, \code{SetWaveCombatMode}), phiên làm sạch bộ nhớ chống trùng lặp và đăng ký tay bài qua \code{RegisterClientHand}. Trong \code{ExecutePlayCard}, máy chủ \textbf{không sử dụng} bất kỳ chỉ số sát thương hay hồi máu nào gửi từ máy khách, mà tự tra cứu đối tượng \code{CardDataSO} gốc qua \code{ResolveCardData}, áp dụng hiệu ứng, tự rút lá bài thay thế trên Host và đẩy sự kiện vào hàng đợi \code{GenerateSnapshot}. Bên cạnh đó, \code{ApplyDirectDamageToPlayer} xử lý đòn đánh ngược lại từ quái/Boss kèm cơ chế chia sát thương (\code{DamageRedirect}) và phản sát thương (\code{Thorns}).
@@ -198,11 +305,53 @@ Song hành với cầu nối chiến đấu, \code{LobbyNetworkController} quả
 
 \section{Hiện thực Phần nhìn, Các UI Template và Công cụ Editor}
 
-\subsection{Phần nhìn Tay bài và Thực thể (\code{CardHandSplineVisual} \& \code{EntityVisualAnimator})}
+\subsection{Phần nhìn Tay bài, Thực thể và Luồng DOTween (\code{CardHandSplineVisual}, \code{EntityVisualAnimator} \& \code{ViewSystem})}
 \begin{itemize}[leftmargin=1.5em]
     \item \textbf{Tay bài hình quạt (\code{CardHandSplineVisual}):} Gọi \code{EnsureDefaultSplineKnots()} để dựng đường cong Bezier 3 nút và lắng nghe các sự kiện từ \code{PlayerDeckController} (\code{OnCardDrawn}, \code{OnCardPlayed}, \code{OnHandUpdated}) nhằm cập nhật vị trí, góc nghiêng tiếp tuyến và hiệu ứng nhấc bài cho từng \code{CardVisualUI} bằng \code{DOTween}.
     \item \textbf{Hoạt ảnh thực thể (\code{EntityVisualAnimator}):} Đăng ký sự kiện từ \code{CombatEntityBase} và \code{BossCombatEntity} để chạy hoạt ảnh lao tới (\code{lungeDistance = 0.8f}), nháy đỏ khi trúng đòn (\code{hitColor}), sinh chữ số sát thương \code{DamagePopup} (phân biệt màu sát thương vào Khiên và vào Máu), đổi màu Boss khi rơi vào trạng thái Break, đồng thời hỗ trợ chuyển tiếp sang \code{Animator} nếu được gắn sẵn.
 \end{itemize}
+
+Toàn bộ phần nhìn và chuyển cảnh giao diện trong dự án vận hành dựa trên \textbf{4 luồng DOTween (\code{DG.Tweening})} chính:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Luồng Animation Pipeline của \code{ViewSystem} (Hình~\ref{fig:dotween_pipeline}):} Khi mở hoặc đóng màn hình, \code{UIView} khởi tạo một \code{\_masterSequence = DOTween.Sequence()} (tạm khóa raycast trong lúc chuyển cảnh). Các nhóm \code{UIStaggerGroup} tính toán độ trễ bậc thang (\code{extraDelay}) cho từng \code{UIElementAnimator}. Trước khi chạy, \code{UIElementAnimator} lưu tọa độ/tỉ lệ gốc qua \code{CacheBaseTransform()} và đưa phần tử về trạng thái đầu qua \code{PrepareForInTransition()}, sau đó gọi \code{UITransition.BuildSequence()} để ghép các hành động từ \code{UIAnimationPresetSO} và \code{customActions}: dùng \code{sequence.Join(tween)} nếu chế độ là \code{Parallel} hoặc \code{sequence.Append(tween)} nếu là \code{Sequential}. Đặc biệt, \code{KillActiveSequence()} luôn được gọi trong \code{OnDisable()} và \code{OnDestroy()} để tránh rò rỉ bộ nhớ hoặc lỗi tham chiếu rỗng khi đối tượng UI bị tắt đột ngột.
+    \item \textbf{Luồng Hoạt ảnh Chiến đấu (\code{EntityVisualAnimator}, \code{DamagePopup}):} Sử dụng \code{DOTween.Sequence()} để ghép chuỗi lao tới mục tiêu rồi giật lùi về vị trí cũ (\code{PlayCardCastAnimation}, \code{PlayBossAttackAnimation}), nháy màu trúng đòn và đẩy chữ số \code{DamagePopup} bay lên kèm mờ dần.
+    \item \textbf{Luồng Tương tác Thẻ bài (\code{CardVisualUI}, \code{InvalidTargetBannerUI}):} Điều phối tween vị trí, góc xoay, phóng to khi rê chuột và hiệu ứng nhấp nháy báo hiệu lá bài sẵn sàng (\code{\_glowTween}).
+    \item \textbf{Luồng Mở gói bài (\code{PackBoosterVisualUI}, \code{PackOpeningCardUI}):} Ghép chuỗi \code{Sequence} cho hiệu ứng rung/xé gói bài, chia 5 lá bài ra cung ngang và lật mặt thẻ.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    stepbox/.style={draw=blue!60!black, fill=blue!6, rounded corners=3pt, minimum width=3.2cm, minimum height=1.0cm, align=center, font=\small, thick},
+    subbox/.style={draw=teal!60!black, fill=teal!6, rounded corners=3pt, minimum width=3.4cm, minimum height=1.0cm, align=center, font=\small, thick},
+    cond/.style={diamond, aspect=2.2, draw=black!80, fill=yellow!12, align=center, font=\small, inner sep=2pt},
+    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
+    arr/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80}
+]
+    \node[stepbox] (view)  at (0, 0) {\code{UIView}\\ (\code{\_masterSequence})};
+    \node[stepbox] (stag)  at (4.4, 0) {\code{UIStaggerGroup}\\ (Tính \code{extraDelay})};
+    \node[stepbox] (elem)  at (8.9, 0) {\code{UIElementAnimator}\\ \code{CacheBaseTransform()}};
+    \node[stepbox] (prep)  at (13.4, 0) {\code{PrepareForInTransition}\\ (Nạp \code{UIAnimationPresetSO})};
+
+    \node[cond]    (mode)  at (13.4, -2.5) {\code{UIPlayMode}?};
+    \node[subbox]  (join)  at (8.9, -2.5) {\code{sequence.Join(tween)}\\ (Chạy song song)};
+    \node[subbox]  (app)   at (8.9, -4.4) {\code{sequence.Append(tween)}\\ (Chạy tuần tự)};
+    \node[subbox]  (done)  at (2.2, -2.5) {Hoàn tất / Chuyển \code{Idle}\\ (\code{KillActiveSequence} khi ẩn)};
+
+    \draw[arr] (view.east) -- (stag.west);
+    \draw[arr] (stag.east) -- (elem.west);
+    \draw[arr] (elem.east) -- (prep.west);
+    \draw[arr] (prep.south) -- (mode.north);
+    \draw[arr] (mode.west) -- node[lbl, above=3pt]{\code{Parallel}} (join.east);
+    \draw[arr] (mode.south) |- node[lbl, right=3pt, pos=0.25]{\code{Sequential}} (app.east);
+    \draw[arr] (join.west) -- (done.east);
+    \draw[arr] (app.west) -| (done.south);
+\end{tikzpicture}%
+}
+\caption{Luồng xử lý hoạt ảnh DOTween 4 tầng trong \code{ViewSystem}}
+\label{fig:dotween_pipeline}
+\end{figure}
 
 \subsection{Hệ thống các UI Template trong game}
 Để tái sử dụng giao diện đồng bộ và tách biệt phần hiển thị khỏi dữ liệu logic, dự án tổ chức các mẫu Prefab giao diện (\textit{UI Templates}) trong \code{Assets/\_Game/Prefabs/UI/} thành ba nhóm chính (Bảng~\ref{tab:ui_templates}):
@@ -255,7 +404,7 @@ Trong \code{PlayerDeckController.Update()}, phương thức \code{CardDeckSystem
 \begin{tikzpicture}[
     stepbox/.style={draw=blue!60!black, fill=blue!6, rounded corners=3pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize, thick},
     cond/.style={diamond, aspect=2.1, draw=black!80, fill=yellow!12, align=center, font=\scriptsize, inner sep=2pt},
-    lbl/.style={font=\scriptsize\sffamily, fill=white, inner sep=1.5pt},
+    lbl/.style={font=\scriptsize\sffamily, inner sep=2pt},
     arr/.style={-{Stealth[length=2.3mm]}, thick, draw=black!80}
 ]
     \node[stepbox] (tick) at (0, 0) {\code{Update(deltaTime)}\\ Giảm \code{InitialCooldown}};
@@ -268,15 +417,15 @@ Trong \code{PlayerDeckController.Update()}, phương thức \code{CardDeckSystem
     \node[stepbox] (draw)  at (0, -2.0) {Rút lá mới\\ lên tay (tối đa 5)};
 
     \draw[arr] (tick.east) -- (ready.west);
-    \draw[arr] (ready.east) -- node[lbl, above]{Đúng} (valid.west);
-    \draw[arr] (ready.north) -- ++(0, 0.6) -| node[lbl, pos=0.25]{Chưa} (tick.north);
-    \draw[arr] (valid.east) -- node[lbl, above]{Hợp lệ} (exec.west);
-    \draw[arr] (valid.south) -- ++(0, -0.5) -| node[lbl, pos=0.25]{Sai} (tick.south);
+    \draw[arr] (ready.east) -- node[lbl, above=3pt]{Đúng} (valid.west);
+    \draw[arr] (ready.north) -- ++(0, 0.7) -| node[lbl, above=3pt, pos=0.25]{Chưa} (tick.north);
+    \draw[arr] (valid.east) -- node[lbl, above=3pt]{Hợp lệ} (exec.west);
+    \draw[arr] (valid.south) -- ++(0, -0.55) -| node[lbl, below=3pt, pos=0.25]{Sai} (tick.south);
     \draw[arr] (exec.south) -- (disc.north);
     \draw[arr] (disc.west) -- (empty.east);
-    \draw[arr] (empty.west) -- node[lbl, above]{Có} (reshuf.east);
+    \draw[arr] (empty.west) -- node[lbl, above=3pt]{Có} (reshuf.east);
     \draw[arr] (reshuf.west) -- (draw.east);
-    \draw[arr] (empty.south) -- ++(0, -0.55) -| node[lbl, pos=0.25]{Không} (draw.south);
+    \draw[arr] (empty.south) -- ++(0, -0.6) -| node[lbl, below=3pt, pos=0.25]{Không} (draw.south);
     \draw[arr] (draw.north) -- (tick.south);
 \end{tikzpicture}%
 }
@@ -294,7 +443,7 @@ Mỗi đòn đánh tạo \code{DamageInfo} đi qua \code{CombatEntityBase.TakeDa
     stepbox/.style={draw=teal!60!black, fill=teal!6, rounded corners=3pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize, thick},
     brkbox/.style={draw=red!65!black, fill=red!8, rounded corners=3pt, minimum width=3.4cm, minimum height=0.95cm, align=center, font=\scriptsize, thick},
     cond/.style={diamond, aspect=2.1, draw=black!80, fill=yellow!12, align=center, font=\scriptsize, inner sep=2pt},
-    lbl/.style={font=\scriptsize\sffamily, fill=white, inner sep=1.5pt},
+    lbl/.style={font=\scriptsize\sffamily, inner sep=2pt},
     arr/.style={-{Stealth[length=2.3mm]}, thick, draw=black!80}
 ]
     \node[stepbox] (dmg)  at (0, 0) {Nhận \code{DamageInfo}\\ \code{TakeDamage()}};
@@ -309,10 +458,10 @@ Mỗi đòn đánh tạo \code{DamageInfo} đi qua \code{CombatEntityBase.TakeDa
     \draw[arr] (shd.east) -- (dot.west);
     \draw[arr] (dot.east) -- (brk.west);
     \draw[arr] (brk.south) -- (zero.north);
-    \draw[arr] (zero.west) -- node[lbl, above]{Đúng} (stun.east);
+    \draw[arr] (zero.west) -- node[lbl, above=3pt]{Đúng} (stun.east);
     \draw[arr] (stun.west) -- (rec.east);
     \draw[arr] (rec.north) |- ([yshift=-0.55cm]dmg.south) -- (dmg.south);
-    \draw[arr] (zero.east) -- ++(0.9, 0) |- node[lbl, pos=0.25]{Chưa} ([yshift=0.55cm]dmg.north) -- (dmg.north);
+    \draw[arr] (zero.east) -- ++(1.1, 0) |- node[lbl, right=3pt, pos=0.25]{Chưa} ([yshift=0.6cm]dmg.north) -- (dmg.north);
 \end{tikzpicture}%
 }
 \caption{Sơ đồ vòng lặp Giao tranh và Break Gauge (\textit{Combat \& Break Loop})}
@@ -361,23 +510,23 @@ Người chơi khởi đầu lượt vượt ải với bộ bài cơ bản (\te
 \begin{tikzpicture}[
     stepbox/.style={draw=orange!70!black, fill=orange!7, rounded corners=3pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize, thick},
     cond/.style={diamond, aspect=2.1, draw=black!80, fill=yellow!12, align=center, font=\scriptsize, inner sep=2pt},
-    lbl/.style={font=\scriptsize\sffamily, fill=white, inner sep=1.5pt},
+    lbl/.style={font=\scriptsize\sffamily, inner sep=2pt},
     arr/.style={-{Stealth[length=2.3mm]}, thick, draw=black!80}
 ]
     \node[stepbox] (start) at (0, 0) {Khởi đầu Run\\ (\textbf{Starter Deck})};
     \node[stepbox] (node)  at (4.0, 0) {Chọn nút hợp lệ\\ (\code{LegalNode})};
     \node[stepbox] (room)  at (8.1, 0) {Đánh quái / Trạm nghỉ\\ / Mở gói bài};
     \node[stepbox] (pack)  at (12.2, 0) {Thêm thẻ tạm vào\\ \code{PlayerRunInventory}};
-    \node[cond]    (boss)  at (12.2, -2.1) {Hết lượt?\\ (Boss / Thua)};
-    \node[stepbox] (reset) at (4.0, -2.1) {\code{ResetInventory()}\\ Xóa thẻ lượt cũ};
+    \node[cond]    (boss)  at (12.2, -2.2) {Hết lượt?\\ (Boss / Thua)};
+    \node[stepbox] (reset) at (4.0, -2.2) {\code{ResetInventory()}\\ Xóa thẻ lượt cũ};
 
     \draw[arr] (start.east) -- (node.west);
     \draw[arr] (node.east) -- (room.west);
     \draw[arr] (room.east) -- (pack.west);
     \draw[arr] (pack.south) -- (boss.north);
-    \draw[arr] (boss.west) -- node[lbl, above]{Đúng} (reset.east);
+    \draw[arr] (boss.west) -- node[lbl, above=3pt]{Đúng} (reset.east);
     \draw[arr] (reset.west) -| (start.south);
-    \draw[arr] (boss.north) ++(0, 0.25) -| node[lbl, pos=0.25]{Chưa (tầng kế)} (node.south);
+    \draw[arr] (boss.north) ++(0, 0.25) -| node[lbl, below=3pt, pos=0.35]{Chưa (tầng kế)} (node.south);
 \end{tikzpicture}%
 }
 \caption{Sơ đồ vòng lặp Tiến trình Bản đồ và Vòng đời Bộ bài theo lượt}
@@ -423,23 +572,23 @@ Khi hoàn thành màn chơi và hạ gục Boss cuối (\code{IsFinalMapBoss} tr
 \begin{tikzpicture}[
     ecobox/.style={draw=orange!70!black, fill=orange!8, rounded corners=3pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize, thick},
     cond/.style={diamond, aspect=2.1, draw=black!80, fill=yellow!12, align=center, font=\scriptsize, inner sep=2pt},
-    lbl/.style={font=\scriptsize\sffamily, fill=white, inner sep=1.5pt},
+    lbl/.style={font=\scriptsize\sffamily, inner sep=2pt},
     arr/.style={-{Stealth[length=2.3mm]}, thick, draw=black!80}
 ]
     \node[ecobox] (win)   at (0, 0) {Qua ải / Hạ Boss cuối\\ (\code{IsFinalMapBoss})};
     \node[ecobox] (add)   at (3.9, 0) {\code{AddCoins(100)}\\ Lưu \code{PlayerPrefs}};
     \node[ecobox] (shop)  at (7.8, 0) {Vào Cửa hàng Thủ lĩnh\\ (\code{DeckShopUI})};
     \node[cond]   (buy)   at (11.8, 0) {Đủ \code{500} Coin\\ \& chưa sở hữu?};
-    \node[ecobox] (unlk)  at (11.8, -2.0) {\code{SpendCoins(500)}\\ \code{UnlockLeader(id)}};
-    \node[ecobox] (pick)  at (5.9, -2.0) {Chọn Thủ lĩnh mới\\ (\code{IsLeaderOwned = true})};
+    \node[ecobox] (unlk)  at (11.8, -2.1) {\code{SpendCoins(500)}\\ \code{UnlockLeader(id)}};
+    \node[ecobox] (pick)  at (5.9, -2.1) {Chọn Thủ lĩnh mới\\ (\code{IsLeaderOwned = true})};
 
     \draw[arr] (win.east) -- (add.west);
     \draw[arr] (add.east) -- (shop.west);
     \draw[arr] (shop.east) -- (buy.west);
-    \draw[arr] (buy.south) -- node[lbl, right]{Đủ} (unlk.north);
+    \draw[arr] (buy.south) -- node[lbl, right=3pt]{Đủ} (unlk.north);
     \draw[arr] (unlk.west) -- (pick.east);
     \draw[arr] (pick.west) -| (win.south);
-    \draw[arr] (buy.north) -- ++(0, 0.5) -| node[lbl, pos=0.25]{Chưa đủ (cày thêm ải)} (win.north);
+    \draw[arr] (buy.north) -- ++(0, 0.55) -| node[lbl, above=3pt, pos=0.25]{Chưa đủ (cày thêm ải)} (win.north);
 \end{tikzpicture}%
 }
 \caption{Sơ đồ vòng lặp Kinh tế, Cửa hàng và Mở khóa Thủ lĩnh}

@@ -40,6 +40,8 @@ System.Net.Sockets & .NET Standard BCL & Tìm phòng chơi tự động trong m�
 \addlinespace
 ParrelSync & \tcode{com.veriorpies.\allowbreak parrelsync} & Mở nhiều cửa sổ Unity để thử nghiệm mạng. \\
 \addlinespace
+DOTween & \code{DG.Tweening} & Tạo chuỗi hoạt ảnh mượt cho giao diện và thực thể 2D. \\
+\addlinespace
 Unity Test Framework & \tcode{com.unity.test-framework 1.6.0} & Chạy kiểm thử tự động cho logic game và mạng. \\
 \bottomrule
 \end{tabularx}
@@ -86,12 +88,24 @@ Cơ chế quan sát được triển khai ở hai cấp độ:
     \item \textbf{Cấp độ Toàn cục (Event Bus \& Channel):} Lớp tĩnh \code{UIEventBus} cung cấp các kênh \code{ShowView}, \code{HideView}, \code{ToggleView} và \code{TriggerSignal(string, object)} giúp các hệ thống như \code{MapManager} mở giao diện cửa hàng (\code{PackOpeningView}) mà không cần biết chi tiết cài đặt của \code{UIViewManager}. Bên cạnh đó, \code{GameEventSO} cho phép tạo các kênh sự kiện dạng tài sản (\code{.asset}) để liên kết trực quan trong Unity Inspector.
 \end{enumerate}
 
+\subsection{Singleton Pattern và Bài toán Quản lý Trạng thái Xuyên cảnh}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Vấn đề đặt ra:} Trong Unity, một phiên chơi liên tục đi qua nhiều cảnh khác nhau (Sảnh chờ, Chọn bộ bài, Bản đồ, Đấu trường). Nhiều thành phần độc lập (như lá bài, quái vật, giao diện) cần truy cập nhanh vào cùng một bộ điều phối trung tâm để lấy tiến trình tầng hiện tại, danh sách quái đang sống hay kho bài theo lượt. Nếu dò tìm bằng \code{FindFirstObjectByType} liên tục sẽ tốn chi phí hiệu năng, dễ đứt tham chiếu khi chuyển cảnh và có nguy cơ phát sinh nhiều bản sao trùng lặp khi quay lại cảnh cũ.
+    \item \textbf{Giải pháp của hệ thống:} Các lớp điều phối cốt lõi như \code{MapManager}, \code{EnemyWaveManager}, \code{UIViewManager}, \code{PlayerRunInventory} và \code{NetworkConnectionManager} áp dụng mẫu \textit{Singleton} với thuộc tính tĩnh \code{Instance}. Trong \code{Awake()}, hệ thống kiểm tra nếu đã tồn tại một thể hiện khác thì chủ động hủy bản sao dư thừa; riêng các trình quản lý cấp phiên (\code{MapManager}, \code{PlayerRunInventory}) gọi thêm \code{DontDestroyOnLoad} để giữ nguyên trạng thái xuyên suốt các màn chơi và bảo đảm truy cập tức thì ở độ phức tạp $O(1)$.
+\end{itemize}
+
+\subsection{Template Method Pattern và Bài toán Chuẩn hóa Vòng đời Thực thể}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Vấn đề đặt ra:} Người chơi (\code{PlayerCombatEntity}), Quái thường/Elite (\code{EnemyCombatEntity}) và Boss (\code{BossCombatEntity}) đều chia sẻ chung một khung quy trình chiến đấu: khấu trừ Khiên trước Máu, kích hoạt DoT, cập nhật sự kiện UI và kiểm tra tử vong. Nếu cài đặt tách rời ở từng lớp sẽ gây trùng lặp mã nguồn lớn và rất dễ lệch logic khi chỉnh sửa công thức chung.
+    \item \textbf{Giải pháp của hệ thống:} Lớp cơ sở trừu tượng \code{CombatEntityBase} định nghĩa sẵn khung thuật toán chuẩn cho \code{TakeDamage()}, \code{RestoreHealth()}, \code{ApplyStatus()} và \code{Die()}, đồng thời mở các điểm móc (\textit{hook}) \code{virtual}/\code{protected} cho lớp con tùy biến bước đặc thù: \code{BossCombatEntity} ghi đè \code{TakeDamage()} để nhân hệ số sát thương \code{1.5x} khi bị Break rồi mới gọi \code{base.TakeDamage()}, đồng thời ghi đè \code{ApplyBreakDamage()} và \code{Die()}; trong khi \code{PlayerCombatEntity} ghi đè để đồng bộ ngược sinh lực lên phiên máy chủ nếu đang là Host.
+\end{itemize}
+
 \section{Kiến trúc Hướng dữ liệu với \code{ScriptableObject}}
-Toàn bộ hệ thống áp dụng triết lý \textbf{Data-Driven Design}: tách biệt dữ liệu cấu hình tĩnh dưới dạng các tệp tài sản (\code{.asset}) kế thừa \code{ScriptableObject} khỏi các lớp thực thi trạng thái động (\code{MonoBehaviour} hoặc C\# thuần) \cite{unitydocs}. Cách tiếp cận này mang lại ba lợi ích kỹ thuật trực tiếp:
+Toàn bộ hệ thống áp dụng triết lý \textbf{Data-Driven Design}: tách biệt dữ liệu cấu hình tĩnh dưới dạng các tệp tài sản (\code{.asset}) kế thừa \code{ScriptableObject} khỏi các lớp thực thi trạng thái động (\code{MonoBehaviour} hoặc C\# thuần) \cite{unitydocs}. Trọng tâm của triết lý này trong dự án là đặc tính \textbf{\textit{Designer-Friendly}} — cho phép nhà thiết kế game trực tiếp cân bằng và mở rộng trò chơi mà không cần chỉnh sửa mã nguồn C\#:
 \begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Chia sẻ bộ nhớ theo mẫu Flyweight:} Nhiều bản thể \code{RuntimeCard} trong bộ bài hoặc nhiều đợt quái vật cùng tham chiếu tới một \code{CardDataSO} hay \code{EnemyDataSO} duy nhất mà không nhân bản dữ liệu tĩnh trong RAM.
-    \item \textbf{Cân bằng và mở rộng không cần sửa mã nguồn:} Nhà thiết kế game có thể tạo mới thẻ bài, hiệu ứng, quái vật, Boss hoặc điều chỉnh thông số trực tiếp trên Unity Inspector (tổ chức trực quan bằng \code{NaughtyAttributes} như \code{[BoxGroup]}, \code{[ShowIf]}, \code{[ShowAssetPreview]}).
-    \item \textbf{Độc lập với Scene:} Các tệp \code{.asset} tồn tại ở cấp dự án (\code{Assets/\_Game/ScriptableObjects/}), cho phép dùng chung xuyên suốt từ màn hình xây dựng bộ bài (\textit{DeckBuilder}), mở gói bài (\textit{PackOpening}) đến màn chiến đấu (\textit{Combat}) và đồng bộ mạng qua ID.
+    \item \textbf{Cân bằng thông số trực tiếp không cần sửa mã nguồn (\textit{Code-free Balancing}):} Mọi tham số ảnh hưởng đến nhịp độ và độ khó như thời gian hồi chiêu (\code{InitialCooldown}), giá trị hiệu ứng (\code{baseValue}), chỉ số Boss (\code{BossHp}, \code{BossAtk}, \code{BossBreakGauge}), trọng số rơi thẻ trong gói bài (\code{PackDataSO}) hay luật chơi toàn cục (\code{GameCoreSettingsSO}) đều được phơi bày lên Unity Inspector. Nhà thiết kế có thể tinh chỉnh và kiểm thử ngay lập tức ở chế độ Play Mode hoặc qua cửa sổ \code{CardDatabaseWindow} mà không cần lập trình viên can thiệp hay biên dịch lại.
+    \item \textbf{Mở rộng nội dung theo nguyên lý Đóng/Mở (\textit{No-Code Content Expansion}):} Nhờ kết hợp \code{ScriptableObject} với mẫu \textit{Strategy}, mỗi lá bài (\code{CardDataSO}) hoặc Boss (\code{BossesSO}) được lắp ghép từ danh sách các khối hiệu ứng (\code{CardEffectSO}) và kỹ năng (\code{BossSkillSO}) có sẵn. Để tạo một lá bài mới, quái vật mới, gói bài mới hoặc Boss mới, người thiết kế chỉ cần tạo tệp \code{.asset} qua menu \code{[CreateAssetMenu]} và kéo-thả các khối hiệu ứng tương ứng mà không phải viết thêm một dòng mã điều phối nào.
+    \item \textbf{Chia sẻ bộ nhớ theo mẫu Flyweight và Độc lập với Scene:} Nhiều bản thể \code{RuntimeCard} trong bộ bài hoặc nhiều đợt quái vật cùng tham chiếu tới một \code{CardDataSO} hay \code{EnemyDataSO} duy nhất nằm trong \code{Assets/\_Game/ScriptableObjects/}, giúp tiết kiệm RAM và dùng chung xuyên suốt từ \textit{DeckBuilder}, \textit{PackOpening} đến \textit{Combat} và đồng bộ mạng qua ID.
 \end{enumerate}
 
 \section{Behavior Tree và Sinh bản đồ Thủ tục}

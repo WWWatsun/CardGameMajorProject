@@ -122,7 +122,7 @@ Lớp trừu tượng \code{CombatEntityBase} đảm nhiệm khung xử lý dùn
 Để mang lại trải nghiệm thao tác thẻ bài trực quan trong chiến đấu thời gian thực, phần nhìn (\textit{Presentation Layer}) được thiết kế tách biệt hoàn toàn khỏi logic bộ bài và trạng thái mạng:
 \begin{itemize}[leftmargin=1.5em]
     \item \textbf{Tay bài hình quạt theo đường cong Spline (\code{CardHandSplineVisual}):} Thay vì xếp bài theo hàng ngang cứng nhắc, các lá bài trên tay được bố trí dọc theo một đường cong Bezier của \code{SplineContainer} gồm 3 nút điều khiển mặc định trải dài 900~px (\code{(-450,-40)}, \code{(0,30)}, \code{(450,-40)}). Hệ thống tự tính toán vị trí và góc nghiêng tiếp tuyến (\code{rotationMultiplier = 1.15f}) theo số lượng bài trên tay, kết hợp hiệu ứng nhấc bài khi rê chuột (\code{hoverLiftY = 90f}, \code{hoverScale = 1.18f}) và kéo-thả trực tiếp vào mục tiêu.
-    \item \textbf{Kiến trúc Giao diện Mô-đun (\code{UIViewManager} \& \code{UIAnimationPresetSO}):} Toàn bộ cửa sổ UI được \code{UIViewManager} tổ chức thành 6 tầng hiển thị xếp chồng (\code{backgroundLayer}, \code{screenLayer}, \code{hudLayer}, \code{popupLayer}, \code{overlayLayer}, \code{toastLayer}) kèm ngăn xếp lịch sử màn hình (\code{\_screenHistory}). Hiệu ứng đóng/mở giao diện được tách thành tài sản \code{UIAnimationPresetSO} (hỗ trợ chạy song song hoặc tuần tự thông qua \code{UIElementAnimator} và \code{UIStaggerGroup}) và kích hoạt gián tiếp qua \code{UIEventBus}.
+    \item \textbf{Kiến trúc Giao diện Mô-đun (\code{UIViewManager} \& \code{UIAnimationPresetSO}):} Toàn bộ cửa sổ UI được \code{UIViewManager} tổ chức thành 6 tầng hiển thị xếp chồng (\code{backgroundLayer}, \code{screenLayer}, \code{hudLayer}, \code{popupLayer}, \code{overlayLayer}, \code{toastLayer}) kèm ngăn xếp lịch sử màn hình (\code{\_screenHistory}). Hiệu ứng đóng/mở giao diện được thiết kế theo \textbf{Pipeline hoạt ảnh 4 tầng trên nền DOTween}: \code{UIView} (điều phối chuỗi tổng \code{\_masterSequence}) $\rightarrow$ \code{UIStaggerGroup} (tạo độ trễ bậc thang) $\rightarrow$ \code{UIElementAnimator} (quản lý trạng thái \textit{In}, \textit{Out}, \textit{Idle}) $\rightarrow$ \code{UITransition} / \code{UIAnimationAction} (nạp cấu hình tái sử dụng từ \code{UIAnimationPresetSO} và phát lệnh qua \code{UIEventBus}).
 \end{itemize}
 
 \section{Thiết kế Hệ thống 25 lớp \code{ScriptableObject}}
@@ -156,6 +156,14 @@ Lưu luật chơi chung, kênh sự kiện giao diện và hiệu ứng chuyển
 \end{table}
 
 Trong quá trình vận hành, các \code{ScriptableObject} được liên kết theo mô hình tham chiếu một chiều: \code{PlayerDeckController} đọc \code{PlayerDeckDataSO} và chuyển từng \code{CardDataSO} thành đối tượng \code{RuntimeCard} để theo dõi hồi chiêu riêng biệt; còn \code{EnemyWaveManager} gọi \code{Initialize(data, id, spawnPos)} trên \code{EnemyCombatEntity}/\code{BossCombatEntity} để sao chép chỉ số khởi đầu sang biến trạng thái runtime mà không làm biến đổi tệp \code{.asset} gốc.
+
+\subsection{Thiết kế Trải nghiệm Designer-Friendly trên Inspector}
+Để hiện thực hóa khả năng cân bằng và mở rộng game không cần chỉnh sửa mã nguồn, các lớp \code{ScriptableObject} trong dự án được thiết kế với ba cơ chế hỗ trợ trực tiếp người thiết kế trên Unity Inspector:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Phân nhóm và hiển thị có điều kiện (\code{NaughtyAttributes}):} Các trường cấu hình được gom nhóm theo ngữ cảnh nghiệp vụ bằng \code{[BoxGroup]} (ví dụ trên \code{CardDataSO} chia 6 nhóm từ \textit{Identification}, \textit{Initial Cooldown}, \textit{Targeting}, \textit{Card Effects}, \textit{Audio \& Visuals} đến \textit{AI Utility}). Các trường đặc thù chỉ hiện ra khi cần thiết nhờ \code{[ShowIf]} (chẳng hạn \code{effectRadius} chỉ hiển thị khi \code{IsAoETarget} đúng, hoặc \code{guaranteedMinRarity} trên \code{PackDataSO} chỉ hiển thị khi bật \code{hasGuaranteedSlot}), kết hợp \code{[ShowAssetPreview]} để xem trước hình ảnh thẻ bài ngay trong Inspector.
+    \item \textbf{Tự động chuẩn hóa dữ liệu qua \code{OnValidate()}:} Các lớp như \code{StatusEffectSO} và \code{BossSkillSO} cài đặt \code{OnValidate()} trong \code{\#if UNITY\_EDITOR} để tự động gán mã định danh (\code{statusId}, \code{skillId}) theo tên tệp nếu người thiết kế bỏ trống, hạn chế tối đa lỗi thiếu ID khi nạp vào cơ sở dữ liệu.
+    \item \textbf{Lắp ghép hành vi không cần lập trình (\textit{Asset Composition}):} Nhờ danh sách đa hình \code{List<CardEffectSO>} trên \code{CardDataSO} và \code{List<BossSkillSO>} trên \code{BossesSO}, người thiết kế có thể phối hợp nhiều hiệu ứng tuần tự (ví dụ: vừa gây sát thương, vừa trừ Break Gauge, vừa gây hiệu ứng bất lợi) hoặc tạo bộ kỹ năng Boss mới hoàn toàn bằng thao tác kéo-thả tệp \code{.asset}.
+\end{itemize}
 
 Hình~\ref{fig:card_effect_so_hierarchy} và Hình~\ref{fig:boss_skill_so_hierarchy} minh họa trực quan cấu trúc kế thừa đa hình của \code{CardEffectSO}, \code{BossSkillSO} cũng như quan hệ kết hợp (\textit{Aggregation}) giữa các lớp \code{ScriptableObject} dữ liệu.
 
@@ -302,6 +310,49 @@ Danh sách các Thủ lĩnh đã mở khóa được \code{PlayerInventoryManage
     \item \textbf{Tại Sảnh chờ và Chọn bộ bài (\code{SelectedDeckHolder}):} Lọc và xác nhận người chơi chỉ được phép chọn những Thủ lĩnh đã mở khóa vào đội hình xuất phát.
 \end{itemize}
 
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    pbox/.style={draw=orange!70!black, fill=orange!8, rounded corners=3pt, minimum width=3.5cm, minimum height=1.05cm, align=center, font=\small, thick},
+    rbox/.style={draw=teal!65!black, fill=teal!7, rounded corners=3pt, minimum width=3.5cm, minimum height=1.05cm, align=center, font=\small, thick},
+    zbox/.style={draw=black!55, dashed, rounded corners=5pt, inner sep=8pt},
+    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
+    arr/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80},
+    darr/.style={{Stealth[length=2.3mm]}-{Stealth[length=2.3mm]}, thick, draw=blue!70!black}
+]
+    % Vung 1: Kho do dai han (PlayerPrefs)
+    \node[zbox, fill=orange!3, minimum width=15.4cm, minimum height=3.1cm] (z1) at (0, 2.2) {};
+    \node[font=\bfseries\small, text=orange!70!black] at (-4.3, 3.45) {Tầng 1: Kho đồ Dài hạn (\code{PlayerPrefs} — Bền vững qua các phiên)};
+
+    \node[pbox] (win)  at (-5.6, 2.0) {\code{NetworkCombatBridge}\\ (Hạ Boss cuối)};
+    \node[pbox] (pim)  at (-0.8, 2.0) {\code{PlayerInventoryManager}\\ (\code{Coins}, \code{\_ownedLeaderIds})};
+    \node[pbox] (shop) at (4.4, 2.0)  {\code{DeckShopManager / UI}\\ (\code{BuyLeader}, \code{500} Coin)};
+    \node[pbox, minimum width=2.8cm] (sdh) at (4.4, -0.3) {\code{SelectedDeckHolder}\\ (\code{IsLeaderOwned})};
+
+    \draw[arr]  (win.east) -- node[lbl, above=3pt]{+100 Coin} (pim.west);
+    \draw[darr] (pim.east) -- node[lbl, above=3pt]{\code{Spend} / \code{Unlock}} (shop.west);
+    \draw[arr]  (pim.south) |- node[lbl, below=3pt, pos=0.72]{Kiểm tra sở hữu} (sdh.west);
+
+    % Vung 2: Kho bai theo luot (RAM)
+    \node[zbox, fill=teal!3, minimum width=15.4cm, minimum height=3.3cm] (z2) at (0, -2.5) {};
+    \node[font=\bfseries\small, text=teal!70!black] at (-4.4, -1.15) {Tầng 2: Kho bài Theo lượt (\code{PlayerRunInventory} — RAM trong 1 Run)};
+
+    \node[rbox] (st)   at (-5.6, -2.6) {Starter Deck (20 lá)\\ của Thủ lĩnh đã chọn};
+    \node[rbox] (pri)  at (-0.8, -2.6) {\code{PlayerRunInventory}\\ (\code{\_inventoryCards})};
+    \node[rbox] (pack) at (4.4, -2.6)  {\code{PackOpeningView} /\\ \code{DeckBuilderView}};
+    \node[rbox, draw=red!65!black, fill=red!6, minimum height=0.85cm] (rst) at (-0.8, -4.6) {Hết Run (Thắng/Thua) $\rightarrow$ \code{ResetInventory()}};
+
+    \draw[arr]  (st.east) -- node[lbl, above=3pt]{Khởi tạo} (pri.west);
+    \draw[darr] (pri.east) -- node[lbl, above=3pt]{Thêm thẻ tạm} (pack.west);
+    \draw[arr]  (pri.south) -- (rst.north);
+    \draw[arr]  (rst.west) -| node[lbl, below=3pt, pos=0.25]{Quay về đầu Run mới} (st.south);
+\end{tikzpicture}%
+}
+\caption{Luồng dữ liệu giữa hai tầng Kho đồ: \code{PlayerInventoryManager} (Dài hạn) và \code{PlayerRunInventory} (Theo lượt)}
+\label{fig:inventory_data_flow}
+\end{figure}
+
 \subsection{Thiết kế Hệ thống Mở gói thẻ bài (Card Pack) và Công cụ Card Editor}
 \begin{itemize}[leftmargin=1.5em]
     \item \textbf{Cấu trúc Gói thẻ bài (\code{PackDataSO}):} Mỗi gói bài chuẩn chứa \code{cardsPerPack = 5} lá bài ngẫu nhiên lấy từ \code{CardDatabaseSO}. Tỷ lệ rơi được điều khiển bằng trọng số độ hiếm (\code{Common 65\%}, \code{Uncommon 23\%}, \code{Rare 8.5\%}, \code{Epic 3.0\%}, \code{Legendary 0.5\%}), kèm quy tắc bảo hiểm ở ô thứ 5 luôn đạt tối thiểu bậc \code{Rare} (\code{hasGuaranteedSlot = true}). Khi mở gói trong lượt chơi, hàm \code{OpenPack(database, leaderFilter)} tự động lọc nhóm thẻ phù hợp với 2 màu nguyên tố của Thủ lĩnh (\code{leaderFilter.SupportsElement}) cộng với nhóm thẻ trung tính (\code{Neutral}).
@@ -351,7 +402,7 @@ Kiến trúc phân hệ mạng được tổ chức thành năm tầng phân tá
     box/.style={draw=blue!55!black, rounded corners=3pt, fill=white, minimum width=4.6cm, minimum height=1.15cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
     purebox/.style={draw=teal!60!black, rounded corners=3pt, fill=teal!6, minimum width=4.6cm, minimum height=1.15cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
     gpbox/.style={draw=orange!60!black, rounded corners=3pt, fill=orange!6, minimum width=4.6cm, minimum height=1.1cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
-    lbl/.style={font=\footnotesize\sffamily, fill=white, inner sep=2pt},
+    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
     arrow/.style={-{Stealth[length=2.6mm]}, thick, draw=black!80},
     darrow/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick, draw=blue!70!black}
 ]
@@ -373,22 +424,22 @@ Kiến trúc phân hệ mạng được tổ chức thành năm tầng phân tá
     \node[gpbox] (gpclient) at (-6.4, -2.3) {PlayerDeckController\\MapSelectionUI / DeckBuilder};
     \node[gpbox] (gpserver) at (0.0, -2.3)  {EnemyWaveManager / Boss\\RestingNode / DeckSelection};
 
-    % Cac ket noi vuong goc sach se (khong cat qua node hay chu)
-    \draw[arrow]  (lobby.east) -- node[lbl, above]{StartHost/Client} (ncm.west);
-    \draw[darrow] (ncm.east)   -- node[lbl, above]{UDP Beacon} (lds.west);
-    \draw[arrow]  (ncm.south)  -- node[lbl]{Init \& Sync} (nad.north);
-    \draw[darrow] (nad.east)   -- node[lbl, above]{Serialize} (contracts.west);
+    % Cac ket noi vuong goc sach se (chu nam ben canh mui ten, khong che duong)
+    \draw[arrow]  (lobby.east) -- node[lbl, above=3pt]{StartHost/Client} (ncm.west);
+    \draw[darrow] (ncm.east)   -- node[lbl, above=3pt]{UDP Beacon} (lds.west);
+    \draw[arrow]  (ncm.south)  -- node[lbl, right=3pt]{Init \& Sync} (nad.north);
+    \draw[darrow] (nad.east)   -- node[lbl, above=3pt]{Serialize} (contracts.west);
 
     % ncb <-> nad di theo goc vuong o (-6.4, 3.3)
-    \draw[darrow] (ncb.north) |- node[lbl, pos=0.72]{Action / Reject} (nad.west);
+    \draw[darrow] (ncb.north) |- node[lbl, above=3pt, pos=0.72]{Action / Reject} (nad.west);
 
     % ncm -> hcs di vong qua khe ben trai (x = -3.1) de khong cat qua nad
-    \draw[arrow] ([xshift=-1.2cm]ncm.south) -- (-1.2, 4.9) -- (-3.1, 4.9) -- node[lbl]{Quản lý} (-3.1, 1.9) -- (-1.2, 1.9) -- ([xshift=-1.2cm]hcs.north);
+    \draw[arrow] ([xshift=-1.2cm]ncm.south) -- (-1.2, 4.9) -- (-3.1, 4.9) -- node[lbl, left=3pt]{Quản lý} (-3.1, 1.9) -- (-1.2, 1.9) -- ([xshift=-1.2cm]hcs.north);
 
-    \draw[darrow] (nad.south) -- node[lbl]{Process / Snapshot} (hcs.north);
-    \draw[darrow] (hcs.east)  -- node[lbl, above]{Validate \& Calc} (valeng.west);
-    \draw[darrow] (ncb.south) -- node[lbl]{Reconcile UI} (gpclient.north);
-    \draw[arrow]  (gpserver.north) -- node[lbl]{Host Sync} (hcs.south);
+    \draw[darrow] (nad.south) -- node[lbl, right=3pt]{Process / Snapshot} (hcs.north);
+    \draw[darrow] (hcs.east)  -- node[lbl, above=3pt]{Validate \& Calc} (valeng.west);
+    \draw[darrow] (ncb.south) -- node[lbl, right=3pt]{Reconcile UI} (gpclient.north);
+    \draw[arrow]  (gpserver.north) -- node[lbl, right=3pt]{Host Sync} (hcs.south);
 \end{tikzpicture}%
 }
 \caption{Kiến trúc năm tầng phân hệ mạng và các điểm kết nối sang Gameplay/UI}
