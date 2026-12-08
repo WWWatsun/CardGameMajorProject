@@ -512,20 +512,87 @@ RoomAdvertisementDto & Chứa thông tin phòng LAN và điều kiện cho phép
 \end{table}
 
 \subsection{Mẫu luồng Request -- Validate -- Execute -- Broadcast và Vòng đời phiên chơi}
-Mọi thay đổi trạng thái giao tranh đi qua chu trình bốn bước tại Hình~\ref{fig:playcard-sequence}: (1) \textbf{Request:} Client tiêu thụ tạm lá bài (không tự rút ngẫu nhiên) và gửi \code{PlayCardAction}; (2) \textbf{Validate:} Host ghi đè định danh người gửi và kiểm duyệt qua 6 chốt của \code{ActionValidator}, trả về \code{ActionRejectedBroadcast} nếu vi phạm; (3) \textbf{Execute:} \code{HostCombatSession} tự tra cứu chỉ số chuẩn của lá bài, tính toán qua \code{ServerCombatEngine} và rút lá mới; (4) \textbf{Broadcast \& Reconcile:} Host phát \code{GameSnapshotDto} để các máy đối chiếu qua \code{ValidateAndReconcileState}.
+Mọi thay đổi trạng thái giao tranh đi qua chu trình bốn bước: (1) \textbf{Request:} Client tiêu thụ tạm lá bài (không tự rút ngẫu nhiên) và gửi \code{PlayCardAction}; (2) \textbf{Validate:} Host ghi đè định danh người gửi và kiểm duyệt qua 6 chốt của \code{ActionValidator}, trả về \code{ActionRejectedBroadcast} nếu vi phạm; (3) \textbf{Execute:} \code{HostCombatSession} tự tra cứu chỉ số chuẩn của lá bài, tính toán qua \code{ServerCombatEngine} và rút lá mới; (4) \textbf{Broadcast \& Reconcile:} Host phát \code{GameSnapshotDto} để các máy đối chiếu qua \code{ValidateAndReconcileState}.
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.98\textwidth]{validation_seq.png}
-\caption{Biểu đồ tuần tự luồng đánh bài, xác thực phía máy chủ và đối chiếu Snapshot}
-\label{fig:playcard-sequence}
-\end{figure}
+Một phiên chơi hoàn chỉnh đi qua sáu giai đoạn: (1) Khám phá và ghép phòng qua UDP Discovery hoặc nhập IP; (2) Sảnh chờ và Chọn bộ bài (1--4 thành viên, Leader Card, sẵn sàng); (3) Chuyển cảnh đồng bộ qua FishNet; (4) Khởi tạo phiên chiến đấu và Đăng ký 5 lá bài khởi đầu qua \code{RegisterClientHandToServer}; (5) Giao tranh thời gian thực và Di chuyển bản đồ (chỉ Host chọn nút cho cả đoàn với đồng hồ 30s, tự tạm dừng khi có thành viên sửa bộ bài); và (6) Tổng kết chiến thắng hoặc Ngắt kết nối dọn sạch phiên.
 
-Một phiên chơi hoàn chỉnh đi qua sáu giai đoạn: (1) Khám phá và ghép phòng qua UDP Discovery hoặc nhập IP; (2) Sảnh chờ và Chọn bộ bài (1--4 thành viên, Leader Card, sẵn sàng); (3) Chuyển cảnh đồng bộ qua FishNet; (4) Khởi tạo phiên chiến đấu và Đăng ký 5 lá bài khởi đầu qua \code{RegisterClientHandToServer}; (5) Giao tranh thời gian thực và Di chuyển bản đồ (chỉ Host chọn nút cho cả đoàn với đồng hồ 30s, tự tạm dừng khi có thành viên sửa bộ bài); và (6) Tổng kết chiến thắng hoặc Ngắt kết nối dọn sạch phiên. Hình~\ref{fig:lobby_scene_sequence} minh họa chi tiết biểu đồ tuần tự từ giai đoạn khám phá phòng LAN, chọn Thủ lĩnh cho tới chuyển cảnh vào đấu trường.
+\section{Thiết kế Luồng Tương tác và Hoạt động Hệ thống}
+Để đặc tả rõ ràng cả thứ tự thông điệp theo thời gian (\textit{Sequence Diagram}) lẫn luồng xử lý công việc qua từng thành phần (\textit{Activity Diagram}), toàn bộ ba pha nghiệp vụ chính của trò chơi được trình bày theo cấu trúc: bối cảnh tiền điều kiện của từng luồng, cơ chế hoạt động chi tiết của các hàm tham gia, và cặp biểu đồ minh họa tương ứng.
+
+\subsection{Luồng Khám phá phòng LAN, Sảnh chờ và Chuyển cảnh}
+\paragraph{Bối cảnh và tiền điều kiện luồng:}
+Trước khi bước vào giao tranh, hệ thống cần giải quyết bài toán ghép phòng trực tiếp trong mạng cục bộ (LAN) mà không phụ thuộc máy chủ trung gian (\textit{Master Server}), đồng thời đảm bảo từ 1 đến 4 người chơi đồng bộ hóa danh sách thành viên, lựa chọn Thủ lĩnh (\textit{Leader}) và bộ bài khởi đầu trước khi cùng lúc nạp cảnh đấu trường. Luồng xử lý được chia thành ba pha liên tiếp:
+
+\begin{itemize}
+    \item \textbf{Pha 1 -- Khám phá phòng LAN và bắt tay FishNet:} Khi người chơi tạo phòng, \code{NetworkConnectionManager.StartHost()} gọi hàm \code{ResolveAvailablePort(25303)} để kiểm tra cổng mặc định \code{25303} qua \code{IsPortAvailable}; nếu cổng đang bận (ví dụ chạy nhiều tiến trình kiểm thử trên cùng máy), hàm tự động dò tuần tự tối đa 20 cổng kế tiếp (\code{25304}--\code{25323}). Tiếp đó, \code{LanRoomDiscovery} mở socket UDP trên cổng \code{47777} và phát gói quảng bá định kỳ mỗi \code{1.5s}. Ở chiều ngược lại, các Client ở sảnh chờ phát \code{UDP Query Broadcast} mỗi \code{2.0s} tới cổng \code{47777} và nhận phản hồi \code{Directed Subnet Broadcast} chứa cấu trúc \code{RoomAdvertisementDto} (IP, cổng, thông tin phòng). Khi người dùng chọn phòng, \code{StartClient(HostIP, Port)} thực hiện bắt tay FishNet Tugboat và \code{NetworkActionDispatcher} phát \code{RoomMembersBroadcast} để cập nhật sĩ số cho toàn bộ thành viên.
+    \item \textbf{Pha 2 -- Chọn Thủ lĩnh và đồng bộ trạng thái Sẵn sàng:} Mỗi Client gửi thông điệp \code{DeckSelectionBroadcast(LeaderId, IsReady)} lên \code{NetworkActionDispatcher}. Thay vì cho phép máy khách tự cập nhật cục bộ, Host tổng hợp trạng thái toàn đội và phát \code{SyncDeckSelectionsBroadcast} tới tất cả Client để đồng bộ hiển thị trên \textit{Lobby UI}.
+    \item \textbf{Pha 3 -- Chuyển cảnh đồng bộ và đăng ký bài khởi đầu:} Khi cả đội sẵn sàng, Host gọi \code{LoadNetworkScene(CombatArena)} thông qua FishNet SceneManager để chuyển cảnh đồng loạt. Ngay khi vào cảnh, Host gọi \code{BindCombatSceneEntities()} và \code{StartSession()} để gắn kết thực thể Boss/quái/người chơi vào \code{HostCombatSession}. Mỗi Client gửi 5 lá bài khởi đầu qua \code{RegisterHandBroadcast}; \code{NetworkActionDispatcher} chuyển tiếp vào \code{HostCombatSession.RegisterClientHand(ClientId, InitialCards)}, nơi Server tự tra cứu lại chỉ số gốc qua \code{ResolveCardData} rồi phát \code{SnapshotBroadcast} đầu tiên nhằm khởi chạy vòng lặp chiến đấu 30~Hz.
+\end{itemize}
+
+Cặp biểu đồ tuần tự (Hình~\ref{fig:lobby_scene_sequence}) và biểu đồ hoạt động (Hình~\ref{fig:lobby_activity}) dưới đây minh họa toàn bộ trình tự thông điệp và phân làn xử lý của luồng này.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.98\textwidth]{lobby_seq.png}
 \caption{Biểu đồ tuần tự luồng Khám phá phòng LAN, Sảnh chờ và Chuyển cảnh vào Đấu trường}
 \label{fig:lobby_scene_sequence}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{lobby_activity.png}
+\caption{Biểu đồ hoạt động luồng Khám phá phòng LAN, Sảnh chờ và Chuyển cảnh Đấu trường}
+\label{fig:lobby_activity}
+\end{figure}
+
+\subsection{Luồng Đánh bài, Kiểm duyệt 6 lớp và Đối chiếu Snapshot}
+\paragraph{Bối cảnh và tiền điều kiện luồng:}
+Trong chiến đấu thời gian thực theo hồi chiêu, nếu Client phải chờ gói tin xác nhận từ Host mới ẩn lá bài vừa kéo thả thì thao tác tay sẽ có cảm giác trễ; nhưng nếu để Client tự trừ máu mục tiêu hoặc tự rút bài mới sẽ phát sinh gian lận và lệch trạng thái ngẫu nhiên giữa các máy. Vì vậy, hệ thống áp dụng mô hình \textit{Optimistic Client Prediction} kết hợp kiểm duyệt nghiêm ngặt phía Host (\textit{Server-Side Validation}) và đối chiếu trạng thái 30~Hz:
+
+\begin{itemize}
+    \item \textbf{Pha 1 -- Dự đoán tại Client và gửi yêu cầu:} Khi người chơi kích hoạt lá bài, \code{PlayerDeckController.TryPlayCard()} tiêu thụ tạm lá bài trên giao diện để phản hồi tức thì nhưng \textbf{không tự rút lá bài thay thế} ở máy cục bộ. Tiếp theo, \code{NetworkCombatBridge.SubmitPlayCard()} đóng gói \code{PlayCardAction}: nếu máy hiện tại là Host thì gọi trực tiếp \code{HostSession.ProcessAction}; nếu là Remote Client, hàm ghi nhận \code{cardInstanceId} vào bộ đệm chống nhấp nháy \code{\_pendingPlayedCardIds} (thời gian bảo vệ \code{0.6s}) rồi gửi \code{PlayCardBroadcast} qua \code{NetworkActionDispatcher}. Tại tầng vận chuyển của Host, trường \code{SenderClientId} bị ghi đè bắt buộc theo mã kết nối thực tế để ngăn chặn giả mạo danh tính.
+    \item \textbf{Pha 2 -- Kiểm duyệt 6 chốt tuần tự (\code{ActionValidator.ValidateAction}):} Host đưa yêu cầu qua chuỗi kiểm duyệt cắt nhanh (\textit{Fail-Fast}) gồm 6 chốt: (1) Kiểm tra \code{ActionId} khác rỗng và chưa nằm trong \code{\_processedActionIds} để chống tấn công phát lại (\textit{Replay Attack}); (2) Kiểm tra sự tồn tại của phiên người chơi (\code{player != null}); (3) Đối chiếu \code{SenderClientId == player.ClientId}; (4) Kiểm tra người chơi còn sống (\code{IsAlive}) và không chịu hiệu ứng khống chế (\code{Stun} hoặc \code{Hypnosis}); (5) Kiểm tra giới hạn tần suất (\code{elapsed >= MinActionIntervalSeconds}) và thời gian hồi chiêu chung (\code{IsGlobalCooldownActive}); (6) Kiểm tra điều kiện đặc thù theo loại hành động (\code{ValidatePlayCard}, \code{ValidateLeaderSkill}, \code{ValidateDiscard}). Nếu bất kỳ chốt nào thất bại (nhánh \code{[Invalid]}), Host gửi đích danh \code{ActionRejectedBroadcast} về Client vi phạm; hàm \code{NetworkCombatBridge.NotifyActionRejected(reason)} lập tức xóa \code{\_pendingPlayedCardIds}, khôi phục bài trên tay theo \code{LatestSnapshot} mới nhất và hiển thị thông báo lỗi qua \code{invalidBanner}.
+    \item \textbf{Pha 3 -- Thực thi chuẩn hóa, phát Snapshot 30~Hz và Đối chiếu:} Nếu hợp lệ (nhánh \code{[Valid]}), \code{HostCombatSession.ExecutePlayCard()} gọi \code{ResolveCardData()} để tự tra cứu \code{CardDataSO} gốc phía Server, áp dụng sát thương/khiên và rút lá bài mới vào tay người chơi. Định kỳ 30~Hz (và ngay sau hành động hợp lệ), \code{GenerateSnapshot()} đóng gói \code{GameSnapshotDto} phát xuống toàn bộ Client. Cuối cùng, \code{NetworkCombatBridge.ValidateAndReconcileState()} lần lượt đối chiếu trạng thái Boss, quái (\code{ValidateAndReconcileEnemies}), người chơi và bài trên tay (\code{ValidateAndReconcilePlayers}), đồng thời kích hoạt hiệu ứng VFX/SFX tương ứng.
+\end{itemize}
+
+Cặp biểu đồ tuần tự (Hình~\ref{fig:playcard-sequence}) và biểu đồ hoạt động rẽ nhánh quyết định \code{Is Valid?} (Hình~\ref{fig:validation_activity}) dưới đây thể hiện chi tiết luồng xử lý trên.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{validation_seq.png}
+\caption{Biểu đồ tuần tự luồng Đánh bài, Xác thực phía máy chủ và Đối chiếu Snapshot}
+\label{fig:playcard-sequence}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{validation_activity.png}
+\caption{Biểu đồ hoạt động luồng Đánh bài, Kiểm duyệt 6 chốt và Đối chiếu Snapshot}
+\label{fig:validation_activity}
+\end{figure}
+
+\subsection{Luồng Chọn nút Bản đồ, Khóa đồng hồ và Lưu thưởng sau Boss}
+\paragraph{Bối cảnh và tiền điều kiện luồng:}
+Sau mỗi trận đấu, cả đội quay lại bản đồ thủ tục chung để chọn chặng kế tiếp dưới áp lực đồng hồ đếm ngược 30 giây. Nếu có thành viên mở màn hình chỉnh sửa bộ bài (\code{DeckBuilderView}) trong khi đồng hồ vẫn đếm ngược, việc chuyển cảnh đột ngột sẽ làm gián đoạn thao tác và gây sai lệch bộ bài. Ngoài ra, hệ thống cần phân tách rạch ròi giữa tài nguyên tạm thời trong lượt chơi (\textit{Run-scoped}) và phần thưởng lưu trữ vĩnh viễn (\textit{Meta-game}) khi hạ Boss cuối:
+
+\begin{itemize}
+    \item \textbf{Pha 1 -- Khóa đồng hồ bản đồ khi sửa bộ bài:} Khi một Client mở giao diện \code{DeckBuilderView}, hệ thống gửi \code{DeckEditingStatusBroadcast(IsEditing = true)} qua \code{NetworkActionDispatcher}. Host tiếp nhận sự kiện, tạm dừng bộ đếm 30s tại \code{MapManager} và phát \code{SyncDeckEditingStatusBroadcast} tới mọi Client để đồng loạt đóng băng đồng hồ hiển thị cho đến khi thành viên đó hoàn tất chỉnh sửa.
+    \item \textbf{Pha 2 -- Đồng bộ hạt giống bản đồ và thực thi sự kiện nút:} Host phát \code{MapStateBroadcast(Seed, CurrentNodeId, Timer)} để mọi máy dựng cùng một cấu trúc đồ thị từ hạt giống \code{Seed} và nắm được vị trí nút hiện tại. Chỉ Host có quyền chọn nút kế tiếp hợp lệ cho cả nhóm. Tại nút nghỉ (\code{RestingNode}), hệ thống hồi \code{20\%} máu tối đa cho cả đội; khi nhận thẻ thưởng qua \code{PackOpeningView}, các thẻ bài mới được lưu tạm vào \code{PlayerRunInventory} trên RAM phục vụ riêng cho lượt chơi hiện tại.
+    \item \textbf{Pha 3 -- Xác định Boss cuối và lưu thưởng vĩnh viễn:} Hàm \code{NetworkCombatBridge.IsFinalMapBoss()} kiểm tra đồng thời hai điều kiện trên \code{MapManager.CurrentRoom}: phòng có \code{roomType == RoomType.Boss} và danh sách nút đi tiếp rỗng (\code{outNodeIds.Count == 0}) — hoặc tên cảnh hiện tại chứa \code{BossWithBT}. Khi nhận \code{GameSnapshotDto} có \code{Boss HP <= 0} và \code{IsFinalMapBoss()} trả về \code{true}, hàm \code{TriggerVictory()} kích hoạt chuỗi tổng kết: cộng thưởng \code{100} Coin lưu vĩnh viễn vào \code{PlayerPrefs} thông qua \code{PlayerInventoryManager.AddCoins(100)}, gọi \code{PlayerRunInventory.ResetInventory()} để đưa bộ bài phiên chơi về \textit{Starter Deck} mặc định, và hiển thị màn hình chiến thắng toàn đội.
+\end{itemize}
+
+Cặp biểu đồ tuần tự (Hình~\ref{fig:map_node_selection_sequence}) và biểu đồ hoạt động (Hình~\ref{fig:map_node_selection_activity}) dưới đây đặc tả đầy đủ luồng điều phối bản đồ và vòng đời phần thưởng này.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{map_node_selection_seq.png}
+\caption{Biểu đồ tuần tự luồng Chọn nút Bản đồ, Khóa đồng hồ sửa bài và Lưu thưởng sau Boss}
+\label{fig:map_node_selection_sequence}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{map_node_selection_activity.png}
+\caption{Biểu đồ hoạt động luồng Chọn nút Bản đồ, Khóa đồng hồ sửa bài và Lưu thưởng sau Boss}
+\label{fig:map_node_selection_activity}
 \end{figure}

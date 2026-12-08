@@ -187,7 +187,7 @@ Lớp \code{NetworkConnectionManager} đóng vai trò bộ điều phối trung 
     \item \textbf{Tự động giải quyết xung đột cổng (\code{ResolveAvailablePort}):} Kiểm tra tính sẵn sàng của cổng mặc định \code{25303} thông qua \code{IsPortAvailable}; nếu bị chiếm giữ thì tịnh tiến sang cổng trống kế tiếp và lưu lại qua \code{SaveActiveHostPort} để các cửa sổ nhân bản ParrelSync (\code{IsParrelSyncClone}) tự động tra cứu qua \code{GetLastActiveHostPort} và kết nối chính xác.
     \item \textbf{Ưu tiên địa chỉ LAN vật lý (\code{GetLocalIpAddress}):} Lọc bỏ địa chỉ dải ảo và link-local để trích xuất đúng địa chỉ IPv4 nội bộ giúp chia sẻ mã phòng thuận tiện, đồng thời \code{TryResolveEndpoint} tách linh hoạt chuỗi IP kèm cổng từ giao diện kết nối trực tiếp.
     \item \textbf{Khởi tạo phiên và điều phối mô phỏng 30~Hz:} Khi Host khởi động qua \code{StartHost}, hệ thống khởi tạo \code{HostCombatSession}, đăng ký sự kiện phát Snapshot sang \code{NetworkActionDispatcher}, mở kết nối và kích hoạt quảng bá LAN. Trong màn chiến đấu, vòng lặp trên máy Host đẩy xung mô phỏng cố định ở tần số 30~Hz xuống \code{HostCombatSession.Tick}, bảo đảm tiến độ hồi chiêu và hiệu ứng đồng nhất bất kể tốc độ khung hình khác nhau giữa các máy.
-    \item \textbf{Chuyển cảnh đồng bộ và gắn kết thực thể (\code{LoadNetworkScene}, \code{BindCombatSceneEntities}):} Host điều phối chuyển cảnh đồng loạt cho toàn phòng thông qua FishNet \code{SceneManager} (hoặc nạp cục bộ khi chơi đơn). Ngay khi màn giao tranh mở lên, \code{BindCombatSceneEntities} liên kết nhân vật, Boss và \code{PlayerDeckController} vào cầu nối \code{NetworkCombatBridge}, kích hoạt tải tay bài lên máy chủ và đồng bộ lại danh sách tổ đội khi có thành viên vào/ra (\code{HandleClientConnected}, \code{HandleClientDisconnected}).
+    \item \textbf{Chuyển cảnh đồng bộ và gắn kết thực thể (\code{LoadNetworkScene}, \code{BindCombatSceneEntities}):} Host điều phối chuyển cảnh đồng loạt cho toàn phòng thông qua FishNet \code{SceneManager} (hoặc nạp cục bộ khi chơi đơn). Ngay khi màn giao tranh mở lên, \code{BindCombatSceneEntities} liên kết nhân vật, Boss và \code{PlayerDeckController} vào cầu nối \code{NetworkCombatBridge}, kích hoạt tải tay bài lên máy chủ và đồng bộ lại danh sách tổ đội khi có thành viên vào/ra (\code{HandleClientConnected}, \code{HandleClientDisconnected}), theo đúng luồng thiết kế ở Hình~\ref{fig:lobby_scene_sequence} và Hình~\ref{fig:lobby_activity}.
 \end{itemize}
 
 \subsection{Kênh trung chuyển tập trung và chống giả mạo danh tính (\code{NetworkActionDispatcher})}
@@ -267,6 +267,7 @@ trong đó $\delta_{\text{atk}} = 0.25$ (\code{AttackBuff}), $\delta_{\text{weak
 \begin{equation}
 S_{\text{abs}} = \min(S_{\text{boss}}, D_{\text{final}}), \quad S'_{\text{boss}} = S_{\text{boss}} - S_{\text{abs}}, \quad \text{HP}'_{\text{boss}} = \max\big(0, \text{HP}_{\text{boss}} - (D_{\text{final}} - S_{\text{abs}})\big)
 \end{equation}
+(Luồng xử lý tổng thể giữa kiểm duyệt hợp lệ/không hợp lệ và đối chiếu Snapshot được thể hiện tại Hình~\ref{fig:playcard-sequence} và Hình~\ref{fig:validation_activity}.)
 
 \subsection{Cầu nối đối chiếu phía máy khách (\code{NetworkCombatBridge}) và Tích hợp Gameplay}
 Phía máy khách sử dụng \code{NetworkCombatBridge} làm tầng chuyển đổi và đối chiếu (\textit{Reconciliation Layer}) giữa gói \code{GameSnapshotDto} thuần túy và các đối tượng hiển thị trong Unity Scene: sắp xếp đội hình bốn người chơi vào bốn tọa độ và bốn màu sắc phân biệt (\code{PositionAndColorLocalPlayer}), tự động sinh mô hình đồng đội ở xa (\code{SpawnRemotePlayerVisual}), và thiết lập thẩm quyền Behavior Tree qua \code{ConfigureBossAuthority}.
@@ -303,14 +304,7 @@ Song hành với cầu nối chiến đấu, \code{LobbyNetworkController} quả
 \bottomrule
 \end{longtable}
 
-Hình~\ref{fig:map_node_selection_sequence} minh họa chi tiết luồng tương tác mạng giữa các phân hệ khi tạm dừng đồng hồ sửa bộ bài, Host chọn nút bản đồ cho cả đoàn, hồi máu tại \code{RestingNode} và lưu thưởng Coin dài hạn sau khi hạ Boss cuối.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.98\textwidth]{map_node_selection_seq.png}
-\caption{Biểu đồ tuần tự luồng Chọn nút Bản đồ, Khóa đồng hồ sửa bài và Lưu thưởng sau Boss}
-\label{fig:map_node_selection_sequence}
-\end{figure}
+Chi tiết tương tác mạng và luồng hoạt động giữa các phân hệ trong Bảng~\ref{tab:cross-module} (khóa đồng hồ sửa bài, Host chọn nút bản đồ, hồi máu \code{RestingNode} và lưu thưởng sau Boss) được minh họa ở Hình~\ref{fig:map_node_selection_sequence} và Hình~\ref{fig:map_node_selection_activity}.
 
 \section{Hiện thực Phần nhìn, Các UI Template và Công cụ Editor}
 
