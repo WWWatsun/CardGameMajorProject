@@ -27,8 +27,9 @@ namespace Game.Editor.Animations
             RunTest("1. BaseCharacter Controller & Parameters Setup", Test_BaseControllerSetup, ref passed, ref failed);
             RunTest("2. Defend vs Attack Card Classification", Test_CardClassification, ref passed, ref failed);
             RunTest("3. Attack Card 1->2->3 Combo Cycling & Defend Preservation", Test_AttackComboCyclingAndDefend, ref passed, ref failed);
-            RunTest("4. Override Controller Variable Clip Durations", Test_OverrideControllerVariableDurations, ref passed, ref failed);
-            RunTest("5. Entity State Sync (IsDefending, IsDead, Revive)", Test_EntityStateSync, ref passed, ref failed);
+            RunTest("4. Partial Attack Override Cycling (1 or 2 Attacks)", Test_PartialAttackComboCycling, ref passed, ref failed);
+            RunTest("5. Override Controller Variable Clip Durations", Test_OverrideControllerVariableDurations, ref passed, ref failed);
+            RunTest("6. Entity State Sync (IsDefending, IsDead, Revive)", Test_EntityStateSync, ref passed, ref failed);
 
             if (failed == 0)
             {
@@ -150,6 +151,62 @@ namespace Game.Editor.Animations
             finally
             {
                 UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static void Test_PartialAttackComboCycling()
+        {
+            var go = new GameObject("Test_PartialAttackCombo");
+            AnimatorController baseCtrl = CharacterAnimatorSetupEditor.CreateOrGetBaseController();
+            var atk1Clip = new AnimationClip { name = "Partial_Atk1", frameRate = 12f };
+            var atk2Clip = new AnimationClip { name = "Partial_Atk2", frameRate = 12f };
+            var overrideCtrl = new AnimatorOverrideController(baseCtrl);
+
+            try
+            {
+                var animator = go.AddComponent<Animator>();
+                var visualAnim = go.AddComponent<EntityVisualAnimator>();
+                var atkCard = AssetDatabase.LoadAssetAtPath<CardDataSO>("Assets/_Game/ScriptableObjects/Cards/Card_QuickSlash.asset");
+                Assert(atkCard != null, "Sample card Card_QuickSlash must exist.");
+
+                // 1) Only Attack1 overridden -> cycles 1 -> 1 -> 1
+                var overrides = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+                overrideCtrl.GetOverrides(overrides);
+                for (int i = 0; i < overrides.Count; i++)
+                {
+                    if (overrides[i].Key.name == "Base_Attack1")
+                        overrides[i] = new KeyValuePair<AnimationClip, AnimationClip>(overrides[i].Key, atk1Clip);
+                }
+                overrideCtrl.ApplyOverrides(overrides);
+
+                visualAnim.SetAnimatorController(overrideCtrl);
+                Assert(visualAnim.CurrentAttackComboStep == 1, "Single-attack override should start at step 1.");
+                visualAnim.PlayCardCastAnimation(atkCard, null);
+                Assert(visualAnim.CurrentAttackComboStep == 1, "Single-attack override should stay at step 1.");
+
+                // 2) Attack1 and Attack2 overridden -> cycles 1 -> 2 -> 1
+                overrideCtrl.GetOverrides(overrides);
+                for (int i = 0; i < overrides.Count; i++)
+                {
+                    if (overrides[i].Key.name == "Base_Attack2")
+                        overrides[i] = new KeyValuePair<AnimationClip, AnimationClip>(overrides[i].Key, atk2Clip);
+                }
+                overrideCtrl.ApplyOverrides(overrides);
+
+                visualAnim.SetAnimatorController(overrideCtrl);
+                visualAnim.ResetAttackCombo();
+                Assert(visualAnim.CurrentAttackComboStep == 1, "Two-attack override should start at step 1.");
+                visualAnim.PlayCardCastAnimation(atkCard, null);
+                Assert(visualAnim.CurrentAttackComboStep == 2, "Two-attack override should advance to step 2.");
+                visualAnim.PlayCardCastAnimation(atkCard, null);
+                Assert(visualAnim.CurrentAttackComboStep == 1, "Two-attack override should wrap back to step 1.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(overrideCtrl);
+                UnityEngine.Object.DestroyImmediate(atk1Clip);
+                UnityEngine.Object.DestroyImmediate(atk2Clip);
             }
         }
 

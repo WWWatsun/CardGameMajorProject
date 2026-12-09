@@ -15,6 +15,7 @@ MonoBehaviour:
   leaderId: leader_zephyr
   leaderName: Zephyr, the Windwalker
   leaderPortrait: {fileID: 0}
+  animatorController: {fileID: 22100000, guid: 9f7e194f3d1d92b4a8e5775b93cda3e3, type: 2}
   characterLore: A tempest scout who quickens the party's reflexes and halts foes
     with crushing air currents.
   baseBonusHp: 110

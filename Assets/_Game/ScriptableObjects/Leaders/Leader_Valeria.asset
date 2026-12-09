@@ -15,6 +15,7 @@ MonoBehaviour:
   leaderId: leader_valeria
   leaderName: Valeria, the Iron Vanguard
   leaderPortrait: {fileID: 0}
+  animatorController: {fileID: 22100000, guid: 2b9f6f9233bad604c8f22c3a8426cc74, type: 2}
   characterLore: A stalwart frontline commander who fortifies allies with impenetrable
     bulwarks and shields the fallen.
   baseBonusHp: 200

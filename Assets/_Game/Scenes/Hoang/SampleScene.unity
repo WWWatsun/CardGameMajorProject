@@ -324,6 +324,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Game.Presentation.UI.BossWorldUIController
   bossEntity: {fileID: 362897796}
+  enemyEntity: {fileID: 0}
   hpFillImage: {fileID: 1076619774}
   hpText: {fileID: 891199728}
   nameText: {fileID: 1241767252}
@@ -684,6 +685,7 @@ MonoBehaviour:
   factionId: 0
   maxHp: 100
   currentHp: 100
+  bossData: {fileID: 0}
   maxBreakGauge: 100
   currentBreakGauge: 100
   breakDuration: 4
@@ -691,6 +693,10 @@ MonoBehaviour:
   attackInterval: 4
   attackDamage: 15
   targetPlayer: {fileID: 0}
+  _breakTimer: 0
+  _attackTimer: 0
+  _isBroken: 0
+  aoeAttackIntervalCount: 3
 --- !u!114 &362897797
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -725,6 +731,11 @@ MonoBehaviour:
   lungeDistance: 0.8
   castDuration: 0.35
   hitColor: {r: 1, g: 0.3, b: 0.3, a: 1}
+  defendColor: {r: 0.35, g: 0.8, b: 1, a: 1}
+  damagePopupPrefab: {fileID: 0}
+  damagePopupOffset: {x: 0, y: 1.1, z: 0}
+  defaultDamageColor: {r: 1, g: 0.85, b: 0.25, a: 1}
+  shieldDamageColor: {r: 0.7, g: 0.7, b: 0.75, a: 1}
 --- !u!61 &362897799
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -1383,7 +1394,12 @@ MonoBehaviour:
   healthFillImage: {fileID: 1212295184}
   healthText: {fileID: 304833564}
   nameText: {fileID: 1184286937}
+  shieldContainer: {fileID: 0}
+  shieldFillImage: {fileID: 0}
+  shieldText: {fileID: 0}
   tweenDuration: 0.25
+  allyHealthColor: {r: 0.25, g: 0.85, b: 0.4, a: 1}
+  enemyHealthColor: {r: 0.92, g: 0.25, b: 0.25, a: 1}
 --- !u!223 &642860959
 Canvas:
   m_ObjectHideFlags: 0
@@ -2467,6 +2483,12 @@ MonoBehaviour:
   playAnimationDuration: 0.35
   fanEase: 9
   drawEase: 27
+  dragSway:
+    maxTiltAngle: 22
+    velocitySensitivity: 0.02
+    velocitySmoothing: 18
+    springStiffness: 220
+    springDamping: 16.5
 --- !u!114 &1359927356
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2897,6 +2919,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1685993416}
   - component: {fileID: 1685993415}
+  - component: {fileID: 1685993417}
   m_Layer: 0
   m_Name: Square
   m_TagString: Untagged
@@ -2978,6 +3001,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!95 &1685993417
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685993414}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: d8184f10bb652e441b7fe3433b444cdc, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &1863580920
 GameObject:
   m_ObjectHideFlags: 0
@@ -3033,6 +3078,7 @@ MonoBehaviour:
   maxHp: 100
   currentHp: 100
   deckController: {fileID: 0}
+  shield: 0
 --- !u!114 &1863580923
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3067,6 +3113,11 @@ MonoBehaviour:
   lungeDistance: 0.8
   castDuration: 0.35
   hitColor: {r: 1, g: 0.3, b: 0.3, a: 1}
+  defendColor: {r: 0.35, g: 0.8, b: 1, a: 1}
+  damagePopupPrefab: {fileID: 0}
+  damagePopupOffset: {x: 0, y: 1.1, z: 0}
+  defaultDamageColor: {r: 1, g: 0.85, b: 0.25, a: 1}
+  shieldDamageColor: {r: 0.7, g: 0.7, b: 0.75, a: 1}
 --- !u!61 &1863580925
 BoxCollider2D:
   m_ObjectHideFlags: 0
