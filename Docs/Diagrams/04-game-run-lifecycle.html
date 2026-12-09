@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game Run Lifecycle — CardGameMajorProject</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f7f4;
+      --color-ink:     #2b2b2b;
+      --color-muted:   #4a4a4a;
+      --color-accent:  #111111;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1280px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">State Machine · CardGameMajorProject</p>
+    <h1>Co-op Run Lifecycle &amp; Recovery Transitions</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="game-run-lifecycle-title game-run-lifecycle-desc">
+        <title id="game-run-lifecycle-title">Co-op Game Run Lifecycle</title>
+        <desc id="game-run-lifecycle-desc">State machine of a co-op roguelike session from MainMenu and Lobby through MapSelection, room encounters, Victory or Defeat, and Disconnect recovery.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a4a4a"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#111111"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#111111"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f7f7f4"/>
+
+        <!-- Transitions first -->
+        <!-- Start -> MainMenu -->
+        <line x1="54" y1="252" x2="96" y2="252" stroke="#111111" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <!-- MainMenu -> Lobby -->
+        <line x1="252" y1="252" x2="312" y2="252" stroke="#4a4a4a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Lobby -> MapSelection -->
+        <line x1="488" y1="252" x2="556" y2="252" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+
+        <!-- MapSelection -> 3 Room States (fanned at y=232, 252, 272) -->
+        <path d="M 744 232 L 792 232 A 8 8 0 0 0 800 224 L 800 140 A 8 8 0 0 1 808 132 L 864 132" fill="none" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <line x1="744" y1="252" x2="864" y2="252" stroke="#4a4a4a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 744 272 L 792 272 A 8 8 0 0 1 800 280 L 800 364 A 8 8 0 0 0 808 372 L 864 372" fill="none" stroke="#4a4a4a" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Combat / Boss -> MapSelection (Floor Clear loop on top) -->
+        <path d="M 952 96 L 952 64 A 8 8 0 0 0 944 56 L 656 56 A 8 8 0 0 0 648 64 L 648 212" fill="none" stroke="#4a4a4a" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Rest / Secret -> MapSelection (Next Floor loop below) -->
+        <path d="M 952 408 L 952 436 A 8 8 0 0 1 944 444 L 656 444 A 8 8 0 0 1 648 436 L 648 292" fill="none" stroke="#4a4a4a" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Combat / Boss -> Victory / Defeat -->
+        <path d="M 1044 132 L 1156 132 A 8 8 0 0 1 1164 140 L 1164 216" fill="none" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+
+        <!-- Victory / Defeat -> Lobby (3s popup return) -->
+        <path d="M 1164 288 L 1164 492 A 8 8 0 0 1 1156 500 L 408 500 A 8 8 0 0 1 400 492 L 400 292" fill="none" stroke="#4a4a4a" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Disconnect recovery: MapSelection -> Lobby (dashed) -->
+        <path d="M 600 292 L 600 356 A 8 8 0 0 1 592 364 L 448 364 A 8 8 0 0 1 440 356 L 440 292" fill="none" stroke="#4a4a4a" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- Transition labels (with opaque masks, 8px+ gap from strokes) -->
+        <rect x="496" y="228" width="52" height="14" rx="2" fill="#f7f7f4"/>
+        <text x="522" y="238" fill="#111111" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">START RUN</text>
+
+        <rect x="760" y="32" width="84" height="14" rx="2" fill="#f7f7f4"/>
+        <text x="802" y="42" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FLOOR CLEAR</text>
+
+        <rect x="764" y="454" width="76" height="14" rx="2" fill="#f7f7f4"/>
+        <text x="802" y="464" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NEXT FLOOR</text>
+
+        <rect x="1064" y="108" width="76" height="14" rx="2" fill="#f7f7f4"/>
+        <text x="1102" y="118" fill="#111111" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BOSS / WIPE</text>
+
+        <rect x="736" y="510" width="96" height="14" rx="2" fill="#f7f7f4"/>
+        <text x="784" y="520" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">3S POPUP RESET</text>
+
+        <rect x="480" y="374" width="80" height="14" rx="2" fill="#f7f7f4"/>
+        <text x="520" y="384" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DISCONNECT</text>
+
+        <!-- Start Dot -->
+        <circle cx="48" cy="252" r="6" fill="#111111"/>
+
+        <!-- State 1: MainMenu -->
+        <rect x="96" y="212" width="156" height="80" rx="8" fill="#f7f7f4"/>
+        <rect x="96" y="212" width="156" height="80" rx="8" fill="rgba(74,74,74,0.10)" stroke="#5c5c5c" stroke-width="1"/>
+        <text x="174" y="248" fill="#2b2b2b" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">MainMenu</text>
+        <text x="174" y="266" fill="#4a4a4a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Settings · Entry</text>
+
+        <!-- State 2: Lobby & Deck -->
+        <rect x="312" y="212" width="176" height="80" rx="8" fill="#f7f7f4"/>
+        <rect x="312" y="212" width="176" height="80" rx="8" fill="#ffffff" stroke="#2b2b2b" stroke-width="1"/>
+        <text x="400" y="248" fill="#2b2b2b" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Lobby &amp; Deck</text>
+        <text x="400" y="266" fill="#4a4a4a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Lobby_Viet · Ready</text>
+
+        <!-- State 3: MapSelection (FOCAL) -->
+        <rect x="556" y="212" width="188" height="80" rx="8" fill="#f7f7f4"/>
+        <rect x="556" y="212" width="188" height="80" rx="8" fill="rgba(17,17,17,0.08)" stroke="#111111" stroke-width="1.6"/>
+        <rect x="564" y="220" width="44" height="14" rx="2" fill="#111111"/>
+        <text x="586" y="230" fill="#ffffff" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">HUB</text>
+        <text x="650" y="252" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">MapSelection</text>
+        <text x="650" y="270" fill="#2b2b2b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">30s Timer · Host Picks</text>
+
+        <!-- State 4: Combat / Boss -->
+        <rect x="864" y="96" width="180" height="72" rx="8" fill="#f7f7f4"/>
+        <rect x="864" y="96" width="180" height="72" rx="8" fill="#ffffff" stroke="#2b2b2b" stroke-width="1"/>
+        <text x="954" y="128" fill="#2b2b2b" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Combat / Boss</text>
+        <text x="954" y="146" fill="#4a4a4a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">WaveCombat_Viet</text>
+
+        <!-- State 5: Shop / Pack -->
+        <rect x="864" y="216" width="180" height="72" rx="8" fill="#f7f7f4"/>
+        <rect x="864" y="216" width="180" height="72" rx="8" fill="#ffffff" stroke="#2b2b2b" stroke-width="1"/>
+        <text x="954" y="248" fill="#2b2b2b" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Shop / Pack</text>
+        <text x="954" y="266" fill="#4a4a4a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PackOpening + Deck</text>
+
+        <!-- State 6: Rest / Secret -->
+        <rect x="864" y="336" width="180" height="72" rx="8" fill="#f7f7f4"/>
+        <rect x="864" y="336" width="180" height="72" rx="8" fill="#ffffff" stroke="#2b2b2b" stroke-width="1"/>
+        <text x="954" y="368" fill="#2b2b2b" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Rest / Secret</text>
+        <text x="954" y="386" fill="#4a4a4a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Heal or Host-Resolved</text>
+
+        <!-- State 7: Victory / Defeat -->
+        <rect x="1088" y="216" width="152" height="72" rx="8" fill="#f7f7f4"/>
+        <rect x="1088" y="216" width="152" height="72" rx="8" fill="rgba(43,43,43,0.05)" stroke="#4a4a4a" stroke-width="1"/>
+        <text x="1164" y="248" fill="#2b2b2b" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Victory / Defeat</text>
+        <text x="1164" y="266" fill="#4a4a4a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3s Notice Dialog</text>
+
+        <!-- Editorial callout -->
+        <text x="96" y="568" fill="#4a4a4a" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Note: Any disconnect during an active run triggers a 3s notice and resets combat state back to Lobby_Viet.</text>
+
+        <!-- Bottom legend strip -->
+        <line x1="96" y1="616" x2="1240" y2="616" stroke="rgba(26,26,26,0.12)" stroke-width="1"/>
+        <rect x="96" y="636" width="16" height="12" rx="2" fill="rgba(17,17,17,0.08)" stroke="#111111" stroke-width="1.5"/>
+        <text x="120" y="645" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.08em">FOCAL HUB STATE</text>
+
+        <rect x="268" y="636" width="16" height="12" rx="2" fill="#ffffff" stroke="#2b2b2b" stroke-width="1"/>
+        <text x="292" y="645" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.08em">ACTIVE PHASE</text>
+
+        <line x1="420" y1="642" x2="460" y2="642" stroke="#4a4a4a" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="468" y="645" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.08em">RECOVERY PATH</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
