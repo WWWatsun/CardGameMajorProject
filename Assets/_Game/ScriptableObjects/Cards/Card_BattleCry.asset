@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_battle_cry
   cardName: Battle Cry
-  description: Increase all allies' damage output by 20% for 5s.
-  cardArtwork: {fileID: 0}
+  description: 'Increase all allies damage output by 25% for 6s.'
+  cardArtwork: {fileID: 21300000, guid: 9d25fc1e72b3ded40847e12f63537642, type: 3}
   rarity: 1
   element: 1
   cardType: 1
-  initialCooldown: 2.5
-  castTime: 0.4
+  initialCooldown: 9
+  castTime: 0.2
   targetType: 4
   castRange: 15
   effectRadius: 0

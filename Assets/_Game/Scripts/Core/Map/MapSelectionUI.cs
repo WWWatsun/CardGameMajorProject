@@ -74,6 +74,9 @@ namespace Game.Core.Map
         private float _timerDeadlineUnscaled = 0f;
         private bool _wasMapOpenFromHost = false;
         private string _lastSyncedRoomNodeId = string.Empty;
+        private int _lastResolvedRoomTypeCode = 0;
+        private string _authoritativePackedMapData = string.Empty;
+        private string _lastSyncedPackedMapData = string.Empty;
 
         public bool IsMapOpen => _isMapOpen;
         public Canvas RootCanvas => rootCanvas;
@@ -147,6 +150,15 @@ namespace Game.Core.Map
                 return;
             }
 
+            EnsureInitializedAndSubscribed();
+        }
+
+        public void EnsureInitializedAndSubscribed()
+        {
+            if (Instance == null)
+            {
+                Instance = this;
+            }
             EnsureMapGenerator();
 
             NetworkActionDispatcher.OnMapStateUpdated -= HandleClientMapStateUpdated;
@@ -175,6 +187,7 @@ namespace Game.Core.Map
 
         protected override void OnDisable()
         {
+            HideMapDialog();
             base.OnDisable();
         }
 
@@ -225,24 +238,47 @@ namespace Game.Core.Map
             }
         }
 
-        public void ResetMapSession()
+        private static void DestroyUIObjectSafely(GameObject go)
         {
-            if (scrollViewGO != null) Destroy(scrollViewGO);
+            if (go == null) return;
+            go.SetActive(false);
+            if (Application.isPlaying)
+            {
+                go.transform.SetParent(null, false);
+                Destroy(go);
+            }
+            else
+            {
+                DestroyImmediate(go);
+            }
+        }
+
+        private void ClearBuiltUIObjects()
+        {
+            DestroyUIObjectSafely(scrollViewGO);
             var oldHeader = transform.Find("MapTimerHeader");
-            if (oldHeader != null) Destroy(oldHeader.gameObject);
+            if (oldHeader != null) DestroyUIObjectSafely(oldHeader.gameObject);
             var oldBtn = transform.Find("Btn_EditDeck_Map");
-            if (oldBtn != null) Destroy(oldBtn.gameObject);
-            if (_dialogGO != null) Destroy(_dialogGO);
+            if (oldBtn != null) DestroyUIObjectSafely(oldBtn.gameObject);
+            DestroyUIObjectSafely(_dialogGO);
             _dialogGO = null;
             _timerBannerText = null;
             scrollViewGO = null;
+            nodeRects.Clear();
+            nodeImages.Clear();
+        }
+
+        public void ResetMapSession()
+        {
+            ClearBuiltUIObjects();
             map = null;
             _pendingSelectedNodeId = string.Empty;
             _hasActiveTimerSession = false;
             _wasMapOpenFromHost = false;
             _lastSyncedRoomNodeId = string.Empty;
-            nodeRects.Clear();
-            nodeImages.Clear();
+            _lastResolvedRoomTypeCode = 0;
+            _authoritativePackedMapData = string.Empty;
+            _lastSyncedPackedMapData = string.Empty;
 
             if (mapGenerator != null)
             {
@@ -257,38 +293,43 @@ namespace Game.Core.Map
 
         public void InitializeMapForCombatScene()
         {
-            EnsureMapGenerator();
-
-            if (mapGenerator == null)
-            {
-                Debug.LogWarning("[MapSelectionUI] Waiting for MapGenerator in scene...");
-                return;
-            }
-
-            if (map == null || scrollViewGO == null)
-            {
-                if (IsHostPlayer())
-                {
-                    // Host luôn tạo Seed ngẫu nhiên mới để tạo Map mới hoàn toàn cho mỗi vòng chơi
-                    mapGenerator.Seed = UnityEngine.Random.Range(10000, 999999);
-                }
-
-                if (MapManager.Instance != null)
-                {
-                    MapManager.Instance.ResetProgress();
-                }
-                map = mapGenerator.GenerateMap();
-                BuildUI();
-            }
+            EnsureInitializedAndSubscribed();
 
             if (IsHostPlayer())
             {
+                if (mapGenerator == null)
+                {
+                    Debug.LogWarning("[MapSelectionUI] Waiting for MapGenerator in scene...");
+                    return;
+                }
+
+                if (map == null || scrollViewGO == null)
+                {
+                    // Host luôn tạo Seed ngẫu nhiên mới để tạo Map mới hoàn toàn cho mỗi vòng chơi
+                    mapGenerator.Seed = UnityEngine.Random.Range(10000, 999999);
+
+                    if (MapManager.Instance != null)
+                    {
+                        MapManager.Instance.ResetProgress();
+                    }
+                    map = mapGenerator.GenerateMap();
+                    _authoritativePackedMapData = map != null ? map.SerializeToPackedString() : string.Empty;
+                    BuildUI();
+                }
+
                 OpenMapWithTimer(selectionTimeLimit);
             }
             else
             {
-                // Hiển thị ngay trên Client và yêu cầu trạng thái chuẩn (Seed + Timer) từ Host
-                SetMapVisible(true, selectionTimeLimit);
+                // Client KHÔNG tự sinh map ngẫu nhiên cục bộ; luôn đăng ký nhận & replay cache hoặc yêu cầu Map chuẩn từ Server
+                if (MapManager.Instance != null && map == null)
+                {
+                    MapManager.Instance.ResetProgress();
+                }
+                if (NetworkActionDispatcher.Instance != null && NetworkActionDispatcher.Instance.HasCachedMapState)
+                {
+                    HandleClientMapStateUpdated(NetworkActionDispatcher.Instance.LatestMapState);
+                }
                 NetworkActionDispatcher.Instance?.RequestMapState();
             }
         }
@@ -373,23 +414,25 @@ namespace Game.Core.Map
         /// </summary>
         public void Rebuild()
         {
-            if (scrollViewGO != null) Destroy(scrollViewGO);
-            var oldHeader = transform.Find("MapTimerHeader");
-            if (oldHeader != null) Destroy(oldHeader.gameObject);
-            var oldBtn = transform.Find("Btn_EditDeck_Map");
-            if (oldBtn != null) Destroy(oldBtn.gameObject);
-            if (_dialogGO != null) Destroy(_dialogGO);
-            _dialogGO = null;
-            _timerBannerText = null;
-            scrollViewGO = null;
-            nodeRects.Clear();
-            nodeImages.Clear();
+            ClearBuiltUIObjects();
 
             EnsureMapGenerator();
             if (mapGenerator != null)
             {
                 map = mapGenerator.GenerateMap();
+                if (IsHostPlayer())
+                {
+                    _authoritativePackedMapData = map != null ? map.SerializeToPackedString() : string.Empty;
+                }
             }
+            BuildUI();
+            RefreshNodeVisuals();
+        }
+
+        private void RebuildFromSyncedMap(GameplayMap syncedMap)
+        {
+            ClearBuiltUIObjects();
+            map = syncedMap;
             BuildUI();
             RefreshNodeVisuals();
         }
@@ -855,8 +898,25 @@ namespace Game.Core.Map
             if (_dialogCoroutine != null)
             {
                 StopCoroutine(_dialogCoroutine);
+                _dialogCoroutine = null;
             }
-            _dialogCoroutine = StartCoroutine(HideDialogRoutine(2.5f));
+            if (isActiveAndEnabled)
+            {
+                _dialogCoroutine = StartCoroutine(HideDialogRoutine(2.5f));
+            }
+        }
+
+        private void HideMapDialog()
+        {
+            if (_dialogCoroutine != null)
+            {
+                StopCoroutine(_dialogCoroutine);
+                _dialogCoroutine = null;
+            }
+            if (_dialogGO != null)
+            {
+                _dialogGO.SetActive(false);
+            }
         }
 
         private void ShowHostOnlyDialog()
@@ -937,8 +997,17 @@ namespace Game.Core.Map
             _hasActiveTimerSession = false;
             _wasMapOpenFromHost = false;
             _lastSyncedRoomNodeId = string.Empty;
+            _lastResolvedRoomTypeCode = 0;
+            HideMapDialog();
 
-            Debug.Log($"[MapSelectionUI] Host selected node {node.id} ({node.roomType}) -> advancing to Floor {node.layer + 1}");
+            RoomType effectiveType = node.roomType;
+            if (node.roomType == RoomType.Secret && MapManager.Instance != null)
+            {
+                effectiveType = MapManager.Instance.ResolveSecretOutcome();
+                _lastResolvedRoomTypeCode = (int)effectiveType + 1;
+            }
+
+            Debug.Log($"[MapSelectionUI] Host selected node {node.id} ({node.roomType}, resolved={effectiveType}) -> advancing to Floor {node.layer + 1}");
             if (MapManager.Instance != null)
             {
                 MapManager.Instance.FloorIncrement();
@@ -953,7 +1022,7 @@ namespace Game.Core.Map
                 UIViewManager.Instance.HideView(ViewId);
             }
             BroadcastCurrentMapState();
-            MapManager.Instance.HandleNodeSelection(node);
+            MapManager.Instance?.HandleNodeSelection(node, effectiveType);
         }
 
         private void AutoSelectNextNodeOnTimeout()
@@ -1167,6 +1236,7 @@ namespace Game.Core.Map
         public void SetMapVisible(bool visible, float timer = 30f)
         {
             _isMapOpen = visible;
+            HideMapDialog();
             if (visible && !gameObject.activeSelf)
             {
                 gameObject.SetActive(true);
@@ -1186,7 +1256,14 @@ namespace Game.Core.Map
                 _lastDisplayedSecond = -1;
                 if (map == null || scrollViewGO == null)
                 {
-                    Rebuild();
+                    if (IsHostPlayer())
+                    {
+                        Rebuild();
+                    }
+                    else if (map != null)
+                    {
+                        RebuildFromSyncedMap(map);
+                    }
                 }
             }
 
@@ -1244,13 +1321,20 @@ namespace Game.Core.Map
                 : string.Empty;
             int curFloor = MapManager.Instance != null ? MapManager.Instance.CurrentFloor : 0;
 
+            if (map != null && string.IsNullOrEmpty(_authoritativePackedMapData))
+            {
+                _authoritativePackedMapData = map.SerializeToPackedString();
+            }
+
             NetworkActionDispatcher.Instance?.BroadcastMapState(
                 mapGenerator.Seed,
                 EffectiveBroadcastMapOpen,
                 curNodeId,
                 curFloor,
                 _selectionTimer,
-                _pendingSelectedNodeId
+                _pendingSelectedNodeId,
+                _lastResolvedRoomTypeCode,
+                _authoritativePackedMapData
             );
         }
 
@@ -1271,7 +1355,23 @@ namespace Game.Core.Map
                 mapGenerator = GetComponentInParent<MapGenerator>() ?? FindFirstObjectByType<MapGenerator>();
             }
 
-            if (mapGenerator != null && msg.MapSeed != 0 && (map == null || mapGenerator.Seed != msg.MapSeed))
+            if (!string.IsNullOrEmpty(msg.PackedMapData))
+            {
+                if (map == null || !string.Equals(_lastSyncedPackedMapData, msg.PackedMapData, System.StringComparison.Ordinal))
+                {
+                    var syncedMap = GameplayMap.DeserializeFromPackedString(msg.PackedMapData);
+                    if (syncedMap != null)
+                    {
+                        _lastSyncedPackedMapData = msg.PackedMapData;
+                        if (mapGenerator != null && msg.MapSeed != 0)
+                        {
+                            mapGenerator.Seed = msg.MapSeed;
+                        }
+                        RebuildFromSyncedMap(syncedMap);
+                    }
+                }
+            }
+            else if (mapGenerator != null && msg.MapSeed != 0 && (map == null || mapGenerator.Seed != msg.MapSeed))
             {
                 mapGenerator.Seed = msg.MapSeed;
                 Rebuild();
@@ -1282,6 +1382,11 @@ namespace Game.Core.Map
             RoomNode syncedNode = (map != null && !string.IsNullOrEmpty(msg.CurrentNodeId))
                 ? map.GetNode(msg.CurrentNodeId)
                 : null;
+            RoomType effectiveRoomType = syncedNode != null ? syncedNode.roomType : RoomType.Normal;
+            if (msg.ResolvedRoomTypeCode > 0 && System.Enum.IsDefined(typeof(RoomType), msg.ResolvedRoomTypeCode - 1))
+            {
+                effectiveRoomType = (RoomType)(msg.ResolvedRoomTypeCode - 1);
+            }
 
             if (MapManager.Instance != null && map != null)
             {
@@ -1289,7 +1394,7 @@ namespace Game.Core.Map
                 if (syncedNode != null)
                 {
                     MapManager.Instance.SetNode(syncedNode);
-                    if (isNewNodeId && syncedNode.roomType == RoomType.Rest)
+                    if (isNewNodeId && effectiveRoomType == RoomType.Rest)
                     {
                         MapManager.Instance.StartCoroutine(MapManager.Instance.RestNodeCoroutine());
                     }
@@ -1300,7 +1405,7 @@ namespace Game.Core.Map
                 }
             }
 
-            bool enteredNewCombatRoom = _wasMapOpenFromHost || isNewNodeId;
+            bool enteredNewCombatRoom = _wasMapOpenFromHost || isNewNodeId || _isMapOpen;
 
             _pendingSelectedNodeId = msg.PendingNodeId ?? string.Empty;
             _hasActiveTimerSession = msg.IsMapOpen;
@@ -1340,7 +1445,7 @@ namespace Game.Core.Map
                     return;
                 }
 
-                if (isNewNodeId && syncedNode != null && syncedNode.roomType == RoomType.Shop)
+                if (isNewNodeId && syncedNode != null && effectiveRoomType == RoomType.Shop)
                 {
                     var deckViewShop = Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance != null
                         ? Game.Presentation.UI.ViewSystem.Views.DeckBuilderView.Instance

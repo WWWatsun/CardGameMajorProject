@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using DG.Tweening;
 using Game.Core.Cards;
+using Game.Shared;
 
 namespace Game.DeckBuilder.UI
 {
@@ -42,6 +43,8 @@ namespace Game.DeckBuilder.UI
         private Tween _scaleTween;
         private Tween _fadeTween;
         private bool _built;
+        private readonly CardDragSway _dragSway = new CardDragSway();
+        private bool _syncSwayOnNextPosition;
 
         public RectTransform RectTransform => _rectTransform != null ? _rectTransform : (_rectTransform = GetComponent<RectTransform>());
 
@@ -77,6 +80,9 @@ namespace Game.DeckBuilder.UI
             KillTweens();
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
+            RectTransform.localRotation = Quaternion.identity;
+            _dragSway.Reset(0f);
+            _syncSwayOnNextPosition = true;
 
             if (_thumbnailInstance != null)
             {
@@ -106,6 +112,19 @@ namespace Game.DeckBuilder.UI
         public void SetAnchoredPosition(Vector2 anchoredPosition)
         {
             RectTransform.anchoredPosition = anchoredPosition;
+            if (_syncSwayOnNextPosition)
+            {
+                _dragSway.SyncPosition(anchoredPosition);
+                _syncSwayOnNextPosition = false;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!gameObject.activeInHierarchy || _syncSwayOnNextPosition) return;
+
+            float angle = _dragSway.Step(RectTransform.anchoredPosition, Time.unscaledDeltaTime);
+            RectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
 
         public void SetActionState(GhostActionState state, string badgeLabel)
@@ -144,6 +163,12 @@ namespace Game.DeckBuilder.UI
         public void Hide()
         {
             KillTweens();
+            _dragSway.Reset(0f);
+            _syncSwayOnNextPosition = false;
+            if (_rectTransform != null)
+            {
+                _rectTransform.localRotation = Quaternion.identity;
+            }
             gameObject.SetActive(false);
         }
 

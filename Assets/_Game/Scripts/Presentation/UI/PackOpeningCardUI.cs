@@ -19,6 +19,7 @@ namespace Game.Presentation.UI
         [Header("Card Faces")]
         [SerializeField] private GameObject cardBack;
         [SerializeField] private CardDisplayUI cardFront;
+        [SerializeField] private CardDisplayUI cardFrontPrefab;
         [SerializeField] private Image rarityGlowImage;
 
         [Header("Acquisition Status")]
@@ -57,6 +58,7 @@ namespace Game.Presentation.UI
         private void Awake()
         {
             _rectTransform = GetComponent<RectTransform>();
+            EnsureCardFront();
         }
 
         private void OnDestroy()
@@ -81,6 +83,7 @@ namespace Game.Presentation.UI
             _isRevealed = false;
             _isAnimating = false;
 
+            EnsureCardFront();
             if (cardFront != null)
             {
                 cardFront.SetCardData(_cardData);
@@ -254,6 +257,32 @@ namespace Game.Presentation.UI
             }
         }
 
+        private void EnsureCardFront()
+        {
+            if (cardFront == null)
+            {
+                cardFront = GetComponentInChildren<CardDisplayUI>(true);
+            }
+
+            if (cardFront == null && cardFrontPrefab != null)
+            {
+                cardFront = Instantiate(cardFrontPrefab, transform);
+                cardFront.name = "CardFront";
+                var frontRt = cardFront.RectTransform;
+                frontRt.anchorMin = Vector2.zero;
+                frontRt.anchorMax = Vector2.one;
+                frontRt.offsetMin = Vector2.zero;
+                frontRt.offsetMax = Vector2.zero;
+                frontRt.localScale = Vector3.one;
+                cardFront.gameObject.SetActive(false);
+            }
+
+            if (cardFront != null && cardFront.TryGetComponent<CardVisualUI>(out var combatVisual))
+            {
+                combatVisual.enabled = false;
+            }
+        }
+
         private void EnsureAcquisitionBadge()
         {
             if (acquisitionBadge != null) return;
@@ -271,10 +300,10 @@ namespace Game.Presentation.UI
             var badgeObj = new GameObject("AcquisitionBadge", typeof(RectTransform), typeof(Image));
             badgeObj.transform.SetParent(targetParent, false);
             var rt = badgeObj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(8f, -8f);
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 8f);
             rt.sizeDelta = new Vector2(78f, 26f);
 
             acquisitionBadgeBg = badgeObj.GetComponent<Image>();

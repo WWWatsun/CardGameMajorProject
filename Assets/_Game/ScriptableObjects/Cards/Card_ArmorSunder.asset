@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_armor_sunder
   cardName: Armor Sunder
-  description: Deal 20 damage and inflict 2 stacks of Break (Break increases incoming
-    damage by 20% per stack for 5s).
-  cardArtwork: {fileID: 0}
-  rarity: 1
+  description: Deal 36 damage, 22 Break gauge damage, and inflict 2 stacks of Break for 6s.
+  cardArtwork: {fileID: 21300000, guid: 486b036771ccb4f43a64a4466b48e4d1, type: 3}
+  rarity: 2
   element: 0
   cardType: 0
-  initialCooldown: 2
-  castTime: 0.3
+  initialCooldown: 7.5
+  castTime: 0.25
   targetType: 1
   castRange: 4
   effectRadius: 0

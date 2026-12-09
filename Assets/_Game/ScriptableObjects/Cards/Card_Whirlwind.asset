@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_whirlwind
   cardName: Whirlwind
-  description: Strike all active enemies for 35 damage.
+  description: Strike all active enemies for 125 damage (18 Break).
   cardArtwork: {fileID: 0}
   rarity: 2
   element: 4
   cardType: 0
-  initialCooldown: 3.8
-  castTime: 0.6
+  initialCooldown: 15
+  castTime: 0.45
   targetType: 2
   castRange: 8
   effectRadius: 6

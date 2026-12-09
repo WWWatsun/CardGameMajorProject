@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_venom_dart
   cardName: Venom Dart
-  description: Inflict Poison dealing 7 damage per second for 6s, reducing enemy
-    damage output by 10%.
+  description: 'Inflict Poison (6 chip damage per second for 6s) and 15% Weakness for 6s.'
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 6
   cardType: 0
-  initialCooldown: 1
-  castTime: 0.2
+  initialCooldown: 4
+  castTime: 0.15
   targetType: 1
   castRange: 12
   effectRadius: 0

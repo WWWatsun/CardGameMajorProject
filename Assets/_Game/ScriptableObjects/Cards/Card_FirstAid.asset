@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_first_aid
   cardName: First Aid
-  description: Restore 30 HP to target ally.
+  description: Restore 24 HP to target ally.
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 5
   cardType: 1
-  initialCooldown: 1.5
-  castTime: 0.3
+  initialCooldown: 4.5
+  castTime: 0.2
   targetType: 3
   castRange: 15
   effectRadius: 0

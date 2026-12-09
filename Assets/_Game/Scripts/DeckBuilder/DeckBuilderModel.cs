@@ -99,11 +99,6 @@ namespace Game.DeckBuilder
                 return false;
             }
 
-            if (Leader == null && SelectedDeckHolder.SelectedLeader != null)
-            {
-                Leader = SelectedDeckHolder.SelectedLeader;
-            }
-
             if (Leader == null)
             {
                 failureReason = "Pick a Leader card first before adding cards.";
@@ -334,11 +329,6 @@ namespace Game.DeckBuilder
 
         public string GetValidationStatus(out bool isComplete)
         {
-            if (Leader == null && SelectedDeckHolder.SelectedLeader != null)
-            {
-                Leader = SelectedDeckHolder.SelectedLeader;
-            }
-
             if (Leader == null)
             {
                 isComplete = false;

@@ -98,6 +98,16 @@ namespace Game.Gameplay.Combat.Visuals
             }
         }
 
+        public void SetAnimatorController(RuntimeAnimatorController controller)
+        {
+            if (controller == null) return;
+            if (visualAnimator == null) visualAnimator = GetComponentInChildren<EntityVisualAnimator>();
+            if (visualAnimator != null)
+            {
+                visualAnimator.SetAnimatorController(controller);
+            }
+        }
+
         /// <summary>
         /// Kích hoạt hoạt ảnh tung chiêu khi đồng đội chơi một lá bài lên Boss hoặc mục tiêu.
         /// </summary>
@@ -106,6 +116,17 @@ namespace Game.Gameplay.Combat.Visuals
             if (visualAnimator != null)
             {
                 visualAnimator.PlayCardCastAnimation(card, target);
+            }
+        }
+
+        /// <summary>
+        /// Kích hoạt hoạt ảnh tung chiêu từ CardDataSO (phục vụ đồng bộ Defend / Attack combo cho Remote Player).
+        /// </summary>
+        public void TriggerCardCast(CardDataSO cardData, ICombatEntity target)
+        {
+            if (visualAnimator != null)
+            {
+                visualAnimator.PlayCardCastAnimation(cardData, target);
             }
         }
 

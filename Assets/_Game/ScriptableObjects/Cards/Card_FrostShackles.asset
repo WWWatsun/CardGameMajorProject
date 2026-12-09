@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_frost_shackles
   cardName: Frost Shackles
-  description: Apply Slow to target enemy (reduces action and movement speed by 40%
-    for 4s).
-  cardArtwork: {fileID: 0}
+  description: 'Slow target enemy by 35% for 5s, delaying their attack cadence.'
+  cardArtwork: {fileID: 21300000, guid: bd8ffaeae4d462a4d8156f1dd134a270, type: 3}
   rarity: 0
   element: 2
   cardType: 1
-  initialCooldown: 1.5
-  castTime: 0.3
+  initialCooldown: 5
+  castTime: 0.2
   targetType: 1
   castRange: 12
   effectRadius: 0

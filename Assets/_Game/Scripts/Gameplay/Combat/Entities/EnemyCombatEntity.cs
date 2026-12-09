@@ -98,7 +98,8 @@ namespace Game.Gameplay.Combat.Entities
                 spawnPosition,
                 data != null ? data.EnemyArtwork : null,
                 data != null ? data.TintColor : Color.white,
-                data != null ? data.VisualScale : 1f);
+                data != null ? data.VisualScale : 1f,
+                data != null ? data.AnimatorController : null);
         }
 
         public void Initialize(BossesSO data, string id, Vector3 spawnPosition)
@@ -137,10 +138,16 @@ namespace Game.Gameplay.Combat.Entities
                 spawnPosition,
                 data != null ? data.BossArtwork : null,
                 data != null ? data.TintColor : Color.white,
-                data != null ? data.VisualScale : 1.6f);
+                data != null ? data.VisualScale : 1.6f,
+                data != null ? data.AnimatorController : null);
         }
 
-        private void FinishInitialization(Vector3 spawnPosition, Sprite artwork, Color tint, float scale)
+        private void FinishInitialization(
+            Vector3 spawnPosition,
+            Sprite artwork,
+            Color tint,
+            float scale,
+            RuntimeAnimatorController animatorController = null)
         {
             transform.position = spawnPosition;
             _attackTimer = attackInterval;
@@ -155,6 +162,10 @@ namespace Game.Gameplay.Combat.Entities
             if (visualAnimator != null)
             {
                 visualAnimator.SetBaseColor(tint);
+                if (animatorController != null)
+                {
+                    visualAnimator.SetAnimatorController(animatorController);
+                }
             }
             else if (spriteRenderer != null)
             {

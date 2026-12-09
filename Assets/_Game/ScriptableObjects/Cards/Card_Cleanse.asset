@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_cleanse
   cardName: Cleanse
-  description: Clear all negative status effects from target ally and grant 15 Shield.
+  description: Snap-cleanse harmful debuffs from target ally and grant 12 Shield for 5s.
   cardArtwork: {fileID: 0}
   rarity: 0
   element: 5
   cardType: 1
-  initialCooldown: 1
-  castTime: 0.2
+  initialCooldown: 2.5
+  castTime: 0.1
   targetType: 3
   castRange: 15
   effectRadius: 0

@@ -20,7 +20,7 @@ MonoBehaviour:
   rarity: 4
   element: 1
   cardType: 0
-  initialCooldown: 0
+  initialCooldown: 15
   castTime: 1
   targetType: 2
   castRange: 18

@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ebf4b9520e875d1439588569d6028219, type: 3}
   m_Name: Effect_SpiritWolf_Summon
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.Effects.SummonEffectSO
-  baseValue: 10
+  baseValue: 18
   summonPrefab: {fileID: 0}
   duration: 20

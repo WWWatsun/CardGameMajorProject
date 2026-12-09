@@ -6,6 +6,7 @@ using UnityEngine.EventSystems;
 using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
+using Game.Presentation.UI;
 
 namespace Game.DeckBuilder.UI
 {
@@ -36,6 +37,7 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private GameObject cardsScrollView;
         [SerializeField] private Transform cardsGridContainer;
         [SerializeField] private DeckBuilderCardThumbnailUI cardThumbnailPrefab;
+        [SerializeField] private CardDisplayUI cardVisualPrefab;
 
         [Header("Shared Header & Filters")]
         [SerializeField] private TextMeshProUGUI headerCountText;
@@ -79,6 +81,47 @@ namespace Game.DeckBuilder.UI
 
         public bool CanSelectLeader { get; set; } = true;
         public bool UseRunInventoryLimits { get; set; } = true;
+        public bool ShowOnlyOwnedLeaders { get; set; } = false;
+        public Func<LeaderCardSO, bool> LeaderOwnershipPredicate { get; set; }
+
+        public bool IsLeaderOwned(LeaderCardSO leader)
+        {
+            if (leader == null) return false;
+            if (LeaderOwnershipPredicate != null)
+            {
+                return LeaderOwnershipPredicate(leader);
+            }
+
+            if (!string.IsNullOrEmpty(leader.LeaderId))
+            {
+                return Game.Core.Inventory.PlayerInventoryManager.IsLeaderOwned(leader.LeaderId);
+            }
+
+            for (int idx = 0; idx < 4; idx++)
+            {
+                var pre = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(idx);
+                if (pre != null && pre.LeaderCard == leader)
+                {
+                    return Game.Core.Deck.SelectedDeckHolder.IsLeaderUnlocked(idx);
+                }
+            }
+
+            return false;
+        }
+
+        public List<LeaderCardSO> GetVisibleLeaders()
+        {
+            var result = new List<LeaderCardSO>();
+            for (int i = 0; i < _leaderPool.Count; i++)
+            {
+                var cardUI = _leaderPool[i];
+                if (cardUI != null && cardUI.gameObject.activeSelf && cardUI.Leader != null)
+                {
+                    result.Add(cardUI.Leader);
+                }
+            }
+            return result;
+        }
 
         private void Awake()
         {
@@ -169,6 +212,13 @@ namespace Game.DeckBuilder.UI
                 var leader = cardUI != null ? cardUI.Leader : null;
                 if (leader == null) continue;
 
+                bool isOwned = IsLeaderOwned(leader);
+                if (ShowOnlyOwnedLeaders && !isOwned)
+                {
+                    cardUI.gameObject.SetActive(false);
+                    continue;
+                }
+
                 bool matches = string.IsNullOrEmpty(_searchQuery) ||
                                (leader.LeaderName != null && leader.LeaderName.IndexOf(_searchQuery, StringComparison.OrdinalIgnoreCase) >= 0) ||
                                CardColorUtility.GetElementDisplayName(leader.PrimaryElement).IndexOf(_searchQuery, StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -178,19 +228,7 @@ namespace Game.DeckBuilder.UI
                 if (matches)
                 {
                     cardUI.SetSelected(false);
-                    bool locked = false;
-                    if (!UseRunInventoryLimits)
-                    {
-                        for (int idx = 0; idx < 4; idx++)
-                        {
-                            var pre = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(idx);
-                            if (pre != null && pre.LeaderCard == leader)
-                            {
-                                locked = !Game.Core.Deck.SelectedDeckHolder.IsLeaderUnlocked(idx);
-                                break;
-                            }
-                        }
-                    }
+                    bool locked = !ShowOnlyOwnedLeaders && !UseRunInventoryLimits && !isOwned;
                     cardUI.SetLocked(locked);
                     visibleCount++;
                 }
@@ -198,12 +236,16 @@ namespace Game.DeckBuilder.UI
 
             if (headerCountText != null)
             {
-                headerCountText.text = $"STEP 1: PICK A LEADER ({visibleCount} / {_leaderPool.Count})";
+                headerCountText.text = ShowOnlyOwnedLeaders
+                    ? $"CHỌN THỦ LĨNH SỞ HỮU ({visibleCount})"
+                    : $"STEP 1: PICK A LEADER ({visibleCount} / {_leaderPool.Count})";
             }
 
             if (emptyStateText != null)
             {
-                emptyStateText.text = "No leaders match your search.";
+                emptyStateText.text = ShowOnlyOwnedLeaders
+                    ? "Bạn chưa sở hữu Thủ lĩnh nào phù hợp."
+                    : "No leaders match your search.";
                 emptyStateText.gameObject.SetActive(visibleCount == 0);
             }
         }
@@ -272,7 +314,7 @@ namespace Game.DeckBuilder.UI
 
                     CardPackAcquisitionStatus acqStatus = CardPackAcquisitionStatus.None;
                     int copiesGained = 0;
-                    var invForBadge = Game.Core.Deck.PlayerRunInventory.ExistingInstance;
+                    var invForBadge = UseRunInventoryLimits ? Game.Core.Deck.PlayerRunInventory.ExistingInstance : null;
                     if (invForBadge != null)
                     {
                         acqStatus = invForBadge.GetLastSessionCardStatus(card);
@@ -292,11 +334,12 @@ namespace Game.DeckBuilder.UI
             }
 
             int lastPackCardsCount = 0;
-            if (Game.Core.Deck.PlayerRunInventory.Instance != null)
+            var runInvSummary = UseRunInventoryLimits ? Game.Core.Deck.PlayerRunInventory.ExistingInstance : null;
+            if (runInvSummary != null)
             {
                 for (int i = 0; i < _workingCards.Count; i++)
                 {
-                    if (_workingCards[i]?.Card != null && Game.Core.Deck.PlayerRunInventory.Instance.GetLastSessionCardStatus(_workingCards[i].Card) != CardPackAcquisitionStatus.None)
+                    if (_workingCards[i]?.Card != null && runInvSummary.GetLastSessionCardStatus(_workingCards[i].Card) != CardPackAcquisitionStatus.None)
                     {
                         lastPackCardsCount++;
                     }
@@ -404,23 +447,14 @@ namespace Game.DeckBuilder.UI
                 }
             }
 
-            if (_database.AllCards != null && cardThumbnailPrefab != null && cardsGridContainer != null)
+            if (_database.AllCards != null && (cardThumbnailPrefab != null || cardVisualPrefab != null) && cardsGridContainer != null)
             {
                 for (int i = 0; i < _database.AllCards.Count; i++)
                 {
                     var card = _database.AllCards[i];
                     if (card == null) continue;
 
-                    var thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
-                    thumb.Setup(card);
-                    thumb.OnLeftClicked += HandleCardLeftClicked;
-                    thumb.OnRightClicked += HandleCardRightClicked;
-                    thumb.OnHovered += HandleCardHovered;
-                    thumb.OnUnhovered += HandleCardUnhovered;
-                    thumb.OnDragStarted += HandleThumbDragStarted;
-                    thumb.OnDragging += HandleThumbDragging;
-                    thumb.OnDragEnded += HandleThumbDragEnded;
-                    _cardPool.Add(thumb);
+                    CreateThumbnailInstance(card);
                 }
             }
 
@@ -461,20 +495,38 @@ namespace Game.DeckBuilder.UI
                     }
                 }
 
-                if (!alreadyInPool && cardThumbnailPrefab != null && cardsGridContainer != null)
+                if (!alreadyInPool && (cardThumbnailPrefab != null || cardVisualPrefab != null) && cardsGridContainer != null)
                 {
-                    var thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
-                    thumb.Setup(card);
-                    thumb.OnLeftClicked += HandleCardLeftClicked;
-                    thumb.OnRightClicked += HandleCardRightClicked;
-                    thumb.OnHovered += HandleCardHovered;
-                    thumb.OnUnhovered += HandleCardUnhovered;
-                    thumb.OnDragStarted += HandleThumbDragStarted;
-                    thumb.OnDragging += HandleThumbDragging;
-                    thumb.OnDragEnded += HandleThumbDragEnded;
-                    _cardPool.Add(thumb);
+                    CreateThumbnailInstance(card);
                 }
             }
+        }
+
+        private DeckBuilderCardThumbnailUI CreateThumbnailInstance(CardDataSO card)
+        {
+            DeckBuilderCardThumbnailUI thumb = null;
+            if (cardThumbnailPrefab != null)
+            {
+                thumb = Instantiate(cardThumbnailPrefab, cardsGridContainer);
+            }
+            else if (cardVisualPrefab != null)
+            {
+                CardDisplayUI display = Instantiate(cardVisualPrefab, cardsGridContainer);
+                thumb = display.GetComponent<DeckBuilderCardThumbnailUI>() ?? display.gameObject.AddComponent<DeckBuilderCardThumbnailUI>();
+            }
+
+            if (thumb == null) return null;
+
+            thumb.Setup(card);
+            thumb.OnLeftClicked += HandleCardLeftClicked;
+            thumb.OnRightClicked += HandleCardRightClicked;
+            thumb.OnHovered += HandleCardHovered;
+            thumb.OnUnhovered += HandleCardUnhovered;
+            thumb.OnDragStarted += HandleThumbDragStarted;
+            thumb.OnDragging += HandleThumbDragging;
+            thumb.OnDragEnded += HandleThumbDragEnded;
+            _cardPool.Add(thumb);
+            return thumb;
         }
 
         private void ClearPools()

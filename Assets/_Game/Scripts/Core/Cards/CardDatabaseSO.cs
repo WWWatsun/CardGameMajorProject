@@ -58,6 +58,36 @@ namespace Game.Core.Cards
             return _cardCache.TryGetValue(cardId, out card);
         }
 
+        public bool TryGetCardByName(string cardName, out CardDataSO card)
+        {
+            if (string.IsNullOrEmpty(cardName))
+            {
+                card = null;
+                return false;
+            }
+
+            if (TryGetCard(cardName, out card))
+            {
+                return true;
+            }
+
+            if (allCards != null)
+            {
+                for (int i = 0; i < allCards.Count; i++)
+                {
+                    var candidate = allCards[i];
+                    if (candidate != null && string.Equals(candidate.CardName, cardName, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        card = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            card = null;
+            return false;
+        }
+
         public bool TryGetLeader(string leaderId, out LeaderCardSO leader)
         {
             if (!_isInitialized)

@@ -14,13 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_overwhelming_dread
   cardName: Overwhelming Dread
-  description: Apply 1 stack of Break and 1 stack of Weakness to all active enemies.
+  description: 'Apply 1 stack of Break and 25% Weakness to all active enemies for 7s.'
   cardArtwork: {fileID: 0}
   rarity: 2
   element: 6
   cardType: 1
-  initialCooldown: 3
-  castTime: 0.5
+  initialCooldown: 12
+  castTime: 0.35
   targetType: 2
   castRange: 15
   effectRadius: 0

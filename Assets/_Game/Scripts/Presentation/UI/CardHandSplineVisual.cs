@@ -10,6 +10,7 @@ using Game.Core.Interfaces;
 using Game.Gameplay.Combat;
 using Game.Gameplay.Combat.Entities;
 using Game.Presentation.Visuals;
+using Game.Shared;
 
 namespace Game.Presentation.UI
 {
@@ -84,6 +85,9 @@ namespace Game.Presentation.UI
         [SerializeField] private float playAnimationDuration = 0.35f;
         [SerializeField] private Ease fanEase = Ease.OutCubic;
         [SerializeField] private Ease drawEase = Ease.OutBack;
+
+        [Header("Drag Sway Settings")]
+        [SerializeField] private CardDragSway dragSway = new CardDragSway();
 
         // Runtime State
         private SplineContainer _splineContainer;
@@ -176,6 +180,15 @@ namespace Game.Presentation.UI
                 _handCanvasGroup.alpha = targetAlpha;
                 _handCanvasGroup.blocksRaycasts = !hasActiveScreenView;
                 _handCanvasGroup.interactable = !hasActiveScreenView;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_draggedCard != null)
+            {
+                float angle = dragSway.Step(_draggedCard.RectTransform.localPosition, Time.deltaTime);
+                _draggedCard.RectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
             }
         }
 
@@ -713,6 +726,7 @@ namespace Game.Presentation.UI
                 out Vector2 localPoint);
 
             _dragStartLocalPos = localPoint;
+            dragSway.Begin(card.RectTransform.localPosition, card.RectTransform.localEulerAngles.z);
         }
 
         public void OnCardDrag(CardVisualUI card, PointerEventData eventData)
@@ -726,12 +740,6 @@ namespace Game.Presentation.UI
                 out Vector2 localPoint);
 
             card.RectTransform.localPosition = localPoint;
-
-            // Straighten rotation while dragging
-            card.RectTransform.localRotation = Quaternion.Lerp(
-                card.RectTransform.localRotation,
-                Quaternion.identity,
-                Time.deltaTime * 15f);
 
             // 2D World Raycasting to detect hovered combat entities (Player, Boss)
             Ray ray = Camera.main != null ? Camera.main.ScreenPointToRay(eventData.position) : default;

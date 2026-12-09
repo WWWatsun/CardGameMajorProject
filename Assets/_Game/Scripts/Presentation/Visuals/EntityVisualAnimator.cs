@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using DG.Tweening;
 using Game.Core.Cards;
+using Game.Core.Cards.Effects;
 using Game.Core.Combat;
 using Game.Core.Interfaces;
 using Game.Gameplay.Combat;
@@ -10,14 +13,38 @@ using Game.Presentation.UI;
 namespace Game.Presentation.Visuals
 {
     /// <summary>
-    /// Handles procedural DOTween animations for 2D World entities (Player, Boss).
-    /// Built for clean transition: if an Animator component is attached in the future,
-    /// it triggers Animator parameters instead of / in addition to DOTween animations.
+    /// Handles 2D entity visual animations (Animator + procedural DOTween fallback).
+    /// Supports shared AnimatorController + per-character AnimatorOverrideController with states:
+    /// Idle, Attack1, Attack2, Attack3, Hurt, Defend, Death, plus persistent state parameters
+    /// (IsDead, IsDefending, IsBroken).
     /// </summary>
     public class EntityVisualAnimator : MonoBehaviour
     {
-        [Header("Animator Support (Future Replacement)")]
-        [Tooltip("Optional Animator component. If assigned, triggers will be forwarded here.")]
+        public static readonly int IdleStateHash = Animator.StringToHash("Idle");
+        public static readonly int Attack1TriggerHash = Animator.StringToHash("Attack1");
+        public static readonly int Attack2TriggerHash = Animator.StringToHash("Attack2");
+        public static readonly int Attack3TriggerHash = Animator.StringToHash("Attack3");
+        public static readonly int HurtTriggerHash = Animator.StringToHash("Hurt");
+        public static readonly int DefendTriggerHash = Animator.StringToHash("Defend");
+        public static readonly int IsDefendingBoolHash = Animator.StringToHash("IsDefending");
+        public static readonly int IsDeadBoolHash = Animator.StringToHash("IsDead");
+        public static readonly int IsBrokenBoolHash = Animator.StringToHash("IsBroken");
+
+        private static readonly int[] AttackComboTriggerHashes =
+        {
+            Attack1TriggerHash,
+            Attack2TriggerHash,
+            Attack3TriggerHash
+        };
+
+        // Legacy fallback parameter hashes for older controllers
+        private static readonly int LegacyAttackTriggerHash = Animator.StringToHash("Attack");
+        private static readonly int LegacyHitTriggerHash = Animator.StringToHash("Hit");
+        private static readonly int LegacyDieTriggerHash = Animator.StringToHash("Die");
+        private static readonly int LegacyCastSpellTriggerHash = Animator.StringToHash("CastSpell");
+
+        [Header("Animator Support")]
+        [Tooltip("Animator component driving sprite frame clips (typically using an AnimatorOverrideController per character).")]
         [SerializeField] private Animator animator;
         [Tooltip("If true, also plays procedural DOTween movement/squash even when Animator is present.")]
         [SerializeField] private bool useProceduralTweenWithAnimator = false;
@@ -29,6 +56,7 @@ namespace Game.Presentation.Visuals
         [SerializeField] private float lungeDistance = 0.8f;
         [SerializeField] private float castDuration = 0.35f;
         [SerializeField] private Color hitColor = new Color(1f, 0.3f, 0.3f, 1f);
+        [SerializeField] private Color defendColor = new Color(0.35f, 0.80f, 1f, 1f);
 
         [Header("Damage Popup")]
         [SerializeField] private DamagePopup damagePopupPrefab;
@@ -41,15 +69,48 @@ namespace Game.Presentation.Visuals
         private Color _initialColor;
 
         private CombatEntityBase _combatEntity;
+        private PlayerDeckController _boundDeckController;
         private Tween _colorTween;
         private bool _isPlayingCastTween = false;
+        private bool _isPlayingHitTween = false;
         private float _lastCastAnimTime = -10f;
+        private int _attackComboIndex = 0;
+        private bool _isDead = false;
+        private bool _isBroken = false;
         private int _lastKnownHp;
         private int _lastKnownShield;
+
+        private RuntimeAnimatorController _cachedController;
+        private readonly HashSet<int> _supportedParameters = new HashSet<int>();
+
         private bool HasValidAnimator => animator != null && animator.runtimeAnimatorController != null;
 
+        public int CurrentAttackComboStep => (_attackComboIndex % AttackComboTriggerHashes.Length) + 1;
         public bool RecentlyPlayedCastAnimation(float windowSeconds = 0.25f) => (Time.unscaledTime - _lastCastAnimTime) <= windowSeconds;
         public void SetBaseLocalPosition(Vector3 localPos) { _initialLocalPosition = localPos; }
+        public void ResetAttackCombo() { _attackComboIndex = 0; }
+
+        /// <summary>
+        /// Assigns a character-specific RuntimeAnimatorController (typically an AnimatorOverrideController)
+        /// and syncs all persistent state parameters to match the bound CombatEntityBase.
+        /// </summary>
+        public void SetAnimatorController(RuntimeAnimatorController controller)
+        {
+            if (controller == null) return;
+            if (animator == null)
+            {
+                animator = GetComponentInChildren<Animator>();
+            }
+            if (animator == null) return;
+
+            if (animator.runtimeAnimatorController != controller)
+            {
+                animator.runtimeAnimatorController = controller;
+            }
+
+            RebuildAnimatorParameterCache(force: true);
+            SyncPersistentAnimatorState();
+        }
 
         private void Awake()
         {
@@ -77,11 +138,23 @@ namespace Game.Presentation.Visuals
             {
                 animator = GetComponentInChildren<Animator>();
             }
+
+            RebuildAnimatorParameterCache(force: true);
         }
 
         private void Start()
         {
             HookEntityEvents();
+            SyncPersistentAnimatorState();
+        }
+
+        private void OnEnable()
+        {
+            if (HasValidAnimator && _supportedParameters.Count == 0)
+            {
+                RebuildAnimatorParameterCache(force: true);
+                SyncPersistentAnimatorState();
+            }
         }
 
         private void OnDestroy()
@@ -98,6 +171,7 @@ namespace Game.Presentation.Visuals
             {
                 HookEntityEvents();
             }
+            SyncPersistentAnimatorState();
         }
 
         private void HookEntityEvents()
@@ -110,15 +184,16 @@ namespace Game.Presentation.Visuals
                 _combatEntity.OnShieldChanged += HandleShieldChanged;
                 _combatEntity.OnDamageTaken += HandleDamageTaken;
                 _combatEntity.OnDeath += HandleDeath;
+                _combatEntity.OnStatusChanged += HandleStatusChanged;
             }
 
             // Only hook Card Played if this entity is the local PlayerCombatEntity (not a RemotePlayerCombatVisual clone)
             if (_combatEntity != null && _combatEntity is PlayerCombatEntity && _combatEntity.GetComponent<Game.Gameplay.Combat.Visuals.RemotePlayerCombatVisual>() == null)
             {
-                var deckController = _combatEntity.GetComponent<PlayerDeckController>() ?? FindFirstObjectByType<PlayerDeckController>();
-                if (deckController != null)
+                _boundDeckController = _combatEntity.GetComponent<PlayerDeckController>() ?? FindFirstObjectByType<PlayerDeckController>();
+                if (_boundDeckController != null)
                 {
-                    deckController.OnCardPlayed += HandleCardPlayed;
+                    _boundDeckController.OnCardPlayed += HandleCardPlayed;
                 }
             }
 
@@ -148,12 +223,13 @@ namespace Game.Presentation.Visuals
                 _combatEntity.OnShieldChanged -= HandleShieldChanged;
                 _combatEntity.OnDamageTaken -= HandleDamageTaken;
                 _combatEntity.OnDeath -= HandleDeath;
+                _combatEntity.OnStatusChanged -= HandleStatusChanged;
             }
 
-            var deckController = FindFirstObjectByType<PlayerDeckController>();
-            if (deckController != null)
+            if (_boundDeckController != null)
             {
-                deckController.OnCardPlayed -= HandleCardPlayed;
+                _boundDeckController.OnCardPlayed -= HandleCardPlayed;
+                _boundDeckController = null;
             }
 
             if (_combatEntity != null && _combatEntity is BossCombatEntity boss)
@@ -171,6 +247,138 @@ namespace Game.Presentation.Visuals
                 enemy.OnBreakRecovered -= HandleBossBreakRecovered;
             }
         }
+
+        #region Animator State & Parameter Helpers
+
+        private void RebuildAnimatorParameterCache(bool force = false)
+        {
+            if (animator == null)
+            {
+                _cachedController = null;
+                _supportedParameters.Clear();
+                return;
+            }
+
+            if (!force && _cachedController == animator.runtimeAnimatorController)
+            {
+                return;
+            }
+
+            if (animator.runtimeAnimatorController == null)
+            {
+                _cachedController = null;
+                _supportedParameters.Clear();
+                return;
+            }
+
+            if (!animator.isInitialized)
+            {
+                if (!gameObject.activeInHierarchy)
+                {
+                    // Defer parameter caching until OnEnable when the GameObject becomes active
+                    _cachedController = null;
+                    _supportedParameters.Clear();
+                    return;
+                }
+
+                // Force parameter metadata initialization if Animator has just received a controller
+                animator.Rebind();
+            }
+
+            _cachedController = animator.runtimeAnimatorController;
+            _supportedParameters.Clear();
+
+            var parameters = animator.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                _supportedParameters.Add(parameters[i].nameHash);
+            }
+        }
+
+        private bool HasAnimatorParameter(int nameHash)
+        {
+            if (!HasValidAnimator) return false;
+            RebuildAnimatorParameterCache();
+            return _supportedParameters.Contains(nameHash);
+        }
+
+        private void SetAnimatorBoolSafe(int nameHash, bool value)
+        {
+            if (HasAnimatorParameter(nameHash))
+            {
+                animator.SetBool(nameHash, value);
+            }
+        }
+
+        private void ResetAllActionTriggers()
+        {
+            if (!HasValidAnimator) return;
+            RebuildAnimatorParameterCache();
+
+            ResetTriggerIfPresent(Attack1TriggerHash);
+            ResetTriggerIfPresent(Attack2TriggerHash);
+            ResetTriggerIfPresent(Attack3TriggerHash);
+            ResetTriggerIfPresent(HurtTriggerHash);
+            ResetTriggerIfPresent(DefendTriggerHash);
+            ResetTriggerIfPresent(LegacyAttackTriggerHash);
+            ResetTriggerIfPresent(LegacyHitTriggerHash);
+            ResetTriggerIfPresent(LegacyDieTriggerHash);
+            ResetTriggerIfPresent(LegacyCastSpellTriggerHash);
+        }
+
+        private void ResetTriggerIfPresent(int triggerHash)
+        {
+            if (_supportedParameters.Contains(triggerHash))
+            {
+                animator.ResetTrigger(triggerHash);
+            }
+        }
+
+        private bool TryTriggerAction(int triggerHash)
+        {
+            if (!HasAnimatorParameter(triggerHash)) return false;
+
+            // Clear any queued one-shot triggers so rapid actions never fire delayed leftovers
+            ResetAllActionTriggers();
+            animator.SetTrigger(triggerHash);
+            return true;
+        }
+
+        private void SyncPersistentAnimatorState()
+        {
+            if (_combatEntity != null)
+            {
+                _isDead = !_combatEntity.IsAlive;
+                if (_combatEntity is BossCombatEntity boss)
+                {
+                    _isBroken = boss.IsBroken;
+                }
+                else if (_combatEntity is EnemyCombatEntity enemy)
+                {
+                    _isBroken = enemy.IsBroken;
+                }
+            }
+
+            if (!HasValidAnimator) return;
+
+            SetAnimatorBoolSafe(IsDeadBoolHash, _isDead);
+            SetAnimatorBoolSafe(IsBrokenBoolHash, _isBroken);
+            SyncDefendingBool();
+        }
+
+        private void SyncDefendingBool()
+        {
+            if (!HasValidAnimator || _combatEntity == null) return;
+
+            bool isDefending = _combatEntity.IsAlive && (
+                _combatEntity.CurrentShield > 0 ||
+                _combatEntity.HasStatus(StatusEffectType.DefenseBuff) ||
+                _combatEntity.HasStatus(StatusEffectType.Reflect)
+            );
+            SetAnimatorBoolSafe(IsDefendingBoolHash, isDefending);
+        }
+
+        #endregion
 
         #region Event Handlers
 
@@ -204,10 +412,13 @@ namespace Game.Presentation.Visuals
             {
                 SpawnDamagePopup(shieldLost, isShieldDamage: true);
             }
+
+            SyncDefendingBool();
         }
 
         private void HandleDamageTaken(DamageInfo info)
         {
+            if (_combatEntity != null && !_combatEntity.IsAlive) return;
             PlayHitReaction();
 
             if (_combatEntity == null) return;
@@ -223,9 +434,19 @@ namespace Game.Presentation.Visuals
 
         private void SpawnDamagePopup(int amount, bool isShieldDamage)
         {
-            Vector3 jitter = new Vector3(Random.Range(-0.25f, 0.25f), isShieldDamage ? 0.2f : 0f, 0f);
+            Vector3 jitter = new Vector3(UnityEngine.Random.Range(-0.25f, 0.25f), isShieldDamage ? 0.2f : 0f, 0f);
             Color tint = isShieldDamage ? shieldDamageColor : defaultDamageColor;
             DamagePopup.Spawn(damagePopupPrefab, transform.position + damagePopupOffset + jitter, amount, tint);
+        }
+
+        private void HandleStatusChanged(StatusEffectType statusType, float value)
+        {
+            if (statusType == StatusEffectType.Shield ||
+                statusType == StatusEffectType.DefenseBuff ||
+                statusType == StatusEffectType.Reflect)
+            {
+                SyncDefendingBool();
+            }
         }
 
         private void HandleDeath()
@@ -235,6 +456,9 @@ namespace Game.Presentation.Visuals
 
         private void HandleBossBreakStarted()
         {
+            _isBroken = true;
+            SetAnimatorBoolSafe(IsBrokenBoolHash, true);
+
             // Tint boss bluish-grey when broken
             if (spriteRenderer != null)
             {
@@ -246,6 +470,9 @@ namespace Game.Presentation.Visuals
 
         private void HandleBossBreakRecovered()
         {
+            _isBroken = false;
+            SetAnimatorBoolSafe(IsBrokenBoolHash, false);
+
             if (spriteRenderer != null)
             {
                 _colorTween?.Kill();
@@ -260,29 +487,229 @@ namespace Game.Presentation.Visuals
 
         #endregion
 
-        #region Procedural DOTween Animations
+        #region Card Classification & Attack Combo Cycling
+
+        public static bool IsDefendCard(CardDataSO cardData)
+        {
+            if (cardData == null) return false;
+
+            if (string.Equals(cardData.AnimationTriggerName, "Defend", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // Offensive shield-based attacks (e.g. Shield Bash) should still animate as attacks
+            if (cardData.Type == CardType.Attack)
+            {
+                return false;
+            }
+
+            if (cardData.PrimaryAIIntent == AIIntentTag.DefensiveBuff)
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(cardData.CardId) &&
+                cardData.CardId.StartsWith("def_", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var effects = cardData.Effects;
+            if (effects != null)
+            {
+                for (int i = 0; i < effects.Count; i++)
+                {
+                    var effect = effects[i];
+                    if (effect is ShieldEffectSO)
+                    {
+                        return true;
+                    }
+
+                    if (effect is ApplyStatusEffectSO applyStatus && applyStatus.StatusEffect != null)
+                    {
+                        var st = applyStatus.StatusEffect.StatusType;
+                        if (st == StatusEffectType.Shield ||
+                            st == StatusEffectType.DefenseBuff ||
+                            st == StatusEffectType.Reflect ||
+                            st == StatusEffectType.Taunt)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        public static bool IsAttackCard(CardDataSO cardData)
+        {
+            if (cardData == null) return false;
+
+            if (cardData.Type == CardType.Attack ||
+                cardData.PrimaryAIIntent == AIIntentTag.DirectDamage ||
+                cardData.PrimaryAIIntent == AIIntentTag.BreakGaugeBuild)
+            {
+                return true;
+            }
+
+            var effects = cardData.Effects;
+            if (effects != null)
+            {
+                for (int i = 0; i < effects.Count; i++)
+                {
+                    if (effects[i] is DamageEffectSO)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryParseExplicitAttackIndex(string triggerName, out int attackIndexZeroBased)
+        {
+            if (string.Equals(triggerName, "Attack1", StringComparison.OrdinalIgnoreCase))
+            {
+                attackIndexZeroBased = 0;
+                return true;
+            }
+            if (string.Equals(triggerName, "Attack2", StringComparison.OrdinalIgnoreCase))
+            {
+                attackIndexZeroBased = 1;
+                return true;
+            }
+            if (string.Equals(triggerName, "Attack3", StringComparison.OrdinalIgnoreCase))
+            {
+                attackIndexZeroBased = 2;
+                return true;
+            }
+            attackIndexZeroBased = -1;
+            return false;
+        }
 
         /// <summary>
-        /// Plays cast animation when player plays a card.
-        /// Lunges towards the target (or forward to the right), squashes and bounces back.
+        /// Triggers the next attack in the 1 -> 2 -> 3 -> 1 combo cycle (if supported by the Animator).
+        /// Always advances the combo counter so attack cadence remains consistent.
         /// </summary>
-        public void PlayCardCastAnimation(RuntimeCard card, ICombatEntity target)
+        public void PlayNextAttackAnimation()
         {
-            _lastCastAnimTime = Time.unscaledTime;
+            int index = _attackComboIndex;
+            _attackComboIndex = (_attackComboIndex + 1) % AttackComboTriggerHashes.Length;
+            TriggerAttackByIndex(index);
+        }
 
-            // If Animator is present, trigger Cast animation
+        private void TriggerAttackByIndex(int index)
+        {
+            if (!HasValidAnimator) return;
+
+            int clamped = ((index % AttackComboTriggerHashes.Length) + AttackComboTriggerHashes.Length) % AttackComboTriggerHashes.Length;
+            int hash = AttackComboTriggerHashes[clamped];
+
+            if (TryTriggerAction(hash)) return;
+            if (TryTriggerAction(LegacyAttackTriggerHash)) return;
+            TryTriggerAction(LegacyCastSpellTriggerHash);
+        }
+
+        public void PlayDefendAnimation()
+        {
+            if (_combatEntity != null && !_combatEntity.IsAlive) return;
+
             if (HasValidAnimator)
             {
-                string triggerName = card?.Data != null && !string.IsNullOrEmpty(card.Data.AnimationTriggerName)
-                    ? card.Data.AnimationTriggerName
-                    : "CastSpell";
-
-                animator.SetTrigger(triggerName);
+                if (!TryTriggerAction(DefendTriggerHash))
+                {
+                    TryTriggerAction(LegacyCastSpellTriggerHash);
+                }
 
                 if (!useProceduralTweenWithAnimator) return;
             }
 
-            if (!_isPlayingCastTween)
+            PlaySupportEffectReaction(defendColor);
+        }
+
+        #endregion
+
+        #region Card & Combat Animations
+
+        /// <summary>
+        /// Plays cast animation when player plays a card:
+        /// - Defend cards trigger the Defend animation.
+        /// - Attack cards cycle through Attack1 -> Attack2 -> Attack3 -> Attack1.
+        /// </summary>
+        public void PlayCardCastAnimation(RuntimeCard card, ICombatEntity target)
+        {
+            PlayCardCastAnimation(card?.Data, target);
+        }
+
+        /// <summary>
+        /// Plays cast animation from CardDataSO (used by both local RuntimeCard casts and resolved network casts).
+        /// </summary>
+        public void PlayCardCastAnimation(CardDataSO cardData, ICombatEntity target)
+        {
+            if (_combatEntity != null && !_combatEntity.IsAlive) return;
+
+            _lastCastAnimTime = Time.unscaledTime;
+
+            bool isDefend = IsDefendCard(cardData);
+            if (isDefend)
+            {
+                PlayDefendAnimation();
+                return;
+            }
+
+            if (HasValidAnimator)
+            {
+                if (cardData != null)
+                {
+                    string customTrigger = cardData.AnimationTriggerName;
+                    if (TryParseExplicitAttackIndex(customTrigger, out int explicitAttackIdx))
+                    {
+                        _attackComboIndex = (explicitAttackIdx + 1) % AttackComboTriggerHashes.Length;
+                        TriggerAttackByIndex(explicitAttackIdx);
+                    }
+                    else if (IsAttackCard(cardData))
+                    {
+                        PlayNextAttackAnimation();
+                    }
+                    else if (!string.IsNullOrEmpty(customTrigger) &&
+                             !string.Equals(customTrigger, "CastSpell", StringComparison.OrdinalIgnoreCase) &&
+                             HasAnimatorParameter(Animator.StringToHash(customTrigger)))
+                    {
+                        TryTriggerAction(Animator.StringToHash(customTrigger));
+                    }
+                    else if (cardData.TargetType == TargetType.Self ||
+                             cardData.TargetType == TargetType.SingleAlly ||
+                             cardData.TargetType == TargetType.AllAllies ||
+                             cardData.TargetType == TargetType.LowestHpAlly)
+                    {
+                        PlayDefendAnimation();
+                        return;
+                    }
+                    else
+                    {
+                        PlayNextAttackAnimation();
+                    }
+                }
+                else
+                {
+                    // Fallback when remote event has no CardDataSO: infer defensive vs offensive by target faction
+                    bool targetsAlly = target != null && _combatEntity != null && target.FactionId == _combatEntity.FactionId;
+                    if (targetsAlly)
+                    {
+                        PlayDefendAnimation();
+                        return;
+                    }
+
+                    PlayNextAttackAnimation();
+                }
+
+                if (!useProceduralTweenWithAnimator) return;
+            }
+
+            if (!_isPlayingCastTween && !_isPlayingHitTween && !DOTween.IsTweening(transform))
             {
                 _initialLocalPosition = transform.localPosition;
             }
@@ -351,14 +778,16 @@ namespace Game.Presentation.Visuals
         }
 
         /// <summary>
-        /// Plays attack animation for the Boss.
-        /// Lunges towards player to the left and returns.
+        /// Plays attack animation for the Boss / Enemy.
+        /// Cycles Attack1 -> Attack2 -> Attack3 when Animator uses the shared BaseCharacter controller.
         /// </summary>
         public void PlayBossAttackAnimation(ICombatEntity target)
         {
+            if (_combatEntity != null && !_combatEntity.IsAlive) return;
+
             if (HasValidAnimator)
             {
-                animator.SetTrigger("Attack");
+                PlayNextAttackAnimation();
                 if (!useProceduralTweenWithAnimator) return;
             }
 
@@ -396,9 +825,14 @@ namespace Game.Presentation.Visuals
         /// </summary>
         public void PlayBossAoeAnimation()
         {
+            if (_combatEntity != null && !_combatEntity.IsAlive) return;
+
             if (HasValidAnimator)
             {
-                animator.SetTrigger("Attack");
+                if (!TryTriggerAction(Attack3TriggerHash))
+                {
+                    PlayNextAttackAnimation();
+                }
                 if (!useProceduralTweenWithAnimator) return;
             }
 
@@ -431,13 +865,19 @@ namespace Game.Presentation.Visuals
         }
 
         /// <summary>
-        /// Reaction when entity takes damage (hit flash and shake).
+        /// Reaction when entity takes damage (Hurt clip or hit flash and shake).
         /// </summary>
         public void PlayHitReaction()
         {
+            if (_isDead || (_combatEntity != null && !_combatEntity.IsAlive)) return;
+
             if (HasValidAnimator)
             {
-                animator.SetTrigger("Hit");
+                if (!TryTriggerAction(HurtTriggerHash))
+                {
+                    TryTriggerAction(LegacyHitTriggerHash);
+                }
+
                 if (!useProceduralTweenWithAnimator) return;
             }
 
@@ -451,18 +891,40 @@ namespace Game.Presentation.Visuals
 
             // Wobble / shake
             KillTransformTweens();
+            _isPlayingHitTween = true;
             transform.DOShakePosition(0.2f, new Vector3(0.18f, 0.18f, 0f), 16, 90f)
-                .OnComplete(() => transform.localPosition = _initialLocalPosition);
+                .OnComplete(() =>
+                {
+                    _isPlayingHitTween = false;
+                    transform.localPosition = _initialLocalPosition;
+                })
+                .OnKill(() =>
+                {
+                    _isPlayingHitTween = false;
+                });
         }
 
         /// <summary>
-        /// Reaction on defeat.
+        /// Reaction on defeat (sets IsDead = true so Animator enters and holds Death state).
         /// </summary>
         public void PlayDeathAnimation()
         {
+            if (_isDead) return;
+            _isDead = true;
+
             if (HasValidAnimator)
             {
-                animator.SetTrigger("Die");
+                ResetAllActionTriggers();
+                if (HasAnimatorParameter(IsDeadBoolHash))
+                {
+                    animator.SetBool(IsDeadBoolHash, true);
+                    SetAnimatorBoolSafe(IsDefendingBoolHash, false);
+                }
+                else
+                {
+                    TryTriggerAction(LegacyDieTriggerHash);
+                }
+
                 if (!useProceduralTweenWithAnimator) return;
             }
 
@@ -479,6 +941,8 @@ namespace Game.Presentation.Visuals
         private void KillTransformTweens()
         {
             transform.DOKill();
+            _isPlayingCastTween = false;
+            _isPlayingHitTween = false;
             transform.localPosition = _initialLocalPosition;
             transform.localScale = _initialScale;
         }
@@ -502,6 +966,23 @@ namespace Game.Presentation.Visuals
                 spriteRenderer.color = _initialColor;
             }
             gameObject.SetActive(true);
+
+            _isDead = false;
+            _isBroken = false;
+            _attackComboIndex = 0;
+
+            if (HasValidAnimator)
+            {
+                ResetAllActionTriggers();
+                SetAnimatorBoolSafe(IsDeadBoolHash, false);
+                SetAnimatorBoolSafe(IsBrokenBoolHash, false);
+                SyncDefendingBool();
+
+                if (forceRevive && animator.HasState(0, IdleStateHash))
+                {
+                    animator.Play(IdleStateHash, 0, 0f);
+                }
+            }
         }
 
         /// <summary>

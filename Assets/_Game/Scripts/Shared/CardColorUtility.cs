@@ -13,13 +13,13 @@ namespace Game.Core.Cards
         {
             return element switch
             {
-                ElementType.Fire => new Color(0.95f, 0.22f, 0.20f, 1f),    // Red
-                ElementType.Light => new Color(1.00f, 0.88f, 0.20f, 1f),   // Yellow
-                ElementType.Earth => new Color(1.00f, 0.50f, 0.08f, 1f),   // Orange
-                ElementType.Water => new Color(0.18f, 0.58f, 1.00f, 1f),   // Blue
-                ElementType.Air => new Color(0.22f, 0.85f, 0.35f, 1f),     // Green
-                ElementType.Dark => new Color(0.62f, 0.28f, 0.92f, 1f),    // Purple
-                _ => new Color(0.70f, 0.75f, 0.80f, 1f)                    // Neutral Silver
+                ElementType.Fire => new Color32(0xE5, 0x00, 0x00, 0xFF),    // #E50000
+                ElementType.Light => new Color32(0xFF, 0xD1, 0x1A, 0xFF),   // #FFD11A
+                ElementType.Earth => new Color32(0xFF, 0x7B, 0x1A, 0xFF),   // #FF7B1A
+                ElementType.Water => new Color32(0x00, 0x4C, 0xE5, 0xFF),   // #004CE5
+                ElementType.Air => new Color32(0x1A, 0xFF, 0xA3, 0xFF),     // #1AFFA3
+                ElementType.Dark => new Color32(0x8D, 0x00, 0xE5, 0xFF),    // #8D00E5
+                _ => new Color(0.70f, 0.75f, 0.80f, 1f)                     // Neutral Silver
             };
         }
 

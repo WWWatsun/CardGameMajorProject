@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using Game.Core.Cards;
 using Game.Core.Deck;
+using Game.Presentation.UI;
 
 namespace Game.DeckBuilder.UI
 {
@@ -15,6 +16,10 @@ namespace Game.DeckBuilder.UI
         [SerializeField] private GameObject emptyStateGroup;
         [SerializeField] private TextMeshProUGUI emptyStateText;
         [SerializeField] private GameObject cardContentGroup;
+
+        [Header("Full Card Preview")]
+        [SerializeField] private GameObject cardPreviewContainer;
+        [SerializeField] private CardDisplayUI cardPreview;
 
         [Header("Card Detail Bindings")]
         [SerializeField] private Image rarityHeaderBar;
@@ -51,6 +56,16 @@ namespace Game.DeckBuilder.UI
 
             if (emptyStateGroup != null) emptyStateGroup.SetActive(false);
             if (cardContentGroup != null) cardContentGroup.SetActive(true);
+
+            if (cardPreviewContainer != null) cardPreviewContainer.SetActive(true);
+            if (cardPreview != null)
+            {
+                cardPreview.SetCardData(card);
+            }
+            if (artworkFrame != null && cardPreview != null)
+            {
+                artworkFrame.gameObject.SetActive(false);
+            }
 
             Color elementColor = CardColorUtility.GetElementColor(card.Element);
             Color rarityColor = CardColorUtility.GetRarityColor(card.Rarity);
@@ -157,6 +172,8 @@ namespace Game.DeckBuilder.UI
 
             if (emptyStateGroup != null) emptyStateGroup.SetActive(false);
             if (cardContentGroup != null) cardContentGroup.SetActive(true);
+            if (cardPreviewContainer != null) cardPreviewContainer.SetActive(false);
+            if (artworkFrame != null) artworkFrame.gameObject.SetActive(true);
 
             Color pColor = CardColorUtility.GetElementColor(leader.PrimaryElement);
             string pHex = CardColorUtility.GetElementHex(leader.PrimaryElement);
@@ -248,10 +265,6 @@ namespace Game.DeckBuilder.UI
             {
                 activeLeader = _model.Leader;
             }
-            if (activeLeader == null && SelectedDeckHolder.SelectedLeader != null)
-            {
-                activeLeader = SelectedDeckHolder.SelectedLeader;
-            }
 
             _inspectedCard = null;
             if (cardContentGroup != null) cardContentGroup.SetActive(false);
@@ -286,7 +299,7 @@ namespace Game.DeckBuilder.UI
         {
             if (deckStatusText == null || deckStatusBanner == null) return;
 
-            var leader = (model != null && model.HasLeader) ? model.Leader : SelectedDeckHolder.SelectedLeader;
+            var leader = model != null ? model.Leader : SelectedDeckHolder.SelectedLeader;
             if (leader == null)
             {
                 deckStatusBanner.color = new Color(0.22f, 0.22f, 0.28f, 1f);

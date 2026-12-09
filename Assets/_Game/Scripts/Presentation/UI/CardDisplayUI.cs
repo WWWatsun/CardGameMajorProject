@@ -24,6 +24,18 @@ namespace Game.Presentation.UI
         [SerializeField] private TextMeshProUGUI descriptionText;
         [SerializeField] private TextMeshProUGUI cooldownBadgeText;
 
+        [Header("Card Frame Symbols")]
+        [SerializeField] private Image cardTypeSymbolImage;
+        [SerializeField] private Sprite attackSymbolSprite;
+        [SerializeField] private Sprite defendSymbolSprite;
+        [SerializeField] private Image elementSymbolImage;
+        [SerializeField] private Sprite fireSymbolSprite;
+        [SerializeField] private Sprite waterSymbolSprite;
+        [SerializeField] private Sprite earthSymbolSprite;
+        [SerializeField] private Sprite airSymbolSprite;
+        [SerializeField] private Sprite lightSymbolSprite;
+        [SerializeField] private Sprite darkSymbolSprite;
+
         [Header("Rarity Accent")]
         [SerializeField] private Image rarityGlowImage;
 
@@ -56,6 +68,18 @@ namespace Game.Presentation.UI
 
             gameObject.SetActive(true);
 
+            // When used as a static card display (Deck Builder, Pack Opening, Inspector),
+            // disable combat-hand pointer/cooldown behaviour if CardVisualUI shares the prefab.
+            if (TryGetComponent<CardVisualUI>(out var combatVisual) && combatVisual.RuntimeCard == null)
+            {
+                combatVisual.enabled = false;
+                Transform cdOverlay = transform.Find("ArtMask/CooldownOverlay") ?? transform.Find("CooldownOverlay");
+                if (cdOverlay != null)
+                {
+                    cdOverlay.gameObject.SetActive(false);
+                }
+            }
+
             // Set Title
             if (titleText != null)
             {
@@ -77,7 +101,7 @@ namespace Game.Presentation.UI
             // Set Cooldown badge if present
             if (cooldownBadgeText != null)
             {
-                cooldownBadgeText.text = $"{_cardData.InitialCooldown:F1}s";
+                cooldownBadgeText.text = $"{_cardData.InitialCooldown:F1}";
             }
 
             // Theme colors based on Element and Rarity
@@ -101,6 +125,11 @@ namespace Game.Presentation.UI
                 }
             }
 
+            if (backgroundImage != null)
+            {
+                backgroundImage.color = elementColor;
+            }
+
             if (frameBorderImage != null)
             {
                 frameBorderImage.color = rarityColor;
@@ -114,6 +143,29 @@ namespace Game.Presentation.UI
             if (rarityGlowImage != null)
             {
                 rarityGlowImage.color = rarityColor;
+            }
+
+            if (cardTypeSymbolImage != null)
+            {
+                Sprite typeSprite = _cardData.Type == CardType.Attack ? attackSymbolSprite : defendSymbolSprite;
+                cardTypeSymbolImage.sprite = typeSprite;
+                cardTypeSymbolImage.enabled = typeSprite != null;
+            }
+
+            if (elementSymbolImage != null)
+            {
+                Sprite elemSprite = _cardData.Element switch
+                {
+                    ElementType.Fire => fireSymbolSprite,
+                    ElementType.Water => waterSymbolSprite,
+                    ElementType.Earth => earthSymbolSprite,
+                    ElementType.Air => airSymbolSprite,
+                    ElementType.Light => lightSymbolSprite,
+                    ElementType.Dark => darkSymbolSprite,
+                    _ => null
+                };
+                elementSymbolImage.sprite = elemSprite;
+                elementSymbolImage.enabled = elemSprite != null;
             }
         }
 

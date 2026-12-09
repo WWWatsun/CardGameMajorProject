@@ -58,6 +58,9 @@ public class MapManager : MonoBehaviour
         currentFloor = floor;
     }
 
+    public static event System.Action<RoomNode> OnCombatRoomEntered;
+    public static event System.Action OnRunReset;
+
     public void SetNode(RoomNode node)
     {
         bool isEnteringNewNode = node != null && (currentRoom == null || !string.Equals(currentRoom.id, node.id, System.StringComparison.Ordinal));
@@ -65,6 +68,10 @@ public class MapManager : MonoBehaviour
         if (isEnteringNewNode)
         {
             Game.Core.Deck.PlayerRunInventory.Instance?.ClearNewCardMarkers();
+            if (node.roomType == RoomType.Normal || node.roomType == RoomType.Elite || node.roomType == RoomType.Boss)
+            {
+                OnCombatRoomEntered?.Invoke(node);
+            }
         }
     }
 
@@ -73,6 +80,7 @@ public class MapManager : MonoBehaviour
         currentFloor = 0;
         currentRoom = null;
         Game.Core.Deck.PlayerRunInventory.Instance?.ClearNewCardMarkers();
+        OnRunReset?.Invoke();
     }
 
     // ─────────────────────────────────────────────
@@ -105,28 +113,74 @@ public class MapManager : MonoBehaviour
     // ─────────────────────────────────────────────
     //  Handling
     // ─────────────────────────────────────────────
+    public RoomType ResolveSecretOutcome()
+    {
+        int roll = Random.Range(1, 100);
+        if (roll <= 40)
+        {
+            return RoomType.Normal;
+        }
+        if (roll <= 65)
+        {
+            return RoomType.Elite;
+        }
+        if (roll <= 80)
+        {
+            return RoomType.Rest;
+        }
+        return RoomType.Shop;
+    }
+
     public void HandleNodeSelection(RoomNode node)
     {
-        if (node.roomType == RoomType.Normal || node.roomType == RoomType.Elite || node.roomType == RoomType.Boss)
+        if (node == null) return;
+        RoomType resolvedType = node.roomType == RoomType.Secret ? ResolveSecretOutcome() : node.roomType;
+        HandleNodeSelection(node, resolvedType);
+    }
+
+    public void HandleNodeSelection(RoomNode node, RoomType resolvedType)
+    {
+        if (node == null) return;
+
+        if (node.roomType == RoomType.Secret)
+        {
+            if (resolvedType == RoomType.Normal)
+            {
+                var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+                waveMgr?.SummonEnemy(EnemyTier.Creep);
+            }
+            else if (resolvedType == RoomType.Elite)
+            {
+                var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
+                waveMgr?.SummonEnemy(EnemyTier.EliteCreep);
+            }
+            else if (resolvedType == RoomType.Rest)
+            {
+                StartCoroutine(RestNodeCoroutine());
+                StartCoroutine(DelayOpenMap());
+            }
+            else
+            {
+                HandleShopNodeSelection();
+            }
+            return;
+        }
+
+        if (resolvedType == RoomType.Normal || resolvedType == RoomType.Elite || resolvedType == RoomType.Boss)
         {
             var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
             waveMgr?.SummonEncounter(node);
         }
-        else if (node.roomType == RoomType.Rest)
+        else if (resolvedType == RoomType.Rest)
         {
             // Open the Resting UI, 2s for notice
             StartCoroutine(RestNodeCoroutine());
             StartCoroutine(DelayOpenMap());
         }
-        else if (node.roomType == RoomType.Shop)
+        else if (resolvedType == RoomType.Shop)
         {
             // Link to Pack Opener
             HandleShopNodeSelection();
-        }
-        else
-        {
-            //StartCoroutine(DelayOpenMap());
-            HandleSecretNodeSelection();
         }
     }
 
@@ -156,33 +210,6 @@ public class MapManager : MonoBehaviour
         }
 
         MapSelectionUI.Instance?.StartBackgroundTimerSessionIfNotActive(30f);
-    }
-
-    void HandleSecretNodeSelection()
-    {
-        int roll = Random.Range(1, 100);
-        if (roll <= 40)
-        {
-            // Summon Normal wave
-            var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
-            waveMgr?.SummonEnemy(EnemyTier.Creep);
-        }
-        else if (roll <= 65)
-        {
-            // Summon Elite wave
-            var waveMgr = EnemyWaveManager.Instance != null ? EnemyWaveManager.Instance : FindFirstObjectByType<EnemyWaveManager>();
-            waveMgr?.SummonEnemy(EnemyTier.EliteCreep);
-        }
-        else if(roll <= 80)
-        {
-            //Rest
-            StartCoroutine(RestNodeCoroutine());
-            StartCoroutine(DelayOpenMap());
-        }
-        else
-        {
-            HandleShopNodeSelection();
-        }
     }
 
     public IEnumerator RestNodeCoroutine()

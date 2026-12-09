@@ -88,6 +88,12 @@ namespace Game.Gameplay.Combat.Entities
             _attackTimer = attackInterval;
 
             base.Awake();
+
+            if (bossData != null && bossData.AnimatorController != null)
+            {
+                var anim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
+                if (anim != null) anim.SetAnimatorController(bossData.AnimatorController);
+            }
         }
 
         protected override void Start()
@@ -141,6 +147,12 @@ namespace Game.Gameplay.Combat.Entities
                         var sr = GetComponentInChildren<SpriteRenderer>();
                         if (sr != null) sr.color = data.TintColor;
                     }
+                }
+
+                if (data.AnimatorController != null)
+                {
+                    var anim = GetComponentInChildren<Game.Presentation.Visuals.EntityVisualAnimator>();
+                    if (anim != null) anim.SetAnimatorController(data.AnimatorController);
                 }
             }
 

@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_accelerate
   cardName: Accelerate
-  description: Instantly complete the ICD of all other cards currently held in your
-    hand.
-  cardArtwork: {fileID: 0}
+  description: Instantly complete the cooldown of all other cards currently held in your hand.
+  cardArtwork: {fileID: 21300000, guid: 91372ca7a64d249418157ed981f9d208, type: 3}
   rarity: 3
   element: 4
   cardType: 1
-  initialCooldown: 2
-  castTime: 0.3
+  initialCooldown: 30
+  castTime: 0.15
   targetType: 0
   castRange: 0
   effectRadius: 0

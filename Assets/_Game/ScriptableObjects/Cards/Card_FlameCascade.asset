@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_flame_cascade
   cardName: Flame Cascade
-  description: Deal 30 damage to target; explodes outwards dealing 18 splash damage
-    and spreading Burn to adjacent targets.
-  cardArtwork: {fileID: 0}
+  description: Deal 110 damage (18 Break) and inflict Burn (10 damage per second for 5s).
+  cardArtwork: {fileID: 21300000, guid: 6296094c965ba5843b860b0195603df7, type: 3}
   rarity: 2
   element: 1
   cardType: 0
-  initialCooldown: 3
-  castTime: 0.5
+  initialCooldown: 14
+  castTime: 0.4
   targetType: 1
   castRange: 12
   effectRadius: 4

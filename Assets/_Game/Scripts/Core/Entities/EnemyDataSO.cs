@@ -32,6 +32,8 @@ namespace Game.Core.Entities
         [Header("3. Visuals")]
         [SerializeField] private Color tintColor = Color.green;
         [SerializeField] private float visualScale = 1.0f;
+        [Tooltip("Assign an AnimatorOverrideController (inheriting from BaseCharacter) for this enemy's animations.")]
+        [SerializeField] private RuntimeAnimatorController animatorController;
 
         public string EnemyId => enemyId;
         public string EnemyName => enemyName;
@@ -49,5 +51,6 @@ namespace Game.Core.Entities
 
         public Color TintColor => tintColor;
         public float VisualScale => visualScale;
+        public RuntimeAnimatorController AnimatorController => animatorController;
     }
 }

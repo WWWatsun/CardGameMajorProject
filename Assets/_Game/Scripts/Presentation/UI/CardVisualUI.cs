@@ -33,6 +33,18 @@ namespace Game.Presentation.UI
         [SerializeField] private TextMeshProUGUI descriptionText;
         [SerializeField] private TextMeshProUGUI initialCooldownBadgeText;
 
+        [Header("Card Frame Symbols")]
+        [SerializeField] private Image cardTypeSymbolImage;
+        [SerializeField] private Sprite attackSymbolSprite;
+        [SerializeField] private Sprite defendSymbolSprite;
+        [SerializeField] private Image elementSymbolImage;
+        [SerializeField] private Sprite fireSymbolSprite;
+        [SerializeField] private Sprite waterSymbolSprite;
+        [SerializeField] private Sprite earthSymbolSprite;
+        [SerializeField] private Sprite airSymbolSprite;
+        [SerializeField] private Sprite lightSymbolSprite;
+        [SerializeField] private Sprite darkSymbolSprite;
+
         [Header("Cooldown & Ready States")]
         [SerializeField] private GameObject cooldownOverlay;
         [SerializeField] private Image cooldownFillImage;
@@ -76,6 +88,16 @@ namespace Game.Presentation.UI
             }
         }
 
+        private void Start()
+        {
+            // Prevent combat hand pointer handlers from intercepting events when CardVisual.prefab
+            // is used statically (e.g. Pack Opening or Deck Builder).
+            if (_runtimeCard == null && _handVisual == null)
+            {
+                enabled = false;
+            }
+        }
+
         private void OnDestroy()
         {
             KillAllTweens();
@@ -95,62 +117,71 @@ namespace Game.Presentation.UI
                 return;
             }
 
+            enabled = true;
             var data = _runtimeCard.Data;
 
-            // Set Title
-            if (titleText != null)
+            if (TryGetComponent<CardDisplayUI>(out var displayUI))
             {
-                titleText.text = data.CardName;
+                displayUI.SetCardData(data);
             }
-
-            // Set Description
-            if (descriptionText != null)
+            else
             {
-                descriptionText.text = data.Description;
-            }
-
-            // Set Type / Element badge
-            if (typeBadgeText != null)
-            {
-                typeBadgeText.text = $"{data.Element} {data.Type}";
-            }
-
-            // Set Initial Cooldown label
-            if (initialCooldownBadgeText != null)
-            {
-                initialCooldownBadgeText.text = $"{data.InitialCooldown:F1}s";
-            }
-
-            // Set Artwork
-            if (artworkImage != null)
-            {
-                if (data.CardArtwork != null)
+                // Fallback when CardVisualUI is used standalone without CardDisplayUI
+                if (titleText != null)
                 {
-                    artworkImage.sprite = data.CardArtwork;
-                    artworkImage.color = Color.white;
-                    artworkImage.enabled = true;
+                    titleText.text = data.CardName;
                 }
-                else
+
+                if (descriptionText != null)
                 {
-                    // Fallback procedural tint based on Element
-                    artworkImage.sprite = null;
-                    artworkImage.color = GetElementColor(data.Element);
-                    artworkImage.enabled = true;
+                    descriptionText.text = data.Description;
                 }
-            }
 
-            // Theme colors based on Rarity and Element
-            Color elementColor = GetElementColor(data.Element);
-            Color rarityColor = GetRarityColor(data.Rarity);
+                if (typeBadgeText != null)
+                {
+                    typeBadgeText.text = $"{data.Element} {data.Type}";
+                }
 
-            if (frameBorderImage != null)
-            {
-                frameBorderImage.color = rarityColor;
-            }
+                if (initialCooldownBadgeText != null)
+                {
+                    initialCooldownBadgeText.text = $"{data.InitialCooldown:F1}";
+                }
 
-            if (typeBadgeBackground != null)
-            {
-                typeBadgeBackground.color = elementColor;
+                if (artworkImage != null)
+                {
+                    if (data.CardArtwork != null)
+                    {
+                        artworkImage.sprite = data.CardArtwork;
+                        artworkImage.color = Color.white;
+                        artworkImage.enabled = true;
+                    }
+                    else
+                    {
+                        artworkImage.sprite = null;
+                        artworkImage.color = GetElementColor(data.Element);
+                        artworkImage.enabled = true;
+                    }
+                }
+
+                Color elementColor = GetElementColor(data.Element);
+                Color rarityColor = GetRarityColor(data.Rarity);
+
+                if (backgroundImage != null)
+                {
+                    backgroundImage.color = elementColor;
+                }
+
+                if (frameBorderImage != null)
+                {
+                    frameBorderImage.color = rarityColor;
+                }
+
+                if (typeBadgeBackground != null)
+                {
+                    typeBadgeBackground.color = elementColor;
+                }
+
+                UpdateCardSymbols(data);
             }
 
             _wasReady = _runtimeCard.IsReady;
@@ -237,6 +268,11 @@ namespace Game.Presentation.UI
                 float remaining = _runtimeCard.CurrentInitialCooldown;
                 float progress = _runtimeCard.CooldownProgress;
 
+                if (initialCooldownBadgeText != null)
+                {
+                    initialCooldownBadgeText.text = $"{Mathf.Max(0f, remaining):F1}";
+                }
+
                 if (cooldownFillImage != null)
                 {
                     cooldownFillImage.fillAmount = 1f - progress;
@@ -244,13 +280,23 @@ namespace Game.Presentation.UI
 
                 if (cooldownTimerText != null)
                 {
-                    cooldownTimerText.text = remaining > 0.05f ? $"{remaining:F1}s" : "READY";
+                    cooldownTimerText.text = "";
+                }
+
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = 1f;
                 }
 
                 StopReadyGlow();
             }
             else
             {
+                if (initialCooldownBadgeText != null)
+                {
+                    initialCooldownBadgeText.text = "0.0";
+                }
+
                 if (cooldownFillImage != null)
                 {
                     cooldownFillImage.fillAmount = 0f;
@@ -259,6 +305,11 @@ namespace Game.Presentation.UI
                 if (cooldownTimerText != null)
                 {
                     cooldownTimerText.text = "";
+                }
+
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = 1f;
                 }
 
                 StartReadyGlow();
@@ -465,6 +516,32 @@ namespace Game.Presentation.UI
         #endregion
 
         #region Color Themes
+
+        private void UpdateCardSymbols(CardDataSO data)
+        {
+            if (cardTypeSymbolImage != null)
+            {
+                Sprite typeSprite = data.Type == CardType.Attack ? attackSymbolSprite : defendSymbolSprite;
+                cardTypeSymbolImage.sprite = typeSprite;
+                cardTypeSymbolImage.enabled = typeSprite != null;
+            }
+
+            if (elementSymbolImage != null)
+            {
+                Sprite elemSprite = data.Element switch
+                {
+                    ElementType.Fire => fireSymbolSprite,
+                    ElementType.Water => waterSymbolSprite,
+                    ElementType.Earth => earthSymbolSprite,
+                    ElementType.Air => airSymbolSprite,
+                    ElementType.Light => lightSymbolSprite,
+                    ElementType.Dark => darkSymbolSprite,
+                    _ => null
+                };
+                elementSymbolImage.sprite = elemSprite;
+                elementSymbolImage.enabled = elemSprite != null;
+            }
+        }
 
         public static Color GetElementColor(ElementType element)
         {

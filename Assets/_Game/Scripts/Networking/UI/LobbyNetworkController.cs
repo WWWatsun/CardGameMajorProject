@@ -34,6 +34,23 @@ namespace Game.Networking.UI
         public static string TargetIp { get; set; } = "127.0.0.1";
         public static ushort TargetPort { get; set; } = 25303;
         public static string LastErrorMessage { get; set; } = null;
+        public static string PendingPopupTitle { get; set; } = null;
+        public static string PendingPopupMessage { get; set; } = null;
+        public static float PendingPopupDuration { get; set; } = 3f;
+
+        public static void SetPendingPopup(string title, string message, float duration = 3f)
+        {
+            PendingPopupTitle = title;
+            PendingPopupMessage = message;
+            PendingPopupDuration = duration > 0f ? duration : 3f;
+        }
+
+        public static void ClearPendingPopup()
+        {
+            PendingPopupTitle = null;
+            PendingPopupMessage = null;
+            PendingPopupDuration = 3f;
+        }
 
         public static void Reset()
         {
@@ -126,7 +143,8 @@ namespace Game.Networking.UI
         [SerializeField] private Button settingsCancelButton;
         [SerializeField] private Button settingsSaveButton;
 
-        [Header("uGUI - Deck Editor Elements")]
+        [Header("uGUI - Main Menu Deck Viewer Elements")]
+        [SerializeField] private MainMenuDeckViewerController mainMenuDeckViewer;
         [SerializeField] private DeckBuilderController lobbyDeckBuilder;
         [SerializeField] private Button deckEditorBackButton;
         [SerializeField] private Button[] deckEditorLeaderTabs = new Button[4];
@@ -175,6 +193,11 @@ namespace Game.Networking.UI
         private bool _isClone = false;
         private float _connectionTimeoutAt;
         private const float ConnectionTimeoutSeconds = 12f;
+        private bool _isVoluntaryLeave = false;
+        private GameObject _noticeDialogGO;
+        private TextMeshProUGUI _noticeTitleText;
+        private TextMeshProUGUI _noticeBodyText;
+        private Coroutine _noticeDialogCoroutine;
 
         // Player Profile & Settings State
         private string _playerName = "Overlord_VN";
@@ -255,6 +278,11 @@ namespace Game.Networking.UI
                 StopRoomDiscovery();
                 RefreshRoomMembers();
                 SetState(LobbyState.InRoom);
+                if (NetworkConnectionManager.Instance != null)
+                {
+                    NetworkConnectionManager.Instance.IsLocalPlayerInRoom = true;
+                }
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             }
             else if (_isClone)
             {
@@ -268,13 +296,14 @@ namespace Game.Networking.UI
             }
 
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void OnDestroy()
         {
-            if (lobbyDeckBuilder != null)
+            if (mainMenuDeckViewer != null)
             {
-                lobbyDeckBuilder.OnDeckSaved -= HandleLobbyDeckBuilderSaved;
+                mainMenuDeckViewer.OnLeaderConfirmed -= HandleMainMenuLeaderConfirmed;
             }
             StopRoomDiscovery();
             UnhookNetworkEvents();
@@ -283,6 +312,20 @@ namespace Game.Networking.UI
         public void SetState(LobbyState newState)
         {
             _currentState = newState;
+
+            var netMgr = NetworkConnectionManager.Instance;
+            if (netMgr != null)
+            {
+                bool inRoomState = _currentState == LobbyState.InRoom
+                    || ((_currentState == LobbyState.DeckEditor || _currentState == LobbyState.Settings) && _returnStateAfterSubMenu == LobbyState.InRoom);
+                netMgr.IsLocalPlayerInRoom = inRoomState;
+
+                if (!inRoomState && _currentState != LobbyState.Connecting && netMgr.IsClient && !netMgr.IsHost)
+                {
+                    NetworkActionDispatcher.Instance?.SubmitRoomPresence(false);
+                    netMgr.Disconnect();
+                }
+            }
 
             if (_currentState == LobbyState.Settings)
             {
@@ -298,14 +341,14 @@ namespace Game.Networking.UI
             if (_currentState == LobbyState.DeckEditor)
             {
                 EnsureLobbyDeckBuilderWired();
-                if (lobbyDeckBuilder != null)
+                if (mainMenuDeckViewer != null)
                 {
-                    lobbyDeckBuilder.ConfigureForLobby(() => SetState(_returnStateAfterSubMenu));
-                    lobbyDeckBuilder.SyncFromSelectedDeckHolder();
+                    mainMenuDeckViewer.OpenViewer(_selectedLeaderIndex, () => SetState(_returnStateAfterSubMenu));
                 }
             }
 
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void SetupAllButtonListeners()
@@ -363,7 +406,7 @@ namespace Game.Networking.UI
             if (settingsCancelButton != null) settingsCancelButton.onClick.AddListener(() => { LoadUserSettings(); SetState(_returnStateAfterSubMenu); });
             if (settingsSaveButton != null) settingsSaveButton.onClick.AddListener(() => { SaveUserSettings(); SetState(_returnStateAfterSubMenu); });
 
-            // Deck Editor
+            // Main Menu Deck Viewer (Read-Only Starter Deck)
             if (deckEditorBackButton != null) deckEditorBackButton.onClick.AddListener(() => SetState(_returnStateAfterSubMenu));
             if (deckEditorLeaderTabs != null)
             {
@@ -374,9 +417,9 @@ namespace Game.Networking.UI
                         deckEditorLeaderTabs[i].onClick.AddListener(() => { LoadPrebuiltDeckForLeader(idx, saveImmediately: true); RefreshUI(); });
                 }
             }
-            if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.onClick.AddListener(() => { LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: false); RefreshUI(); });
-            if (deckEditorSaveButton != null) deckEditorSaveButton.onClick.AddListener(() => { SaveCurrentDeckFromEditor(); SetState(_returnStateAfterSubMenu); });
-            if (deckEditorClearButton != null) deckEditorClearButton.onClick.AddListener(() => { _editingCards.Clear(); RefreshUI(); });
+            if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.gameObject.SetActive(false);
+            if (deckEditorClearButton != null) deckEditorClearButton.gameObject.SetActive(false);
+            if (deckEditorSaveButton != null) deckEditorSaveButton.onClick.AddListener(() => { LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true); SetState(_returnStateAfterSubMenu); });
 
             if (libraryRowAddButtons != null)
             {
@@ -439,6 +482,7 @@ namespace Game.Networking.UI
             if (directIpInput != null) directIpInput.text = targetIp;
             if (directPortInput != null) directPortInput.text = _portInput;
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void OnPasteClicked()
@@ -510,24 +554,21 @@ namespace Game.Networking.UI
 
         private void OnLibraryAddClicked(int index)
         {
+            // Main Menu is a read-only Deck Viewer: clicking only previews the card
             var db = SelectedDeckHolder.GetDatabase();
             if (db != null && db.AllCards != null && index >= 0 && index < db.AllCards.Count)
             {
-                if (_editingCards.Count < SelectedDeckHolder.RequiredDeckSize)
-                {
-                    var card = db.AllCards[index];
-                    _editingCards.Add(card);
-                    _previewCard = card;
-                    RefreshUI();
-                }
+                _previewCard = db.AllCards[index];
+                RefreshUI();
             }
         }
 
         private void OnDeckRemoveClicked(int index)
         {
+            // Main Menu is a read-only Deck Viewer: clicking only previews the card
             if (index >= 0 && index < _editingCards.Count)
             {
-                _editingCards.RemoveAt(index);
+                _previewCard = _editingCards[index];
                 RefreshUI();
             }
         }
@@ -541,6 +582,7 @@ namespace Game.Networking.UI
             GUIUtility.systemCopyBuffer = endpointStr;
             _statusMessage = $"<color=#55ff55>Đã sao chép {endpointStr} vào bộ nhớ tạm!</color>";
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void LoadUserSettings()
@@ -590,29 +632,8 @@ namespace Game.Networking.UI
 
         private void InitializeActiveDeck()
         {
-            var db = SelectedDeckHolder.GetDatabase();
-            bool loaded = SelectedDeckHolder.LoadFromPrefs(db);
-            if (!loaded || !SelectedDeckHolder.HasValidDeck)
-            {
-                LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true);
-            }
-            else
-            {
-                _editingCards.Clear();
-                _editingCards.AddRange(SelectedDeckHolder.SelectedCards);
-                if (SelectedDeckHolder.SelectedLeader != null)
-                {
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(i);
-                        if (prebuilt != null && prebuilt.LeaderCard == SelectedDeckHolder.SelectedLeader)
-                        {
-                            _selectedLeaderIndex = i;
-                            break;
-                        }
-                    }
-                }
-            }
+            // Main Menu always uses the selected Leader's official Starter Deck (read-only)
+            LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true);
 
             if (_editingCards.Count > 0)
             {
@@ -812,20 +833,28 @@ namespace Game.Networking.UI
                 _statusMessage = "<color=#55ff55>Đã kết nối vào phòng thành công!</color>";
                 StopRoomDiscovery();
                 SetState(LobbyState.InRoom);
+                if (NetworkConnectionManager.Instance != null)
+                {
+                    NetworkConnectionManager.Instance.IsLocalPlayerInRoom = true;
+                }
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             }
             RefreshRoomMembers();
             SyncLocalLeaderSelectionToRoom(isReady: true);
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void HandlePlayerDisconnected(ulong clientId)
         {
             RefreshRoomMembers();
             RefreshUI();
+            TryConsumePendingLobbyPopup();
         }
 
         private void HandleDisconnectedFromServer()
         {
+            bool wasInRoom = _currentState == LobbyState.InRoom;
             _connectionTimeoutAt = 0f;
             if (!string.IsNullOrEmpty(LobbyLaunchConfig.LastErrorMessage))
             {
@@ -839,6 +868,124 @@ namespace Game.Networking.UI
             _roomMembers.Clear();
             StartRoomDiscovery();
             SetState(LobbyState.MainMenu);
+
+            if (!TryConsumePendingLobbyPopup() && !_isVoluntaryLeave && wasInRoom)
+            {
+                ShowTransientNoticeDialog("MẤT KẾT NỐI", "Mất kết nối tới chủ phòng.\nĐã quay về danh sách phòng.", 3f);
+            }
+        }
+
+        private bool TryConsumePendingLobbyPopup()
+        {
+            if (string.IsNullOrEmpty(LobbyLaunchConfig.PendingPopupTitle) && string.IsNullOrEmpty(LobbyLaunchConfig.PendingPopupMessage))
+            {
+                return false;
+            }
+
+            string title = LobbyLaunchConfig.PendingPopupTitle;
+            string message = LobbyLaunchConfig.PendingPopupMessage;
+            float duration = LobbyLaunchConfig.PendingPopupDuration;
+            LobbyLaunchConfig.ClearPendingPopup();
+
+            ShowTransientNoticeDialog(title, message, duration);
+            return true;
+        }
+
+        public void ShowTransientNoticeDialog(string title, string message, float duration = 3f)
+        {
+            Canvas targetCanvas = canvas != null ? canvas : FindFirstObjectByType<Canvas>();
+            if (targetCanvas == null) return;
+
+            if (_noticeDialogGO == null)
+            {
+                _noticeDialogGO = new GameObject("LobbyNoticeDialog", typeof(RectTransform));
+                _noticeDialogGO.transform.SetParent(targetCanvas.transform, false);
+                var rootRt = _noticeDialogGO.GetComponent<RectTransform>();
+                rootRt.anchorMin = Vector2.zero;
+                rootRt.anchorMax = Vector2.one;
+                rootRt.offsetMin = Vector2.zero;
+                rootRt.offsetMax = Vector2.zero;
+
+                var scrimImg = _noticeDialogGO.AddComponent<Image>();
+                scrimImg.color = new Color(0.03f, 0.04f, 0.07f, 0.72f);
+
+                var cardGO = new GameObject("NoticeCard", typeof(RectTransform));
+                cardGO.transform.SetParent(_noticeDialogGO.transform, false);
+                var cardRt = cardGO.GetComponent<RectTransform>();
+                cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+                cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cardRt.pivot = new Vector2(0.5f, 0.5f);
+                cardRt.sizeDelta = new Vector2(560f, 220f);
+
+                var borderImg = cardGO.AddComponent<Image>();
+                borderImg.color = new Color(0.85f, 0.28f, 0.28f, 0.95f);
+
+                var innerGO = new GameObject("NoticeInner", typeof(RectTransform));
+                innerGO.transform.SetParent(cardGO.transform, false);
+                var innerRt = innerGO.GetComponent<RectTransform>();
+                innerRt.anchorMin = Vector2.zero;
+                innerRt.anchorMax = Vector2.one;
+                innerRt.offsetMin = new Vector2(3f, 3f);
+                innerRt.offsetMax = new Vector2(-3f, -3f);
+
+                var innerImg = innerGO.AddComponent<Image>();
+                innerImg.color = new Color(0.09f, 0.10f, 0.15f, 0.98f);
+
+                var titleGO = new GameObject("Title", typeof(RectTransform));
+                titleGO.transform.SetParent(innerGO.transform, false);
+                var titleRt = titleGO.GetComponent<RectTransform>();
+                titleRt.anchorMin = new Vector2(0f, 1f);
+                titleRt.anchorMax = new Vector2(1f, 1f);
+                titleRt.pivot = new Vector2(0.5f, 1f);
+                titleRt.anchoredPosition = new Vector2(0f, -22f);
+                titleRt.sizeDelta = new Vector2(-40f, 44f);
+
+                _noticeTitleText = titleGO.AddComponent<TextMeshProUGUI>();
+                _noticeTitleText.fontSize = 30;
+                _noticeTitleText.fontStyle = FontStyles.Bold;
+                _noticeTitleText.alignment = TextAlignmentOptions.Center;
+                _noticeTitleText.color = new Color(1f, 0.42f, 0.42f, 1f);
+
+                var bodyGO = new GameObject("Body", typeof(RectTransform));
+                bodyGO.transform.SetParent(innerGO.transform, false);
+                var bodyRt = bodyGO.GetComponent<RectTransform>();
+                bodyRt.anchorMin = new Vector2(0f, 0f);
+                bodyRt.anchorMax = new Vector2(1f, 1f);
+                bodyRt.offsetMin = new Vector2(28f, 24f);
+                bodyRt.offsetMax = new Vector2(-28f, -76f);
+
+                _noticeBodyText = bodyGO.AddComponent<TextMeshProUGUI>();
+                _noticeBodyText.fontSize = 20;
+                _noticeBodyText.alignment = TextAlignmentOptions.Center;
+                _noticeBodyText.textWrappingMode = TextWrappingModes.Normal;
+                _noticeBodyText.color = new Color(0.92f, 0.93f, 0.96f, 1f);
+            }
+
+            if (_noticeTitleText != null) _noticeTitleText.text = string.IsNullOrEmpty(title) ? "THÔNG BÁO" : title;
+            if (_noticeBodyText != null) _noticeBodyText.text = message ?? string.Empty;
+
+            _noticeDialogGO.transform.SetAsLastSibling();
+            _noticeDialogGO.SetActive(true);
+
+            if (_noticeDialogCoroutine != null)
+            {
+                StopCoroutine(_noticeDialogCoroutine);
+                _noticeDialogCoroutine = null;
+            }
+            if (isActiveAndEnabled)
+            {
+                _noticeDialogCoroutine = StartCoroutine(HideNoticeDialogAfterDelay(duration > 0f ? duration : 3f));
+            }
+        }
+
+        private System.Collections.IEnumerator HideNoticeDialogAfterDelay(float duration)
+        {
+            yield return new WaitForSecondsRealtime(duration);
+            if (_noticeDialogGO != null)
+            {
+                _noticeDialogGO.SetActive(false);
+            }
+            _noticeDialogCoroutine = null;
         }
 
         private void Update()
@@ -972,6 +1119,11 @@ namespace Game.Networking.UI
                 RefreshRoomMembers();
                 SyncLocalLeaderSelectionToRoom(isReady: true);
                 SetState(LobbyState.InRoom);
+                if (NetworkConnectionManager.Instance != null)
+                {
+                    NetworkConnectionManager.Instance.IsLocalPlayerInRoom = true;
+                }
+                NetworkActionDispatcher.Instance?.SubmitRoomPresence(true);
             }
             else
             {
@@ -1024,11 +1176,13 @@ namespace Game.Networking.UI
 
         public void LeaveRoom()
         {
+            _isVoluntaryLeave = true;
             var manager = NetworkConnectionManager.Instance;
             if (manager != null)
             {
                 manager.Disconnect();
             }
+            _isVoluntaryLeave = false;
 
             _connectionTimeoutAt = 0f;
             _roomMembers.Clear();
@@ -1070,27 +1224,32 @@ namespace Game.Networking.UI
                 lobbyDeckBuilder = deckEditorPanel.GetComponentInChildren<DeckBuilderController>(true);
             }
 
-            if (lobbyDeckBuilder != null)
+            if (mainMenuDeckViewer == null && deckEditorPanel != null)
             {
-                lobbyDeckBuilder.OnDeckSaved -= HandleLobbyDeckBuilderSaved;
-                lobbyDeckBuilder.OnDeckSaved += HandleLobbyDeckBuilderSaved;
+                mainMenuDeckViewer = deckEditorPanel.GetComponentInChildren<MainMenuDeckViewerController>(true);
+                if (mainMenuDeckViewer == null)
+                {
+                    GameObject hostObj = lobbyDeckBuilder != null ? lobbyDeckBuilder.gameObject : deckEditorPanel;
+                    mainMenuDeckViewer = hostObj.AddComponent<MainMenuDeckViewerController>();
+                }
+            }
+
+            if (mainMenuDeckViewer != null)
+            {
+                mainMenuDeckViewer.DetachLegacyInGameBuilderIfPresent();
+                mainMenuDeckViewer.OnLeaderConfirmed -= HandleMainMenuLeaderConfirmed;
+                mainMenuDeckViewer.OnLeaderConfirmed += HandleMainMenuLeaderConfirmed;
             }
         }
 
-        private void HandleLobbyDeckBuilderSaved()
+        private void HandleMainMenuLeaderConfirmed(LeaderCardSO confirmedLeader)
         {
-            _editingCards.Clear();
-            if (SelectedDeckHolder.SelectedCards != null)
-            {
-                _editingCards.AddRange(SelectedDeckHolder.SelectedCards);
-            }
-
-            if (SelectedDeckHolder.SelectedLeader != null)
+            if (confirmedLeader != null)
             {
                 for (int i = 0; i < 4; i++)
                 {
                     var prebuilt = SelectedDeckHolder.GetPrebuiltDeck(i);
-                    if (prebuilt != null && prebuilt.LeaderCard == SelectedDeckHolder.SelectedLeader)
+                    if (prebuilt != null && prebuilt.LeaderCard == confirmedLeader)
                     {
                         _selectedLeaderIndex = i;
                         break;
@@ -1098,11 +1257,12 @@ namespace Game.Networking.UI
                 }
             }
 
+            LoadPrebuiltDeckForLeader(_selectedLeaderIndex, saveImmediately: true);
             PlayerPrefs.SetInt(LeaderIdxPrefsKey, _selectedLeaderIndex);
             PlayerPrefs.Save();
 
             SyncLocalLeaderSelectionToRoom(isReady: true);
-            _statusMessage = $"<color=#55ff55>Đã lưu Thủ lĩnh {SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex)} & Bộ bài ({_editingCards.Count}/{SelectedDeckHolder.RequiredDeckSize} lá)!</color>";
+            _statusMessage = $"<color=#55ff55>Đã chọn Thủ lĩnh {SelectedDeckHolder.GetLeaderName(_selectedLeaderIndex)} với Bộ bài khởi đầu ({_editingCards.Count}/{SelectedDeckHolder.RequiredDeckSize} lá)!</color>";
             SetState(_returnStateAfterSubMenu);
         }
 
@@ -1110,7 +1270,7 @@ namespace Game.Networking.UI
         {
             RefreshTitleScreenUI();
             RefreshLobbyBrowserUI();
-            if (lobbyDeckBuilder == null)
+            if (mainMenuDeckViewer == null && lobbyDeckBuilder == null)
             {
                 RefreshDeckEditorUI();
             }
@@ -1123,7 +1283,7 @@ namespace Game.Networking.UI
             int reqSize = SelectedDeckHolder.RequiredDeckSize;
             if (titleDeckButtonText != null)
             {
-                titleDeckButtonText.text = $"BỘ BÀI & THỦ LĨNH ({leaderName} • <mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace>)";
+                titleDeckButtonText.text = $"XEM BỘ BÀI & THỦ LĨNH ({leaderName} • <mspace=0.52em>{_editingCards.Count}/{reqSize}</mspace>)";
             }
             if (titleStatusText != null)
             {
@@ -1271,12 +1431,12 @@ namespace Game.Networking.UI
                 }
             }
 
-            bool canSave = _editingCards.Count == SelectedDeckHolder.RequiredDeckSize;
             if (deckEditorSaveButtonText != null)
             {
-                int req = SelectedDeckHolder.RequiredDeckSize;
-                deckEditorSaveButtonText.text = canSave ? $"Lưu Bộ Bài ({req}/{req})" : $"Tự Bù & Lưu ({_editingCards.Count}/{req})";
+                deckEditorSaveButtonText.text = "Xác Nhận Thủ Lĩnh";
             }
+            if (deckEditorLoadPresetButton != null) deckEditorLoadPresetButton.gameObject.SetActive(false);
+            if (deckEditorClearButton != null) deckEditorClearButton.gameObject.SetActive(false);
 
             var db = SelectedDeckHolder.GetDatabase();
             var allCards = db != null ? db.AllCards : null;
@@ -1298,7 +1458,7 @@ namespace Game.Networking.UI
                         }
                         if (libraryRowAddButtons != null && i < libraryRowAddButtons.Length && libraryRowAddButtons[i] != null)
                         {
-                            libraryRowAddButtons[i].interactable = _editingCards.Count < SelectedDeckHolder.RequiredDeckSize;
+                            libraryRowAddButtons[i].gameObject.SetActive(false);
                         }
                     }
                     else
@@ -1326,6 +1486,10 @@ namespace Game.Networking.UI
                         if (deckRowNameTexts != null && i < deckRowNameTexts.Length && deckRowNameTexts[i] != null && card != null)
                         {
                             deckRowNameTexts[i].text = $"{i + 1}. {card.CardName} <color=#aaaaaa>[{card.Type}]</color>";
+                        }
+                        if (deckRowRemoveButtons != null && i < deckRowRemoveButtons.Length && deckRowRemoveButtons[i] != null)
+                        {
+                            deckRowRemoveButtons[i].gameObject.SetActive(false);
                         }
                     }
                     else

@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: atk_crushing_mace
   cardName: Crushing Mace
-  description: Deal 25 damage; deals double damage against shielded targets and applies
-    1 Break.
-  cardArtwork: {fileID: 0}
+  description: Deal 48 damage, 18 Break gauge damage, and apply 1 stack of Break for 6s.
+  cardArtwork: {fileID: 21300000, guid: a26f924f22b5cba47963202fbf19849c, type: 3}
   rarity: 0
   element: 0
   cardType: 0
-  initialCooldown: 2
-  castTime: 0.4
+  initialCooldown: 7
+  castTime: 0.35
   targetType: 1
   castRange: 4
   effectRadius: 0

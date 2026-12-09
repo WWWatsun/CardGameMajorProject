@@ -14,14 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
   cardId: skl_mind_rot
   cardName: Mind Rot
-  description: 'Hypnosis: Force the target to hit the nearest enemy unit once, then
-    Stun them for 1s.'
+  description: 'Hypnosis: Disrupt target enemy for 3s, followed by a 1.5s Stun.'
   cardArtwork: {fileID: 0}
-  rarity: 3
+  rarity: 2
   element: 6
   cardType: 1
-  initialCooldown: 3.5
-  castTime: 0.5
+  initialCooldown: 16
+  castTime: 0.4
   targetType: 1
   castRange: 10
   effectRadius: 0

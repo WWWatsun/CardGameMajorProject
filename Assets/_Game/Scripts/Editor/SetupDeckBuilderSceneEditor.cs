@@ -10,6 +10,7 @@ using TMPro;
 using Game.Core.Cards;
 using Game.DeckBuilder;
 using Game.DeckBuilder.UI;
+using Game.Presentation.UI;
 
 namespace Game.Editor
 {
@@ -375,178 +376,74 @@ namespace Game.Editor
             rt.sizeDelta = new Vector2(158, 214);
             root.AddComponent<CanvasGroup>();
 
-            // Rarity border frame
-            Image borderImg = root.AddComponent<Image>();
-            if (_uiSprite != null) borderImg.sprite = _uiSprite;
-            borderImg.type = Image.Type.Sliced;
-            borderImg.color = Color.gray;
+            // Hover Highlight (behind CardVisual)
+            GameObject hoverObj = CreateUIElement("HoverHighlight", root.transform);
+            RectTransform hoverRt = hoverObj.GetComponent<RectTransform>();
+            SetStretchMargin(hoverRt, -8f);
+            Image hoverImg = hoverObj.AddComponent<Image>();
+            if (_uiSprite != null) hoverImg.sprite = _uiSprite;
+            hoverImg.type = Image.Type.Sliced;
+            hoverImg.color = new Color(0.4f, 0.8f, 1f, 0.55f);
+            hoverImg.raycastTarget = false;
+            hoverObj.SetActive(false);
 
-            // Inner card body
-            GameObject body = CreateUIElement("Background", root.transform);
-            SetStretchMargin(body.GetComponent<RectTransform>(), 3);
-            Image bgImg = body.AddComponent<Image>();
-            bgImg.color = new Color(0.11f, 0.13f, 0.18f, 1f);
-            bgImg.raycastTarget = false;
-
-            // Top Element Strip
-            GameObject strip = CreateUIElement("ElementStrip", body.transform);
-            RectTransform stripRt = strip.GetComponent<RectTransform>();
-            stripRt.anchorMin = new Vector2(0, 1);
-            stripRt.anchorMax = new Vector2(1, 1);
-            stripRt.pivot = new Vector2(0.5f, 1);
-            stripRt.sizeDelta = new Vector2(0, 7);
-            Image stripImg = strip.AddComponent<Image>();
-            stripImg.raycastTarget = false;
-
-            // Artwork container
-            GameObject artBox = CreateUIElement("ArtworkBox", body.transform);
-            RectTransform artRt = artBox.GetComponent<RectTransform>();
-            artRt.anchorMin = new Vector2(0.06f, 0.44f);
-            artRt.anchorMax = new Vector2(0.94f, 0.91f);
-            artRt.offsetMin = Vector2.zero;
-            artRt.offsetMax = Vector2.zero;
-            Image artFallbackBg = artBox.AddComponent<Image>();
-            artFallbackBg.color = new Color(0.15f, 0.18f, 0.25f, 1f);
-            artFallbackBg.raycastTarget = false;
-
-            GameObject artImgObj = CreateUIElement("ArtworkImage", artBox.transform);
-            SetStretch(artImgObj.GetComponent<RectTransform>());
-            Image artImg = artImgObj.AddComponent<Image>();
-            artImg.preserveAspect = true;
-            artImg.raycastTarget = false;
-
-            TextMeshProUGUI artFallbackTxt = CreateText("FallbackType", artBox.transform, "ATK", 24, FontStyles.Bold, Color.white);
-            SetStretch(artFallbackTxt.rectTransform);
-
-            // Cooldown badge top-right inside art
-            GameObject cdBadge = CreateUIElement("CooldownBadge", artBox.transform);
-            RectTransform cdRt = cdBadge.GetComponent<RectTransform>();
-            cdRt.anchorMin = new Vector2(1, 1);
-            cdRt.anchorMax = new Vector2(1, 1);
-            cdRt.pivot = new Vector2(1, 1);
-            cdRt.anchoredPosition = new Vector2(-4, -4);
-            cdRt.sizeDelta = new Vector2(44, 22);
-            Image cdBg = cdBadge.AddComponent<Image>();
-            cdBg.color = new Color(0.05f, 0.06f, 0.09f, 0.88f);
-            cdBg.raycastTarget = false;
-            TextMeshProUGUI cdTxt = CreateText("CooldownText", cdBadge.transform, "1.5s", 12, FontStyles.Bold, new Color(0.45f, 0.90f, 1f, 1f));
-            SetStretch(cdTxt.rectTransform);
-
-            // Card Name
-            TextMeshProUGUI nameTxt = CreateText("NameText", body.transform, "Card Name", 14, FontStyles.Bold, Color.white);
-            RectTransform nameRt = nameTxt.rectTransform;
-            nameRt.anchorMin = new Vector2(0.05f, 0.24f);
-            nameRt.anchorMax = new Vector2(0.95f, 0.42f);
-            nameRt.offsetMin = Vector2.zero;
-            nameRt.offsetMax = Vector2.zero;
-            nameTxt.enableAutoSizing = true;
-            nameTxt.fontSizeMin = 10;
-            nameTxt.fontSizeMax = 14;
-            nameTxt.textWrappingMode = TextWrappingModes.Normal;
-
-            // Element badge bottom-left
-            var (elBadgeImg, elBadgeTxt) = CreateBadge("ElementBadge", body.transform, "FIRE", Color.red);
-            RectTransform elRt = elBadgeImg.rectTransform;
-            elRt.anchorMin = new Vector2(0.05f, 0.05f);
-            elRt.anchorMax = new Vector2(0.56f, 0.19f);
-            elRt.offsetMin = Vector2.zero;
-            elRt.offsetMax = Vector2.zero;
-            elBadgeTxt.fontSize = 11;
-
-            // Type label above or beside
-            TextMeshProUGUI typeTxt = CreateText("TypeText", body.transform, "Attack", 11, FontStyles.Bold, Color.white);
-            RectTransform typeRt = typeTxt.rectTransform;
-            typeRt.anchorMin = new Vector2(0.05f, 0.19f);
-            typeRt.anchorMax = new Vector2(0.60f, 0.25f);
-            typeRt.offsetMin = Vector2.zero;
-            typeRt.offsetMax = Vector2.zero;
-            typeTxt.alignment = TextAlignmentOptions.Left;
+            // Shared CardVisual nested prefab
+            CardDisplayUI cardDisplay = null;
+            GameObject cardVisualAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/UI/CardVisual.prefab");
+            if (cardVisualAsset != null)
+            {
+                GameObject cardVisualInst = (GameObject)PrefabUtility.InstantiatePrefab(cardVisualAsset, root.transform);
+                cardVisualInst.name = "CardVisual";
+                SetStretch(cardVisualInst.GetComponent<RectTransform>());
+                if (cardVisualInst.TryGetComponent<CardVisualUI>(out var combatUi))
+                {
+                    combatUi.enabled = false;
+                }
+                cardDisplay = cardVisualInst.GetComponent<CardDisplayUI>();
+            }
 
             // Copy count badge bottom-right
-            GameObject copyBadge = CreateUIElement("CopyCountBadge", body.transform);
+            GameObject copyBadge = CreateUIElement("CopyCountBadge", root.transform);
             RectTransform copyRt = copyBadge.GetComponent<RectTransform>();
-            copyRt.anchorMin = new Vector2(0.60f, 0.05f);
-            copyRt.anchorMax = new Vector2(0.95f, 0.20f);
-            copyRt.offsetMin = Vector2.zero;
-            copyRt.offsetMax = Vector2.zero;
+            copyRt.anchorMin = new Vector2(1f, 0f);
+            copyRt.anchorMax = new Vector2(1f, 0f);
+            copyRt.pivot = new Vector2(1f, 0f);
+            copyRt.anchoredPosition = new Vector2(-4f, 4f);
+            copyRt.sizeDelta = new Vector2(42f, 18f);
             Image copyBg = copyBadge.AddComponent<Image>();
             if (_uiSprite != null) copyBg.sprite = _uiSprite;
             copyBg.type = Image.Type.Sliced;
             copyBg.color = new Color(0.18f, 0.21f, 0.28f, 0.95f);
             copyBg.raycastTarget = false;
-            TextMeshProUGUI copyTxt = CreateText("CopyCountText", copyBadge.transform, "0/3", 13, FontStyles.Bold, Color.white);
+            TextMeshProUGUI copyTxt = CreateText("CopyCountText", copyBadge.transform, "0/3", 11, FontStyles.Bold, Color.white);
             SetStretch(copyTxt.rectTransform);
+            copyTxt.enableAutoSizing = true;
+            copyTxt.fontSizeMin = 7;
+            copyTxt.fontSizeMax = 12;
 
             // Status Overlay (WRONG COLOR / MAX 3/3 / DECK FULL)
             GameObject overlay = CreateUIElement("StatusOverlay", root.transform);
-            SetStretchMargin(overlay.GetComponent<RectTransform>(), 3);
+            SetStretch(overlay.GetComponent<RectTransform>());
             Image overlayImg = overlay.AddComponent<Image>();
-            overlayImg.color = new Color(0.04f, 0.05f, 0.08f, 0.55f);
+            overlayImg.color = new Color(0.05f, 0.06f, 0.09f, 0.72f);
             overlayImg.raycastTarget = false;
-
-            GameObject pill = CreateUIElement("OverlayPill", overlay.transform);
-            RectTransform pillRt = pill.GetComponent<RectTransform>();
-            pillRt.anchorMin = new Vector2(0.06f, 0.44f);
-            pillRt.anchorMax = new Vector2(0.94f, 0.56f);
-            pillRt.offsetMin = Vector2.zero;
-            pillRt.offsetMax = Vector2.zero;
-            Image pillImg = pill.AddComponent<Image>();
-            pillImg.color = new Color(0.08f, 0.09f, 0.13f, 0.95f);
-            pillImg.raycastTarget = false;
-            TextMeshProUGUI overlayTxt = CreateText("StatusText", pill.transform, "WRONG COLOR", 11, FontStyles.Bold, new Color(1f, 0.85f, 0.35f, 1f));
-            SetStretch(overlayTxt.rectTransform);
+            TextMeshProUGUI overlayTxt = CreateText("StatusText", overlay.transform, "MAX 3/3", 12, FontStyles.Bold, new Color(1f, 0.85f, 0.30f, 1f));
+            RectTransform overlayTxtRt = overlayTxt.rectTransform;
+            overlayTxtRt.anchorMin = new Vector2(0.08f, 0.25f);
+            overlayTxtRt.anchorMax = new Vector2(0.92f, 0.75f);
+            overlayTxtRt.offsetMin = Vector2.zero;
+            overlayTxtRt.offsetMax = Vector2.zero;
             overlay.SetActive(false);
-
-            // Hover Highlight
-            GameObject hoverObj = CreateUIElement("HoverHighlight", root.transform);
-            SetStretch(hoverObj.GetComponent<RectTransform>());
-            Image hoverImg = hoverObj.AddComponent<Image>();
-            if (_uiSprite != null) hoverImg.sprite = _uiSprite;
-            hoverImg.type = Image.Type.Sliced;
-            hoverImg.color = new Color(1f, 1f, 1f, 0.14f);
-            hoverImg.raycastTarget = false;
-            hoverObj.SetActive(false);
-
-            // Acquisition Badge (NEW / +COPY)
-            GameObject acqBadge = CreateUIElement("AcquisitionBadge", body.transform);
-            RectTransform acqRt = acqBadge.GetComponent<RectTransform>();
-            acqRt.anchorMin = new Vector2(0f, 1f);
-            acqRt.anchorMax = new Vector2(0f, 1f);
-            acqRt.pivot = new Vector2(0f, 1f);
-            acqRt.anchoredPosition = new Vector2(5f, -11f);
-            acqRt.sizeDelta = new Vector2(56f, 20f);
-            Image acqBg = acqBadge.AddComponent<Image>();
-            if (_uiSprite != null) acqBg.sprite = _uiSprite;
-            acqBg.type = Image.Type.Sliced;
-            acqBg.color = new Color(0.96f, 0.74f, 0.15f, 0.98f);
-            acqBg.raycastTarget = false;
-
-            TextMeshProUGUI acqTxt = CreateText("BadgeText", acqBadge.transform, "NEW", 11, FontStyles.Bold, new Color(0.1f, 0.11f, 0.15f, 1f));
-            SetStretch(acqTxt.rectTransform);
-            acqTxt.raycastTarget = false;
-            acqBadge.SetActive(false);
 
             DeckBuilderCardThumbnailUI comp = root.AddComponent<DeckBuilderCardThumbnailUI>();
             SerializedObject so = new SerializedObject(comp);
-            so.FindProperty("backgroundImage").objectReferenceValue = bgImg;
-            so.FindProperty("frameBorderImage").objectReferenceValue = borderImg;
-            so.FindProperty("elementStripImage").objectReferenceValue = stripImg;
-            so.FindProperty("artworkImage").objectReferenceValue = artImg;
-            so.FindProperty("artworkFallbackBg").objectReferenceValue = artFallbackBg;
-            so.FindProperty("artworkFallbackText").objectReferenceValue = artFallbackTxt;
-            so.FindProperty("nameText").objectReferenceValue = nameTxt;
-            so.FindProperty("elementBadgeImage").objectReferenceValue = elBadgeImg;
-            so.FindProperty("elementBadgeText").objectReferenceValue = elBadgeTxt;
-            so.FindProperty("typeText").objectReferenceValue = typeTxt;
-            so.FindProperty("cooldownBadgeText").objectReferenceValue = cdTxt;
+            so.FindProperty("cardDisplay").objectReferenceValue = cardDisplay;
+            so.FindProperty("cardVisualPrefab").objectReferenceValue = cardVisualAsset != null ? cardVisualAsset.GetComponent<CardDisplayUI>() : null;
             so.FindProperty("copyCountBadgeBg").objectReferenceValue = copyBg;
             so.FindProperty("copyCountText").objectReferenceValue = copyTxt;
             so.FindProperty("statusOverlay").objectReferenceValue = overlay;
             so.FindProperty("statusOverlayText").objectReferenceValue = overlayTxt;
             so.FindProperty("hoverHighlight").objectReferenceValue = hoverImg;
-            so.FindProperty("acquisitionBadge").objectReferenceValue = acqBadge;
-            so.FindProperty("acquisitionBadgeBg").objectReferenceValue = acqBg;
-            so.FindProperty("acquisitionBadgeText").objectReferenceValue = acqTxt;
             so.ApplyModifiedProperties();
 
             string path = $"{PrefabFolder}/DeckBuilderCardThumbnail.prefab";
@@ -1144,7 +1041,35 @@ namespace Game.Editor
             rarTypeTxt.alignment = TextAlignmentOptions.Left;
             rarTypeTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
-            // Artwork Frame
+            // Shared CardVisual Preview Row (shown for cards; hidden for leaders)
+            GameObject previewRow = CreateUIElement("CardPreviewRow", contentGroup.transform);
+            HorizontalLayoutGroup previewHlg = previewRow.AddComponent<HorizontalLayoutGroup>();
+            previewHlg.padding = new RectOffset(0, 0, 2, 2);
+            previewHlg.childAlignment = TextAnchor.MiddleCenter;
+            previewHlg.childControlWidth = false;
+            previewHlg.childControlHeight = false;
+            previewHlg.childForceExpandWidth = false;
+            previewHlg.childForceExpandHeight = false;
+            LayoutElement previewLe = previewRow.AddComponent<LayoutElement>();
+            previewLe.minHeight = 244f;
+            previewLe.preferredHeight = 244f;
+            previewLe.flexibleWidth = 1f;
+
+            CardDisplayUI cardPreviewDisplay = null;
+            GameObject cardVisualAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/UI/CardVisual.prefab");
+            if (cardVisualAsset != null)
+            {
+                GameObject previewInst = (GameObject)PrefabUtility.InstantiatePrefab(cardVisualAsset, previewRow.transform);
+                previewInst.name = "CardPreview";
+                if (previewInst.TryGetComponent<CardVisualUI>(out var combatUi))
+                {
+                    combatUi.enabled = false;
+                }
+                cardPreviewDisplay = previewInst.GetComponent<CardDisplayUI>();
+            }
+            previewRow.SetActive(false);
+
+            // Artwork Frame (used when inspecting Leaders)
             GameObject artFrameObj = CreateUIElement("ArtworkFrame", contentGroup.transform);
             SetFixedHeight(artFrameObj, 130);
             Image artFrame = artFrameObj.AddComponent<Image>();
@@ -1241,6 +1166,8 @@ namespace Game.Editor
             so.FindProperty("emptyStateGroup").objectReferenceValue = emptyGroup;
             so.FindProperty("emptyStateText").objectReferenceValue = emptyTxt;
             so.FindProperty("cardContentGroup").objectReferenceValue = contentGroup;
+            so.FindProperty("cardPreviewContainer").objectReferenceValue = previewRow;
+            so.FindProperty("cardPreview").objectReferenceValue = cardPreviewDisplay;
             so.FindProperty("rarityHeaderBar").objectReferenceValue = rarityBar;
             so.FindProperty("cardNameText").objectReferenceValue = cardNameTxt;
             so.FindProperty("elementBadgeImage").objectReferenceValue = elBadge;
