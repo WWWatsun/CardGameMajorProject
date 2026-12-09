@@ -1,0 +1,38 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{cs}[2026/12/05 Computer Science Technical & Diagram Package]
+
+% ==================== TOAN HOC, BANG BIEU VA DO HOA ====================
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{booktabs}
+\RequirePackage{longtable}
+\RequirePackage{tabularx}
+\RequirePackage{array}
+\RequirePackage{float}
+\RequirePackage{enumitem}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{listings}
+\RequirePackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{gray!6},
+    frame=single,
+    rulecolor=\color{gray!40},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=4,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    commentstyle=\color{teal!60!black}\itshape,
+    stringstyle=\color{orange!65!black}
+}
+
+% Macro dinh dang ten thanh phan ky thuat
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\tcode}[1]{\texttt{\scriptsize #1}}
+
+% Kieu cot can trai cho bang (tranh Underfull \hbox trong cot hep)
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.2}

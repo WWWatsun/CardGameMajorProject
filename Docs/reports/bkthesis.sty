@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{bkthesis}[2026/11/25 HCMUT Thesis Layout Package]
+\ProvidesPackage{bkthesis}[2026/12/05 HCMUT Thesis Layout Package]
 
 % ==================== PHONG CHU VA NGON NGU (XeLaTeX) ====================
 \RequirePackage{fontspec}
@@ -13,6 +13,7 @@
 
 % ==================== HEADER, FOOTER VA HYPERREF ====================
 \RequirePackage{fancyhdr}
+\RequirePackage{lastpage}
 \RequirePackage[hidelinks,unicode]{hyperref}
 
 % ==================== NHAN TIENG VIET CHUAN BAO CAO ====================
@@ -28,18 +29,23 @@
 \renewcommand{\chaptermark}[1]{\markboth{\MakeUppercase{#1}}{}}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\textit{\leftmark}}
-\fancyfoot[C]{\thepage}
+\fancyhead[L]{\small\textit{Trường Đại học Bách Khoa -- Khoa Khoa học và Kỹ thuật Máy tính}}
+\fancyfoot[L]{\small\textit{Đồ án chuyên ngành}}
+\fancyfoot[R]{\small\thepage/\pageref{LastPage}}
 \renewcommand{\headrulewidth}{0.4pt}
-\renewcommand{\footrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
 
 \fancypagestyle{plain}{
   \fancyhf{}
-  \fancyfoot[C]{\thepage}
-  \renewcommand{\headrulewidth}{0pt}
+  \fancyhead[L]{\small\textit{Trường Đại học Bách Khoa -- Khoa Khoa học và Kỹ thuật Máy tính}}
+  \fancyfoot[L]{\small\textit{Đồ án chuyên ngành}}
+  \fancyfoot[R]{\small\thepage/\pageref{LastPage}}
+  \renewcommand{\headrulewidth}{0.4pt}
+  \renewcommand{\footrulewidth}{0.4pt}
 }
 \setlength{\headheight}{15pt}
 \sloppy
+\hbadness=10000 % Giam canh bao Underfull \hbox do tieng Viet khong ngat tu (hyphenation) va nhieu ma dinh danh \code{...} dai
 
-\setcounter{tocdepth}{2}
+\setcounter{tocdepth}{1}
 \setcounter{secnumdepth}{3}

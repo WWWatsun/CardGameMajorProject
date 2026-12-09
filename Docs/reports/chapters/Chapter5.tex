@@ -1,0 +1,106 @@
+% ==============================================================================
+\chapter{Kết quả, Kiểm thử và Đánh giá}
+\label{chap:testing_evaluation}
+% ==============================================================================
+
+\section{Kết quả đạt được}
+Hệ thống đã hoàn thiện đầy đủ cả hai phân hệ Gameplay và Mạng nhiều người chơi trên nền Unity Engine:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Phân hệ Gameplay:} Hoàn thành cơ chế chiến đấu thời gian thực \textit{Cooldown-Only}, thanh \textit{Break Gauge} và sát thương theo thời gian (\textit{DoT}), hệ thống 25 lớp \code{ScriptableObject} hướng dữ liệu kết hợp các mẫu thiết kế (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Template Method}, \textit{Singleton}), AI Boss bằng \textit{Behavior Tree} với 8 custom nodes và trình sinh bản đồ 10 tầng không giao cắt.
+    \item \textbf{Phân hệ Mạng:} Hoàn thành kiến trúc Listen-Server 5 tầng hỗ trợ 2--4 người chơi qua LAN/ParrelSync, khám phá phòng tự động UDP với Directed Subnet Broadcast, kênh trung chuyển tập trung 11 \code{IBroadcast} chống giả mạo danh tính, bộ kiểm duyệt bảo mật 6 lớp và đồng bộ Snapshot 30~Hz xuyên suốt vòng đời trận đấu.
+\end{itemize}
+
+\section{Kiểm thử mức đơn vị không giao diện (Headless Unit Test)}
+Nhờ thiết kế cô lập phần lõi phiên đấu, bộ bài và bộ kiểm duyệt bảo mật thành các lớp C\# thuần túy, toàn bộ hành vi cốt lõi được kiểm chứng bằng bộ \textbf{25 ca kiểm thử đơn vị} trong \code{NetworkValidationAndDeckTests} chạy hoàn toàn trong bộ nhớ của Unity Editor Test Runner mà không cần dựng Scene đồ họa hay mở socket vật lý. Bảng~\ref{tab:tests} phân loại chi tiết các kịch bản kiểm thử và bất biến kỹ thuật đã được xác minh.
+
+\begin{longtable}{@{}>{\centering\arraybackslash}p{1.2cm}>{\raggedright\arraybackslash\small}p{6.1cm}>{\raggedright\arraybackslash}p{7.1cm}@{}}
+\caption{Danh mục 25 ca kiểm thử đơn vị mức Headless} \label{tab:tests} \\
+\toprule
+\textbf{STT} & {\normalsize\textbf{Tên ca kiểm thử}} & \textbf{Công năng kiểm chứng} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{STT} & {\normalsize\textbf{Tên ca kiểm thử}} & \textbf{Công năng kiểm chứng} \\
+\midrule
+\endhead
+1--2 & \code{Deck Init} \& \code{Cooldown Tick over DeltaTime} & Rút 5 lá khởi đầu và đếm ngược thời gian hồi chiêu. \\
+3--5 & \code{Validator Cooldown Lockout}, \code{Auto-Draw} \& \code{Reshuffle} & Chặn đánh bài chưa hồi xong, tự rút bù và xào lại cọc bỏ. \\
+6 & \code{Anti-Replay Attack Protection} & Chặn gửi lặp lại cùng một mã hành động. \\
+7 & \code{Crowd Control Lockout} & Chặn đánh bài khi nhân vật đang bị choáng. \\
+8 & \code{Target Range \& Invalid Target} & Chặn đánh mục tiêu ngoài tầm thi triển. \\
+9 & \code{GameSnapshot DTO Integrity} & Kiểm tra đóng gói đầy đủ dữ liệu trạng thái trận đấu. \\
+10--12 & \code{CombatEngine: Damage, Shield, Modifiers, Break 1.5x} & Kiểm tra trừ giáp trước máu, cộng trừ buff và nhân sát thương khi Break. \\
+13--16 & \code{HostCombatSession: Multi-Player, Theft Rejection, Deck Binding} & Quản lý 2--4 người chơi, chặn đánh cắp bài người khác và kiểm tra bộ bài 20 lá. \\
+17--20 & \code{State Reconciliation, Party Slots, Remote Visual} & Đồng bộ máu, hồi chiêu, vị trí đội hình và hiển thị đồng đội. \\
+21--22 & \code{Boss Multi-Targeting \& Attack Cycle} & Luân phiên đòn đơn mục tiêu và đòn diện rộng của Boss. \\
+23 & \code{SelectedDeckHolder 20-Card Validation} & Kiểm tra tính hợp lệ của bộ bài 20 lá trước trận. \\
+24 & \code{FishNet Broadcast Binary Roundtrip} & Kiểm tra mã hóa và giải mã nhị phân gói tin mạng. \\
+25 & \code{Hand Reconciliation \& Client Prediction} & Phối hợp tiêu thụ bài tạm thời và nhận lá mới từ máy chủ. \\
+\bottomrule
+\end{longtable}
+
+\section{Kiểm thử tích hợp đa cửa sổ và Đánh giá thiết kế}
+Song song với kiểm thử đơn vị mức logic, hệ thống hỗ trợ quy trình kiểm thử tích hợp cục bộ bằng công cụ \textbf{ParrelSync} kết hợp bảng điều khiển \code{NetworkHUD} ngay trên cùng một máy trạm. Kịch bản kiểm chứng tích hợp bao phủ bốn tình huống thực tế: (1) khởi tạo phòng trên Host, tìm thấy phòng tự động qua giao thức UDP Discovery từ cửa sổ Clone và kết nối qua tệp cổng chia sẻ; (2) đồng bộ hóa lựa chọn tướng, trạng thái khóa đồng hồ bản đồ khi có thành viên mở chỉnh sửa bộ bài và chuyển cảnh đồng loạt vào chiến đấu; (3) nhiều người chơi xả bài đồng thời lên cùng một Boss có Behavior Tree chạy trên Host và quan sát tính đồng nhất của thanh máu, Break Gauge, hiệu ứng và lá bài mới rút; và (4) thử nghiệm mô phỏng đứt kết nối và tái kết nối từ giao diện \code{NetworkHUD}.
+
+\section{Bảng Đánh giá Kiểm thử các Tính năng Hệ thống}
+Bảng~\ref{tab:feature_test_eval} tổng hợp kết quả kiểm thử chức năng trên toàn bộ hệ thống theo ba nhóm: \textbf{Core Game Loop}, \textbf{Core Features} và \textbf{Networking}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{7.0cm}>{\centering\arraybackslash}p{2.2cm}@{}}
+\caption{Bảng đánh giá kiểm thử các tính năng chính của hệ thống} \label{tab:feature_test_eval} \\
+\toprule
+\textbf{Tính năng thử} & \textbf{Kỳ vọng} & \textbf{Kết quả} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Tính năng thử} & \textbf{Kỳ vọng} & \textbf{Kết quả} \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textbf{\textit{Nhóm 1: Core Game Loop (Vượt ải \& Đánh Boss)}}} \\
+\midrule
+Sinh bản đồ 10 tầng (\code{MapGenerator}) & Sinh đủ 10 tầng đúng quy tắc phòng, các đường đi không giao cắt nhau. & \textbf{Pass} \\
+\addlinespace
+Điều hướng bản đồ (\code{MapManager}, \code{MapSelectionUI}) & Chỉ Host được chọn nút hợp lệ cho cả đoàn (Client chỉ xem đồng bộ, có đồng hồ 30s). & \textbf{Pass} \\
+\addlinespace
+Chiến đấu \& Hạ quái (\code{EnemyWaveManager}) & Đánh bài theo hồi chiêu, quái tấn công định kỳ và mở khóa tiến trình khi thắng. & \textbf{Pass} \\
+\addlinespace
+Cơ chế Break \& Hủy đòn Boss (\textit{Abort}) & Thanh Break về 0 lập tức ngắt bộ đếm tấn công Boss, choáng 4s và nhận 1.5x sát thương. & \textbf{Pass} \\
+\addlinespace
+Hạ Boss cuối \& Thưởng Coin & Kết thúc lượt vượt ải, cộng 100 Coin và mở màn hình tổng kết chiến thắng. & \textbf{Pass} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{\textit{Nhóm 2: Core Features (Inventory, Bộ bài, Shop, Flow)}}} \\
+\midrule
+Bộ bài Cooldown-Only (\code{CardDeckSystem}) & Khởi tạo 20 lá (Starter Deck), rút 5 lá, đánh xong tự rút bù và xào lại cọc bỏ. & \textbf{Pass} \\
+\addlinespace
+Kho bài theo lượt (\code{PlayerRunInventory}) & Thẻ mở từ gói chỉ tồn tại hết lượt hiện tại; lượt mới tự đặt lại về Starter Deck. & \textbf{Pass} \\
+\addlinespace
+Mở gói thẻ bài (\code{PackOpeningController}) & Quay 5 lá đúng trọng số độ hiếm (ô 5 tối thiểu Rare) và lọc theo màu Thủ lĩnh. & \textbf{Pass} \\
+\addlinespace
+Cửa hàng \& Sở hữu Thủ lĩnh (\code{DeckShop}) & Trừ 500 Coin khi mua, mở khóa Thủ lĩnh qua \code{IsLeaderOwned} và lưu \code{PlayerPrefs}. & \textbf{Pass} \\
+\addlinespace
+Phần nhìn \& Chuyển cảnh (\code{ViewSystem}, \code{DOTween}) & Xếp bài đường cong Spline mượt, không rò rỉ tween khi đóng/mở các màn hình UI. & \textbf{Pass} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{\textit{Nhóm 3: Networking}}} \\
+\midrule
+Khám phá phòng LAN UDP (Cổng 47777) & Tự tìm thấy phòng Host trong cùng mạng LAN, bỏ qua nhiễu từ card mạng ảo. & \textbf{Pass} \\
+\addlinespace
+Kết nối \& Tự dò cổng (\code{NetworkConnectionManager}) & Tự động chuyển sang cổng trống nếu bận và kết nối thành công 2--4 người chơi. & \textbf{Pass} \\
+\addlinespace
+Chống giả mạo \& Kiểm duyệt 6 lớp & Ghi đè định danh gửi và chặn các lệnh phát lại, spam, ngoài tầm hoặc chưa hết hồi chiêu. & \textbf{Pass} \\
+\addlinespace
+Đồng bộ 30~Hz \& Chống nháy lá bài & Giữ đồng nhất máu, giáp, Break và tay bài trên mọi máy khách không bị giật/nháy ngược. & \textbf{Pass} \\
+\addlinespace
+Tạm dừng đồng hồ bản đồ khi sửa bài & Đồng hồ chọn đường tạm dừng khi có thành viên đang mở \code{DeckBuilderView}. & \textbf{Pass} \\
+\addlinespace
+Kỹ năng Chủ lực qua mạng (\code{CastLeaderSkill}) & Truyền và thực thi kỹ năng Thủ lĩnh đồng bộ cho cả tổ đội qua mạng. & \textbf{Chưa hoàn thiện} \\
+\bottomrule
+\end{longtable}
+
+\section{Đánh giá Thiết kế Kiến trúc}
+
+Về mặt đánh giá thiết kế kiến trúc, mô hình kết hợp giữa Gameplay hướng dữ liệu và mạng Broadcast tập trung với đối chiếu Snapshot 30~Hz cho thấy sự phù hợp cao với đặc thù của game thẻ bài thời gian thực:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Tính ổn định xuyên cảnh cao:} Nhờ đưa tầng giao tiếp lên đối tượng bền vững và tách rời hoàn toàn logic nghiệp vụ khỏi GameObject trong cảnh, hệ thống không gặp lỗi rớt kết nối hay mất tham chiếu RPC khi tổ đội đi qua liên tiếp nhiều chặng bản đồ roguelike.
+    \item \textbf{Khả năng kháng gian lận vững chắc:} Chuỗi sáu chốt bảo vệ trong \code{ActionValidator} kết hợp cơ chế tự tra cứu chỉ số lá bài gốc ở máy chủ đảm bảo máy khách không thể thay đổi sát thương, bỏ qua thời gian hồi chiêu hay giả mạo danh tính đồng đội.
+    \item \textbf{Cân bằng giữa phản hồi tức thì và tính đúng đắn:} Chiến lược tiêu thụ bài cục bộ không tự rút ngẫu nhiên cộng với cửa sổ chống nháy 0.6 giây giúp người chơi có cảm giác điều khiển nhạy bén mà vẫn giữ được quyền quyết định lá bài rút mới hoàn toàn nằm tại máy chủ.
+    \item \textbf{Khả năng mở rộng nội dung linh hoạt:} Nhờ kiến trúc 25 lớp \code{ScriptableObject} và mẫu \textit{Strategy}, việc bổ sung thẻ bài, hiệu ứng mới hoặc Boss mới không làm ảnh hưởng tới mã nguồn lõi hay tầng đồng bộ mạng.
+\end{itemize}
