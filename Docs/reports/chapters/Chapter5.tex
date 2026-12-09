@@ -10,6 +10,56 @@ Hệ thống đã hoàn thiện đầy đủ cả hai phân hệ Gameplay và M�
     \item \textbf{Phân hệ Mạng:} Hoàn thành kiến trúc Listen-Server 5 tầng hỗ trợ 2--4 người chơi qua LAN/ParrelSync, khám phá phòng tự động UDP với Directed Subnet Broadcast, kênh trung chuyển tập trung 11 \code{IBroadcast} chống giả mạo danh tính, bộ kiểm duyệt bảo mật 6 lớp và đồng bộ Snapshot 30~Hz xuyên suốt vòng đời trận đấu.
 \end{itemize}
 
+\subsection{Minh họa Giao diện Thực tế và Cách sử dụng trong Game Flow}
+Trong quá trình vận hành thực tế trên Unity Engine (với hai thành viên kiểm thử qua ParrelSync/LAN), năm màn hình giao diện chính phối hợp theo đúng vòng đời phiên chơi như sau:
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Xem trước Bộ bài Khởi đầu ngoài Sảnh chờ (\textit{Outside-Run Deck Viewer}, Hình~\ref{fig:outside_deck_editor}):} Trước khi bắt đầu lượt vượt ải, người chơi có thể mở màn hình \code{DeckBuilderView} từ sảnh chờ để xem trước bộ bài khởi đầu 20 lá (\textit{Starter Deck}) của từng Thủ lĩnh (ví dụ \textit{Ignis, the Spellreaver} với tổ hợp màu \code{Fire + Dark + Neutral}), lọc bài theo hệ nguyên tố và rê chuột vào \textit{Card Inspector} để đọc kỹ năng bị động (\textit{Leader Passive}) cũng như thông số từng lá. Ở trạng thái ngoài trận này, giao diện chỉ cho phép xem (\textit{Read-Only}) và nhấn \textbf{CHỌN THỦ LĨNH} chứ không cho phép tùy biến bộ bài nhằm bảo đảm mọi người chơi đều xuất phát công bằng với 20 lá chuẩn.
+
+    \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{outside_deck_editor.png}
+    \caption{Giao diện xem trước Bộ bài Khởi đầu (\textit{Deck Builder} ngoài sảnh chờ)}
+    \label{fig:outside_deck_editor}
+    \end{figure}
+
+    \item \textbf{Phòng chờ Tổ đội và Khởi tạo Trận đấu (Hình~\ref{fig:lobby_screen}):} Sau khi chọn Thủ lĩnh, các thành viên tập trung tại Phòng chờ Tổ đội (tối đa 4 vị trí). Giao diện hiển thị địa chỉ IP phòng, sĩ số hiện tại (\code{2/4}), tên Thủ lĩnh xuất trận, trạng thái bộ bài \code{20/20 Lá} và cờ \code{SẴN SÀNG CHIẾN ĐẤU} được đồng bộ tức thì cho mọi máy. Tại đây người chơi có thể đổi nhanh Thủ lĩnh ở thanh dưới, nhấn \code{Tùy Chỉnh Bộ Bài} để quay lại xem bộ bài, hoặc Chủ phòng chọn chế độ (\code{Wave Combat} / \code{Boss Raid}) và nhấn \textbf{VÀO TRẬN CHIẾN} để chuyển cảnh đồng loạt.
+
+    \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{lobby_screen.png}
+    \caption{Giao diện Phòng chờ Tổ đội đồng bộ 4 vị trí và trạng thái sẵn sàng}
+    \label{fig:lobby_screen}
+    \end{figure}
+
+    \item \textbf{Chọn nút Bản đồ Thủ tục (Hình~\ref{fig:map_selection_screen}):} Khi bước vào phiên vượt ải, hệ thống hiển thị đồ thị bản đồ 10 tầng không giao cắt với các biểu tượng phòng trực quan (\code{Normal / VS}, \code{Elite}, \code{Rest}, \code{Shop}, \code{Secret / ?}). Chỉ Chủ phòng (Host) mới có quyền chọn nút kế tiếp cho cả đoàn trong thời gian đếm ngược 30 giây hiển thị ở đầu màn hình; các máy khách quan sát đồng bộ lộ trình và có thể nhấn nút \textbf{CHỈNH BỘ BÀI (DECK)} ở góc dưới phải để tạm dừng đồng hồ và sắp xếp lại bộ bài.
+
+    \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{map_selection_screen.png}
+    \caption{Giao diện Bản đồ Thủ tục phân tầng và bộ đếm thời gian chọn phòng của Chủ phòng}
+    \label{fig:map_selection_screen}
+    \end{figure}
+
+    \item \textbf{Chỉnh sửa Bộ bài Trong lượt vượt ải (\textit{In-Run Deck Builder}, Hình~\ref{fig:inside_deck_editor}):} Khi mở từ màn hình bản đồ trong lượt chơi, \code{DeckBuilderView} chuyển sang chế độ chỉnh sửa đầy đủ dựa trên các lá bài thuộc \code{PlayerRunInventory} (gồm 20 lá khởi đầu cộng thêm các lá mở được từ gói thưởng dọc đường). Người chơi dùng các nút \code{+} / \code{-} để thêm hoặc bớt lá bài sao cho đủ đúng \code{20/20} lá (hoặc nhấn \code{Clear Deck} để xếp lại từ đầu), sau đó nhấn \textbf{LƯU \& VỀ BẢN ĐỒ (20/20)}. Trong suốt thời gian có thành viên mở màn hình này, đồng hồ đếm ngược 30 giây của bản đồ được khóa lại để tránh chuyển cảnh đột ngột.
+
+    \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{inside_deck_editor.png}
+    \caption{Giao diện tùy chỉnh Bộ bài 20 lá trong lượt vượt ải (\textit{In-Run Deck Builder})}
+    \label{fig:inside_deck_editor}
+    \end{figure}
+
+    \item \textbf{Đấu trường Chiến đấu Thời gian thực (Hình~\ref{fig:gameplay_screen}):} Khi Host chọn nút giao tranh, toàn đội tiến vào đấu trường đồng bộ. Trên màn hình hiển thị vị trí các nhân vật người chơi, kẻ địch được Host triệu hồi (ví dụ \code{Goblin 200/200}) cùng thanh máu, trong khi 5 lá bài trên tay được xếp cong theo đường Spline. Bộ đếm hồi chiêu trên từng lá đếm ngược liên tục (\code{1.4}, \code{2.4}); các lá đạt \code{0.0} phát sáng viền xanh báo hiệu sẵn sàng để người chơi kéo-thả thi triển trực tiếp lên mục tiêu theo thời gian thực.
+
+    \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{gameplay_screen.png}
+    \caption{Giao diện Chiến đấu Thời gian thực với tay bài Spline và đồng bộ nhiều người chơi}
+    \label{fig:gameplay_screen}
+    \end{figure}
+\end{enumerate}
+
 \section{Kiểm thử mức đơn vị không giao diện (Headless Unit Test)}
 Nhờ thiết kế cô lập phần lõi phiên đấu, bộ bài và bộ kiểm duyệt bảo mật thành các lớp C\# thuần túy, toàn bộ hành vi cốt lõi được kiểm chứng bằng bộ \textbf{25 ca kiểm thử đơn vị} trong \code{NetworkValidationAndDeckTests} chạy hoàn toàn trong bộ nhớ của Unity Editor Test Runner mà không cần dựng Scene đồ họa hay mở socket vật lý. Bảng~\ref{tab:tests} phân loại chi tiết các kịch bản kiểm thử và bất biến kỹ thuật đã được xác minh.
 

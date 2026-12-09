@@ -3,32 +3,24 @@
 \label{chap:systematic_design}
 % ==============================================================================
 
+\section*{Kiến trúc Phụ thuộc Bốn tầng (\textit{Dependency Inversion})}
+Toàn bộ mã nguồn hệ thống được tổ chức theo nguyên tắc phân tầng phụ thuộc một chiều từ trên xuống dưới kết hợp trục sự kiện cắt ngang (\textit{Event Bus \& Dependency Injection}) như Hình~\ref{fig:system_layered_dependency}: tầng giao diện (\code{L4: Presentation \& UI}, 27 scripts) phụ thuộc vào tầng mạng (\code{L3: Networking}, 28 scripts) và tầng lối chơi (\code{L2: Gameplay, DeckBuilder \& Boss AI}, 34 scripts), trong khi mọi hợp đồng dữ liệu và lớp \code{ScriptableObject} nằm ổn định ở tầng lõi dưới cùng (\code{L1: Core Data \& Contracts}, 41 scripts).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{01-system-architecture.drawio.png}
+\caption{Kiến trúc phân tầng phụ thuộc bốn lớp và trục sự kiện cắt ngang}
+\label{fig:system_layered_dependency}
+\end{figure}
+
 \section{Thiết kế Phân hệ Chiến đấu (Combat System)}
 \subsection{Phân cấp Thực thể Chiến đấu}
 Toàn bộ phân hệ chiến đấu được tổ chức thành ba lớp trách nhiệm: Lớp Thực thể (\code{ICombatEntity}, \code{CombatEntityBase}, \code{PlayerCombatEntity}, \code{EnemyCombatEntity}, \code{BossCombatEntity}), Lớp Bộ bài và Lá bài (\code{CardDeckSystem}, \code{RuntimeCard}, \code{PlayerDeckController}) và Lớp Điều phối Trận đấu (\code{CombatArenaBootstrapper}, \code{EnemyWaveManager}, \code{TargetValidationHelper}). Mọi đơn vị tham gia giao tranh đều hiện thực giao diện \code{ICombatEntity} như Hình~\ref{fig:combat_entity_hierarchy}.
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[
-    node distance=1.1cm and 0.8cm,
-    box/.style={rectangle, draw=black, rounded corners=3pt, minimum width=3.8cm, minimum height=0.95cm, align=center, font=\small},
-    iface/.style={box, dashed, fill=gray!10},
-    abs/.style={box, fill=blue!8},
-    conc/.style={box, fill=green!8},
-    arr/.style={-{Stealth[length=2.5mm]}, thick}
-]
-    \node[iface] (ientity) {\code{<<interface>>}\\ \textbf{\code{ICombatEntity}}};
-    \node[abs, below=1.0cm of ientity] (base) {\code{<<abstract>>}\\ \textbf{\code{CombatEntityBase}}};
-    \node[conc, below left=1.2cm and 1.2cm of base] (player) {\textbf{\code{PlayerCombatEntity}}\\ \scriptsize (Faction 0, liên kết Deck)};
-    \node[conc, below=1.2cm of base] (enemy) {\textbf{\code{EnemyCombatEntity}}\\ \scriptsize (Creep / Elite / Boss động)};
-    \node[conc, below right=1.2cm and 1.2cm of base] (boss) {\textbf{\code{BossCombatEntity}}\\ \scriptsize (Break Gauge, Behavior Tree)};
-
-    \draw[arr, dashed] (base) -- (ientity);
-    \draw[arr] (player.north) -- ++(0,0.45) -| (base.south);
-    \draw[arr] (enemy.north) -- (base.south);
-    \draw[arr] (boss.north) -- ++(0,0.45) -| (base.south);
-\end{tikzpicture}
-\caption{Biểu đồ phân cấp lớp Thực thể Chiến đấu}
+\includegraphics[width=0.92\textwidth]{03-combat-entity-hierarchy.drawio.png}
+\caption{Biểu đồ phân cấp lớp Thực thể Chiến đấu và liên kết runtime}
 \label{fig:combat_entity_hierarchy}
 \end{figure}
 
@@ -170,7 +162,14 @@ Lưu luật chơi chung, kênh sự kiện giao diện và hiệu ứng chuyển
 \end{tabularx}
 \end{table}
 
-Trong quá trình vận hành, các \code{ScriptableObject} được liên kết theo mô hình tham chiếu một chiều: \code{PlayerDeckController} đọc \code{PlayerDeckDataSO} và chuyển từng \code{CardDataSO} thành đối tượng \code{RuntimeCard} để theo dõi hồi chiêu riêng biệt; còn \code{EnemyWaveManager} gọi \code{Initialize(data, id, spawnPos)} trên \code{EnemyCombatEntity}/\code{BossCombatEntity} để sao chép chỉ số khởi đầu sang biến trạng thái runtime mà không làm biến đổi tệp \code{.asset} gốc.
+Trong quá trình vận hành, các \code{ScriptableObject} được liên kết theo mô hình tham chiếu một chiều (Hình~\ref{fig:data_driven_card_pipeline}): ở pha biên soạn và xác thực bộ bài, \code{CardDataSO} kết hợp cùng 9 lớp chiến lược \code{CardEffectSO} được gom vào \code{CardDatabaseSO} để \code{DeckBuilderModel} kiểm tra và lưu danh sách 20 lá hợp lệ; sang pha vận hành, \code{CardDeckSystem} nạp 20 lá thành \code{RuntimeCard} để theo dõi hồi chiêu riêng biệt và rút tay bài cho \code{PlayerDeckController} thực thi hiệu ứng lên \code{ICombatEntity}, còn \code{EnemyWaveManager} gọi \code{Initialize(data, id, spawnPos)} trên \code{EnemyCombatEntity}/\code{BossCombatEntity} để sao chép chỉ số khởi đầu sang biến trạng thái runtime mà không làm biến đổi tệp \code{.asset} gốc.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{02-data-driven-card-pipeline.drawio.png}
+\caption{Đường ống dữ liệu thẻ bài từ biên soạn \code{ScriptableObject} đến thực thi chiến đấu}
+\label{fig:data_driven_card_pipeline}
+\end{figure}
 
 \subsection{Thiết kế Trải nghiệm Designer-Friendly trên Inspector}
 Để hiện thực hóa khả năng cân bằng và mở rộng game không cần chỉnh sửa mã nguồn, các lớp \code{ScriptableObject} trong dự án được thiết kế với ba cơ chế hỗ trợ trực tiếp người thiết kế trên Unity Inspector:
@@ -516,7 +515,14 @@ RoomAdvertisementDto & Chứa thông tin phòng LAN và điều kiện cho phép
 \subsection{Mẫu luồng Request -- Validate -- Execute -- Broadcast và Vòng đời phiên chơi}
 Mọi thay đổi trạng thái giao tranh đi qua chu trình bốn bước: (1) \textbf{Request:} Client tiêu thụ tạm lá bài (không tự rút ngẫu nhiên) và gửi \code{PlayCardAction}; (2) \textbf{Validate:} Host ghi đè định danh người gửi và kiểm duyệt qua 6 chốt của \code{ActionValidator}, trả về \code{ActionRejectedBroadcast} nếu vi phạm; (3) \textbf{Execute:} \code{HostCombatSession} tự tra cứu chỉ số chuẩn của lá bài, tính toán qua \code{ServerCombatEngine} và rút lá mới; (4) \textbf{Broadcast \& Reconcile:} Host phát \code{GameSnapshotDto} để các máy đối chiếu qua \code{ValidateAndReconcileState}.
 
-Một phiên chơi hoàn chỉnh đi qua sáu giai đoạn: (1) Khám phá và ghép phòng qua UDP Discovery hoặc nhập IP; (2) Sảnh chờ và Chọn bộ bài (1--4 thành viên, Leader Card, sẵn sàng); (3) Chuyển cảnh đồng bộ qua FishNet; (4) Khởi tạo phiên chiến đấu và Đăng ký 5 lá bài khởi đầu qua \code{RegisterClientHandToServer}; (5) Giao tranh thời gian thực và Di chuyển bản đồ (chỉ Host chọn nút cho cả đoàn với đồng hồ 30s, tự tạm dừng khi có thành viên sửa bộ bài); và (6) Tổng kết chiến thắng hoặc Ngắt kết nối dọn sạch phiên.
+Một phiên chơi hoàn chỉnh đi qua sáu giai đoạn: (1) Khám phá và ghép phòng qua UDP Discovery hoặc nhập IP; (2) Sảnh chờ và Chọn bộ bài (1--4 thành viên, Leader Card, sẵn sàng); (3) Chuyển cảnh đồng bộ qua FishNet; (4) Khởi tạo phiên chiến đấu và Đăng ký 5 lá bài khởi đầu qua \code{RegisterClientHandToServer}; (5) Giao tranh thời gian thực và Di chuyển bản đồ (chỉ Host chọn nút cho cả đoàn với đồng hồ 30s, tự tạm dừng khi có thành viên sửa bộ bài); và (6) Tổng kết chiến thắng hoặc Ngắt kết nối dọn sạch phiên. Luồng chuyển đổi trạng thái giữa các màn chơi và cơ chế tự phục hồi về \code{Lobby\_Viet} khi ngắt kết nối hoặc kết thúc lượt chơi được minh họa tại Hình~\ref{fig:coop_run_lifecycle}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{04-game-run-lifecycle.drawio.png}
+\caption{Máy trạng thái vòng đời lượt chơi Co-op và cơ chế phục hồi khi ngắt kết nối}
+\label{fig:coop_run_lifecycle}
+\end{figure}
 
 \section{Thiết kế Luồng Tương tác và Hoạt động Hệ thống}
 Để đặc tả rõ ràng cả thứ tự thông điệp theo thời gian (\textit{Sequence Diagram}) lẫn luồng xử lý công việc qua từng thành phần (\textit{Activity Diagram}), toàn bộ ba pha nghiệp vụ chính của trò chơi được trình bày theo cấu trúc: bối cảnh tiền điều kiện của từng luồng, cơ chế hoạt động chi tiết của các hàm tham gia, và cặp biểu đồ minh họa tương ứng.

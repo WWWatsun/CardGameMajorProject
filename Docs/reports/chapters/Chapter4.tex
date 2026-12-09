@@ -333,7 +333,14 @@ Song hành với cầu nối chiến đấu, \code{LobbyNetworkController} quả
 \bottomrule
 \end{longtable}
 
-Chi tiết tương tác mạng và luồng hoạt động giữa các phân hệ trong Bảng~\ref{tab:cross-module} (khóa đồng hồ sửa bài, Host chọn nút bản đồ, hồi máu \code{RestingNode} và lưu thưởng sau Boss) được minh họa ở Hình~\ref{fig:map_node_selection_sequence} và Hình~\ref{fig:map_node_selection_activity}.
+Chi tiết tương tác mạng và luồng hoạt động giữa các phân hệ trong Bảng~\ref{tab:cross-module} (khóa đồng hồ sửa bài, Host chọn nút bản đồ, hồi máu \code{RestingNode} và lưu thưởng sau Boss) được minh họa ở Hình~\ref{fig:map_node_selection_sequence} và Hình~\ref{fig:map_node_selection_activity}. Ngoài ra, để triệt tiêu tình trạng xung đột tải cảnh (\textit{race condition}) khi tổ đội chơi lại nhiều ván liên tiếp, máy Host bộ nhớ đệm bản đồ mới nhất (\code{LatestMapState}) tại \code{NetworkActionDispatcher} để đẩy thẳng tới \code{MapSelectionUI} trên các Client, đồng thời \code{NetworkCombatBridge} chủ động làm mới trạng thái và tự động đóng giao diện cũ khi chuyển ván như Hình~\ref{fig:lan_map_replay_sync}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{06-lan-map-replay-sync.drawio.png}
+\caption{Cơ chế bộ nhớ đệm \code{LatestMapState} và đồng bộ tự phục hồi khi chơi lại liên tiếp}
+\label{fig:lan_map_replay_sync}
+\end{figure}
 
 \section{Hiện thực Phần nhìn, Các UI Template và Công cụ Editor}
 
