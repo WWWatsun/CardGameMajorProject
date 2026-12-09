@@ -15,6 +15,7 @@ MonoBehaviour:
   leaderId: leader_ignis
   leaderName: Ignis, the Spellreaver
   leaderPortrait: {fileID: 0}
+  animatorController: {fileID: 22100000, guid: 8b36a9f7bd5a12e4f908fdf3319f5e0b, type: 2}
   characterLore: A pyromancer who channels chaotic flame bursts whenever fire engulfs
     his adversaries.
   baseBonusHp: 100

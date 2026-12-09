@@ -55,14 +55,14 @@ namespace Game.Gameplay.Combat.Visuals
                 combatEntity.SetEntityInfo($"player_{clientId}", playerName);
             }
 
-            // Gán màu sắc đặc trưng của người chơi (đồng bộ cả Animator để không bị tween giật về màu cũ)
+            // Keep sprite color white so character sprites preserve their original artwork colors
             if (visualAnimator != null)
             {
-                visualAnimator.SetBaseColor(playerColor);
+                visualAnimator.SetBaseColor(Color.white);
             }
             else if (spriteRenderer != null)
             {
-                spriteRenderer.color = playerColor;
+                spriteRenderer.color = Color.white;
             }
 
             if (spriteRenderer != null)

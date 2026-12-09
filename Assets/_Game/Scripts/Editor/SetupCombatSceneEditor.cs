@@ -55,7 +55,7 @@ namespace Game.Editor
 
             var playerSr = GetOrAdd<SpriteRenderer>(playerObj);
             playerSr.sprite = squareSprite;
-            playerSr.color = new Color(0.22f, 0.55f, 0.95f, 1f); // Vibrant Blue
+            playerSr.color = Color.white;
             playerSr.sortingOrder = 1;
 
             var playerCollider = GetOrAdd<BoxCollider2D>(playerObj);

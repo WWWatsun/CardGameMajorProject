@@ -475,14 +475,14 @@ namespace Game.Networking.Connection
                 {
                     anim.SetBaseLocalPosition(localPlayerEntity.transform.localPosition);
                 }
-                anim.SetBaseColor(PlayerColors[slotIndex]);
+                anim.SetBaseColor(Color.white);
             }
             else
             {
                 var sr = localPlayerEntity.GetComponentInChildren<SpriteRenderer>();
                 if (sr != null)
                 {
-                    sr.color = PlayerColors[slotIndex];
+                    sr.color = Color.white;
                     sr.sortingOrder = 1;
                 }
             }
@@ -857,14 +857,14 @@ namespace Game.Networking.Connection
                     }
                     if (anim != null)
                     {
-                        anim.SetBaseColor(PlayerColors[slotIndex]);
+                        anim.SetBaseColor(Color.white);
                     }
                     else
                     {
                         var sr = localPlayerEntity.GetComponentInChildren<SpriteRenderer>();
                         if (sr != null)
                         {
-                            sr.color = PlayerColors[slotIndex];
+                            sr.color = Color.white;
                             sr.sortingOrder = 1;
                         }
                     }
@@ -973,7 +973,7 @@ namespace Game.Networking.Connection
             var cloneSr = clone.GetComponentInChildren<SpriteRenderer>();
             if (cloneSr != null)
             {
-                cloneSr.color = PlayerColors[slotIndex];
+                cloneSr.color = Color.white;
                 cloneSr.sortingOrder = 1;
             }
 
