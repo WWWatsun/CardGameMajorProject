@@ -4,28 +4,77 @@
 % ==============================================================================
 
 \section{Kết luận}
-Trong đồ án tốt nghiệp này, cả phân hệ lối chơi (Gameplay) và phân hệ mạng nhiều người chơi cho trò chơi thẻ bài nhập vai trực tuyến thời gian thực đã được thiết kế và hiện thực hoàn chỉnh trên nền Unity Engine và FishNet. Đối chiếu với các mục tiêu kỹ thuật đề ra, hệ thống đạt được năm kết quả nổi bật:
+Trong đồ án này, hệ thống trò chơi thẻ bài nhập vai trực tuyến thời gian thực đã được nghiên cứu, thiết kế có hệ thống và hiện thực hoàn chỉnh từ tầng lõi lối chơi (\textit{Gameplay}) đến phân hệ mạng nhiều người chơi (\textit{Multiplayer Networking}) trên nền tảng Unity Engine và thư viện FishNet. Sản phẩm không chỉ dừng ở mức nguyên mẫu kỹ thuật rời rạc mà đã vận hành trọn vẹn một vòng đời phiên chơi khép kín cho tổ đội từ 1 đến 4 người: bắt đầu từ khám phá phòng LAN, chọn bộ bài tại sảnh chờ, chuyển cảnh đồng bộ, giao tranh thời gian thực với quái vật và Boss, di chuyển qua bản đồ thủ tục cho đến tổng kết phần thưởng cuối trận.
+
+Đối chiếu với các mục tiêu kỹ thuật đã đề ra, đồ án đạt được bốn nhóm kết quả cốt lõi sau:
 \begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Giải quyết bài toán hệ thống phân tán thời gian thực:} Không dừng lại ở game thẻ bài theo lượt đơn giản, hệ thống điều phối thành công tổ đội 2--4 người cùng lúc đánh bài theo hồi chiêu thời gian thực, tương tác đồng thời lên đợt quái và Boss điều khiển bằng Behavior Tree ở tần số mô phỏng 30~Hz.
-    \item \textbf{Kiến trúc Gameplay hướng dữ liệu và dễ mở rộng:} Hiện thực cơ chế chiến đấu \textit{Cooldown-Only}, thanh \textit{Break Gauge}, 25 lớp \code{ScriptableObject}, các mẫu thiết kế (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Template Method}, \textit{Singleton}) và thuật toán sinh bản đồ 5 bước không giao cắt.
-    \item \textbf{Bảo mật chống gian lận nhiều lớp phía máy chủ:} Áp dụng nhất quán nguyên tắc không tin tưởng máy khách thông qua ghi đè danh tính tại tầng vận chuyển, cửa sổ chống phát lại 2.000 định danh, giới hạn tần suất lệnh 80~ms, khóa khống chế cứng, đối chiếu sở hữu bài bốn tầng và tính khoảng cách tầm đánh trên máy Host.
-    \item \textbf{Kiến trúc phần mềm sạch và khả năng kiểm thử tự động:} Tách toàn bộ phiên đấu, bộ bài và động cơ chiến đấu thành các lớp C\# thuần thông qua giao diện truy vấn trừu tượng, giúp vận hành bộ 25 ca kiểm thử đơn vị độc lập trong bộ nhớ.
-    \item \textbf{Khả năng chịu lỗi và khép kín vòng đời sản phẩm LAN:} Xử lý tốt các tình huống biên như card mạng ảo chặn gói broadcast bằng Directed Subnet Broadcast, tự dò cổng trống tránh xung đột, dung sai độ trễ mạng 350~ms, bộ đệm chống nháy thẻ bài 0.6 giây, kết nối thông suốt từ khám phá phòng LAN đến tổng kết phần thưởng cuối trận.
+    \item \textbf{Giải quyết bài toán đồng bộ thời gian thực cho thể loại thẻ bài tổ đội:} Khác với các trò chơi thẻ bài theo lượt truyền thống vốn chỉ xử lý từng thông điệp rời rạc, hệ thống đã điều phối thành công 2--4 người chơi cùng lúc kích hoạt lá bài theo cơ chế hồi chiêu thời gian thực (\textit{Cooldown-Only}). Mọi tương tác sát thương, tạo khiên, hiệu ứng trạng thái và thanh \textit{Break Gauge} của đợt quái vật lẫn Boss điều khiển bằng \textit{Behavior Tree} đều được mô phỏng tập trung trên máy Host ở tần số 30~Hz, giúp phản ứng của Boss (chuyển pha, ngắt chiêu khi vỡ giáp, chọn mục tiêu) nhất quán trên mọi máy khách.
+    \item \textbf{Kiến trúc Gameplay hướng dữ liệu, tách lớp và giàu tính mở rộng:} Toàn bộ dữ liệu thẻ bài, Thủ lĩnh, gói thưởng và thông số kẻ địch được chuẩn hóa qua 25 lớp \code{ScriptableObject}, kết hợp các mẫu thiết kế kinh điển (\textit{Strategy}, \textit{Observer/Event Bus}, \textit{Template Method}, \textit{Singleton}) giúp tách bạch dữ liệu thiết kế khỏi mã nguồn xử lý. Bên cạnh đó, thuật toán sinh bản đồ thủ tục 5 bước bảo đảm tính ngẫu nhiên theo hạt giống (\textit{Seed}) nhưng không phát sinh cạnh cắt nhau, đồng thời đồng bộ hóa lộ trình và khóa đồng hồ 30 giây khi có thành viên chỉnh sửa bộ bài.
+    \item \textbf{Hệ thống bảo mật Host-Authoritative đa lớp và chống sai lệch trạng thái:} Hệ thống thực thi triệt để nguyên tắc không tin tưởng máy khách (\textit{Never Trust the Client}) theo mô hình \textit{Request -- Validate -- Execute -- Broadcast}. Mọi hành động đều bị ghi đè định danh người gửi tại tầng vận chuyển và đi qua 6 chốt kiểm duyệt tuần tự của \code{ActionValidator}: chống phát lại với cửa sổ 2.000 mã \code{ActionId}, xác minh phiên người chơi, đối chiếu danh tính, kiểm tra trạng thái sống/khống chế cứng, giới hạn tần suất lệnh tối thiểu 80~ms cùng hồi chiêu chung, và kiểm tra sở hữu bài bốn tầng kèm tầm đánh thực tế trên Host. Phía máy khách kết hợp dự đoán cục bộ không tự rút bài, bộ đệm chống nháy 0.6 giây và đối chiếu \code{GameSnapshotDto} (dung sai độ trễ mạng 350~ms) để vừa giữ thao tác mượt mà vừa hoàn tác chính xác khi bị từ chối.
+    \item \textbf{Chất lượng mã nguồn sạch, kiểm thử tự động và khả năng chịu lỗi thực tế:} Phần lõi xử lý chiến đấu (\code{HostCombatSession}, \code{ActionValidator}, \code{ServerCombatEngine}) được thiết kế bằng C\# thuần thông qua các giao diện truy vấn trừu tượng, tách rời hoàn toàn khỏi Unity Scene để vận hành trơn tru bộ 25 ca kiểm thử đơn vị độc lập trong bộ nhớ (\textit{Headless Unit Tests}), kết hợp kiểm thử tích hợp đa tiến trình trên ParrelSync. Ở tầng vận hành, hệ thống xử lý tốt các tình huống biên như tự động dò cổng trống kế tiếp từ cổng mặc định \code{25303} (\code{ResolveAvailablePort}), dùng \textit{Directed Subnet Broadcast} trên cổng UDP \code{47777} để vượt card mạng ảo chặn broadcast, và tách bạch kho bài tạm theo lượt (\code{PlayerRunInventory}) với phần thưởng Coin lưu vĩnh viễn qua \code{PlayerPrefs}.
 \end{enumerate}
 
 \section{Các hạn chế}
-Bên cạnh những kết quả đạt được, hệ thống hiện tại vẫn tồn tại một số hạn chế so với một sản phẩm phát hành thương mại quy mô lớn:
-\begin{itemize}[leftmargin=1.5em]
-    \item Mô hình Listen-Server hiện tối ưu cho mạng nội bộ (LAN) hoặc kết nối IP trực tiếp; khi chơi qua mạng Internet công cộng có tường lửa NAT nghiêm ngặt, người chơi vẫn cần phần mềm mạng LAN ảo hoặc mở cổng router.
-    \item Cơ chế chuyển quyền điều phối (\textit{Host Migration}) chưa được hỗ trợ; nếu máy đóng vai trò Host đột ngột tắt ứng dụng giữa trận, phiên chơi của các thành viên còn lại sẽ kết thúc.
-    \item Một số hợp đồng mở rộng như kỹ năng Chủ lực qua mạng (\code{CastLeaderSkillAction}) đã được thiết kế sẵn ở tầng hợp đồng dữ liệu và kiểm duyệt nhưng chưa hoàn thiện nhánh gửi nhận ở tầng điều phối.
-    \item Bộ kiểm thử hiện tại bao phủ tốt mức đơn vị (Headless Unit Test) nhưng chưa có bộ kịch bản tự động đo đạc các chỉ số tải mạng định lượng (như biểu đồ RTT, tỉ lệ mất gói dưới điều kiện giả lập nghẽn băng thông).
-\end{itemize}
+Bên cạnh những kết quả đạt được ở giai đoạn hiện tại, khi đối chiếu với yêu cầu của một sản phẩm phát hành trực tuyến quy mô lớn, hệ thống vẫn còn bốn hạn chế chính:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Phụ thuộc hạ tầng mạng cục bộ (LAN) và cấu hình NAT:} Mô hình \textit{Listen-Server} hiện tối ưu cho mạng nội bộ (LAN) hoặc kết nối IP trực tiếp. Khi người chơi kết nối qua mạng Internet công cộng có tường lửa hoặc NAT nghiêm ngặt, hệ thống chưa tự động xuyên NAT mà vẫn cần mở cổng router hoặc dùng phần mềm tạo mạng LAN ảo.
+    \item \textbf{Chưa hỗ trợ chuyển quyền điều phối (\textit{Host Migration}):} Vì máy chủ chạy gắn liền trên máy của người tạo phòng, nếu Host đột ngột thoát ứng dụng hoặc mất kết nối giữa trận, toàn bộ trạng thái phiên đấu hiện tại không thể bàn giao sang một máy khách khác và phiên chơi sẽ bị kết thúc.
+    \item \textbf{Chưa hoàn thiện đầy đủ kênh đồng bộ cho Kỹ năng Chủ lực:} Hợp đồng dữ liệu \code{CastLeaderSkillAction} và nhánh kiểm duyệt tương ứng trong \code{ActionValidator} đã được xây dựng sẵn, nhưng luồng đóng gói gửi/nhận ở tầng điều phối mạng (\code{NetworkActionDispatcher}) và hiệu ứng đồng bộ toàn đội vẫn chưa được mở thông hoàn chỉnh.
+    \item \textbf{Chưa tối ưu nén băng thông và thiếu đo đạc hiệu năng mạng định lượng:} \code{GameSnapshotDto} hiện truyền tải trạng thái toàn phần ở mỗi nhịp 30~Hz thay vì chỉ gửi phần sai khác. Đồng thời, bộ kiểm thử hiện tại mới tập trung xác minh đúng đắn logic (25 ca kiểm thử đơn vị và kiểm thử chức năng qua ParrelSync), chưa có kịch bản tự động đo đạc các chỉ số tải mạng định lượng (biểu đồ RTT, băng thông tiêu thụ, tỉ lệ mất gói dưới điều kiện giả lập nghẽn mạng).
+\end{enumerate}
 
 \section{Hướng phát triển tương lai}
-Từ nền tảng kiến trúc đã tách rời hoàn toàn phần lõi nghiệp vụ khỏi lớp đồ họa, hệ thống sẵn sàng mở rộng theo ba hướng chính trong giai đoạn tiếp theo:
+Từ nền tảng kiến trúc đã tách rời hoàn toàn phần lõi nghiệp vụ khỏi lớp hiển thị đồ họa, mục tiêu của giai đoạn tiếp theo là khắc phục trực tiếp từng hạn chế đã chỉ ra ở Mục~6.2 để đưa hệ thống từ quy mô mạng LAN nội bộ lên môi trường trực tuyến ổn định và sẵn sàng mở rộng:
+
 \begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Chuyển đổi sang máy chủ chuyên dụng (Dedicated Server) và WAN Relay:} Biên dịch trực tiếp lõi \code{HostCombatSession}, \code{ActionValidator} và \code{ServerCombatEngine} thành bản Headless Linux Dedicated Server chạy trên đám mây kết hợp dịch vụ Relay/NAT Traversal để hỗ trợ ghép trận trực tuyến qua Internet ổn định.
-    \item \textbf{Hoàn thiện kỹ năng Chủ lực và tích hợp đồng đội AI:} Mở kênh phát thanh cho \code{CastLeaderSkillAction} và cho phép các tác nhân AI (Behavior Tree hoặc Reinforcement Learning) gửi quyết định vào hệ thống thông qua cùng một giao thức \code{IGameAction}, bảo đảm mọi thực thể người và máy đều chịu sự kiểm duyệt công bằng như nhau.
-    \item \textbf{Tối ưu băng thông bằng nén sai phân (Delta Compression) và bổ sung đo đạc hiệu năng:} Nâng cấp \code{GameSnapshotDto} từ gửi toàn phần sang chỉ gửi các trường trạng thái thay đổi theo bitmask nhằm giảm tải đường truyền khi mở rộng quy mô số lượng quái vật, đồng thời xây dựng bộ công cụ ghi nhận và trực quan hóa độ trễ khứ hồi (RTT) và tốc độ khung hình theo thời gian thực phục vụ tinh chỉnh hiệu năng hệ thống.
+    \item \textbf{Mục tiêu 1 -- Chuyển đổi sang Dedicated Server và xuyên NAT (khắc phục Hạn chế 1 và Hạn chế 2):}
+    \begin{itemize}[leftmargin=1.2em]
+        \item \textit{So với giai đoạn hiện tại:} Hệ thống đang phụ thuộc vào máy của người chơi làm Host (Listen-Server), dễ bị chặn bởi NAT ngoài Internet và bị gián đoạn toàn đội khi Host rời trận.
+        \item \textit{Hướng giải quyết giai đoạn sau:} Tận dụng ưu thế lõi \code{HostCombatSession}, \code{ActionValidator} và \code{ServerCombatEngine} đã viết bằng C\# thuần để biên dịch thành \textit{Headless Linux Dedicated Server} triển khai trên hạ tầng đám mây, kết hợp dịch vụ Relay/NAT Traversal để người chơi ghép trận qua Internet mà không cần mở cổng thủ công. Song song đó, bổ sung cơ chế lưu vết trạng thái phiên (\textit{Session Checkpointing}) cho phép kết nối lại (\textit{Reconnect}) khi rớt mạng tạm thời hoặc bàn giao quyền điều phối nếu vẫn duy trì chế độ P2P/LAN.
+    \end{itemize}
+
+    \item \textbf{Mục tiêu 2 -- Hoàn thiện Kỹ năng Chủ lực đồng bộ mạng (khắc phục Hạn chế 3):}
+    \begin{itemize}[leftmargin=1.2em]
+        \item \textit{So với giai đoạn hiện tại:} Tính năng \code{CastLeaderSkillAction} mới dừng ở mức hợp đồng dữ liệu và chốt kiểm duyệt trong \code{ActionValidator}, chưa kích hoạt hoàn chỉnh trên tầng điều phối mạng.
+        \item \textit{Hướng giải quyết giai đoạn sau:} Mở hoàn chỉnh kênh phát thanh cho \code{CastLeaderSkillAction} trên \code{NetworkActionDispatcher}, đồng bộ hiệu ứng kỹ năng Chủ lực và thời gian hồi chiêu cho toàn đội thông qua \code{GameSnapshotDto}.
+    \end{itemize}
+
+    \item \textbf{Mục tiêu 3 -- Nén sai phân Snapshot và xây dựng bộ đo đạc hiệu năng mạng (khắc phục Hạn chế 4):}
+    \begin{itemize}[leftmargin=1.2em]
+        \item \textit{So với giai đoạn hiện tại:} Gói tin \code{GameSnapshotDto} đang gửi toàn phần và việc đánh giá chất lượng mới dừng ở kiểm thử đúng đắn logic (Headless Unit Test) cùng kiểm thử tích hợp chức năng.
+        \item \textit{Hướng giải quyết giai đoạn sau:} Nâng cấp cơ chế đóng gói sang nén sai phân (\textit{Delta Compression}) sử dụng bitmask để chỉ truyền các trường trạng thái thay đổi, giúp giảm mạnh lưu lượng băng thông khi tăng số lượng quái vật và người chơi. Đồng thời, tích hợp bộ công cụ \textit{Network Telemetry} và kịch bản \textit{Stress-Test} giả lập độ trễ cao, jitter và mất gói nhằm thu thập dữ liệu định lượng (RTT trung bình, băng thông KB/s, FPS) phục vụ tinh chỉnh hiệu năng hệ thống.
+    \end{itemize}
+
+    \item \textbf{Mục tiêu 4 -- Phát triển đồng đội AI (người chơi máy) phối hợp cùng người chơi bằng Deep Reinforcement Learning:}
+    \begin{itemize}[leftmargin=1.2em]
+        \item \textit{So với giai đoạn hiện tại:} Hiện tại hệ thống chỉ hỗ trợ người chơi thật điều khiển trong tổ đội, còn trí tuệ nhân tạo mới được áp dụng cho phía kẻ địch (Boss và quái vật sử dụng Behavior Tree). Khi người chơi muốn trải nghiệm đơn lẻ hoặc tổ đội thiếu thành viên, chưa có tác nhân máy đồng hành biết phối hợp chiến thuật.
+        \item \textit{Hướng giải quyết giai đoạn sau:} Phát triển người chơi máy đánh chung với người chơi thật dựa trên học tăng cường sâu (\textit{Deep Reinforcement Learning -- DRL}) thông qua nền tảng \textbf{Unity ML-Agents}, theo kiến trúc lai ghép giữa \textbf{DRL} và \textbf{Behavior Tree}:
+        \begin{itemize}[leftmargin=1.2em]
+            \item \textit{Tầng chiến thuật (Unity ML-Agents / DRL):} Tác nhân học từ môi trường chiến đấu (trạng thái máu của đồng đội, thanh \textit{Break Gauge}, ý định ra đòn của Boss và tài nguyên hiện có) để quyết định \textbf{lối đánh} phù hợp theo từng thời điểm, gồm ba nhánh chính: tấn công (\textit{Attack}), phòng thủ (\textit{Defense}) hoặc hỗ trợ (\textit{Support}).
+            \item \textit{Tầng thực thi (Behavior Tree):} Tiếp nhận lối đánh do mô hình DRL đề xuất để duyệt cây điều kiện và \textbf{lựa chọn lá bài cụ thể} tối ưu nhất trên tay (kiểm tra hồi chiêu, tầm đánh, mục tiêu), sau đó gửi hành động thông qua chung giao thức \code{IGameAction} để đi qua đầy đủ chuỗi kiểm duyệt của \code{ActionValidator} như một người chơi thực thụ.
+        \end{itemize}
+    \end{itemize}
 \end{enumerate}
+
+Bảng~\ref{tab:stage-comparison} tóm tắt sự chuyển dịch mục tiêu kỹ thuật giữa giai đoạn hiện tại và giai đoạn phát triển tiếp theo.
+
+\begin{table}[H]
+\centering
+\caption{Đối chiếu trạng thái giai đoạn hiện tại và mục tiêu giai đoạn sau}
+\label{tab:stage-comparison}
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Khía cạnh kỹ thuật} & \textbf{Giai đoạn hiện tại} & \textbf{Mục tiêu giai đoạn sau} \\
+\midrule
+Mô hình mạng \& Kết nối & Listen-Server tối ưu cho LAN/IP trực tiếp; phụ thuộc NAT khi ra Internet. & Headless Dedicated Server trên cloud kết hợp Relay/NAT Traversal hỗ trợ ghép trận WAN. \\
+\addlinespace
+Độ sẵn sàng phiên chơi & Host thoát ứng dụng sẽ làm phiên chơi của cả đội kết thúc. & Hỗ trợ Reconnect khi mất mạng tạm thời và cơ chế chuyển quyền Host (\textit{Host Migration}). \\
+\addlinespace
+Tính năng \& Điều phối & \code{CastLeaderSkillAction} mới xong tầng DTO và Validator; chỉ hỗ trợ người chơi thật. & Hoàn thiện đồng bộ Kỹ năng Chủ lực và tích hợp đồng đội AI qua chung chuẩn \code{IGameAction}. \\
+\addlinespace
+Trí tuệ nhân tạo đồng đội & Chỉ có AI cho Boss/quái vật (Behavior Tree); chưa có người chơi máy đánh chung tổ đội. & Đồng đội AI dùng Unity ML-Agents (DRL) chọn lối đánh (\textit{Attack/Defense/Support}) kết hợp Behavior Tree chọn lá bài. \\
+\addlinespace
+Băng thông \& Kiểm thử & Gửi \code{GameSnapshotDto} toàn phần ở 30~Hz; mới có kiểm thử logic (25 Unit Tests + ParrelSync). & Áp dụng Delta Compression theo bitmask và bộ Telemetry/Stress-Test đo RTT, băng thông định lượng. \\
+\bottomrule
+\end{tabularx}
+\end{table}

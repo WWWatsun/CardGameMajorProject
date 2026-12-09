@@ -16,6 +16,35 @@ Khi một thực thể (\code{PlayerCombatEntity}, \code{EnemyCombatEntity} ho�
     \item Nếu \code{currentHp <= 0}, gọi \code{Die()} để dừng toàn bộ hiệu ứng DoT và phát \code{OnDeath}.
 \end{enumerate}
 
+Vòng lặp cơ chế chiến đấu trên được tóm tắt trực quan tại Hình~\ref{fig:combat_loop_411}.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.94\textwidth}{!}{%
+\begin{tikzpicture}[
+    stepbox/.style={draw=blue!55!black, rounded corners=4pt, fill=blue!4, minimum width=2.8cm, minimum height=1.05cm, align=center, font=\footnotesize\sffamily, inner sep=5pt, thick},
+    endbox/.style={draw=red!60!black, rounded corners=4pt, fill=red!5, minimum width=2.4cm, minimum height=0.9cm, align=center, font=\footnotesize\sffamily, inner sep=4pt, thick},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!80},
+    looparr/.style={-{Stealth[length=2.2mm]}, thick, draw=teal!65!black},
+    lbl/.style={font=\scriptsize\sffamily}
+]
+    \node[stepbox] (cd)   at (0.0, 0)  {\textbf{Cooldown Tick}\\{\scriptsize\ttfamily CardDeckSystem.Update()}};
+    \node[stepbox] (play) at (3.6, 0)  {\textbf{Play \& Validate}\\{\scriptsize\ttfamily IsReady \& TargetHelper}};
+    \node[stepbox] (exec) at (7.2, 0)  {\textbf{Execute Effects}\\{\scriptsize\ttfamily CardDataSO.Effects}};
+    \node[stepbox] (dmg)  at (10.8, 0) {\textbf{TakeDamage()}\\{\scriptsize\ttfamily Shield $\rightarrow$ HP $\rightarrow$ Break}};
+    \node[endbox]  (die)  at (10.8, -1.9) {\textbf{Die()}\\{\scriptsize\ttfamily Stop DoT \& OnDeath}};
+
+    \draw[arr] (cd)   -- (play);
+    \draw[arr] (play) -- (exec);
+    \draw[arr] (exec) -- (dmg);
+    \draw[arr] (dmg)  -- node[lbl, right=3pt]{\texttt{HP <= 0}} (die);
+    \draw[looparr] (dmg.north) -- ++(0, 0.75) -| node[lbl, above=2pt, pos=0.25]{\texttt{HP > 0} (Continue Combat Loop)} (cd.north);
+\end{tikzpicture}%
+}
+\caption{Vòng lặp cơ chế thi triển lá bài và xử lý sát thương}
+\label{fig:combat_loop_411}
+\end{figure}
+
 \subsection{Cơ chế Áp dụng và Lưu trữ Trạng thái (\code{ApplyStatus})}
 Việc gắn hiệu ứng trạng thái diễn ra qua hai bước phối hợp giữa tài sản hiệu ứng (\code{ApplyStatusEffectSO} hoặc \code{ShieldEffectSO}) và thực thể nhận (\code{CombatEntityBase}):
 \begin{itemize}[leftmargin=1.5em]

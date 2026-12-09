@@ -47,6 +47,21 @@ Lớp trừu tượng \code{CombatEntityBase} đảm nhiệm khung xử lý dùn
     \item \textbf{Điều phối Đấu trường (\code{EnemyWaveManager}):} Quản lý 6 tọa độ triệu hồi cố định (\code{SpawnPositions}), các bể dữ liệu \code{creepPool}, \code{elitePool}, \code{bossPool} và phát sự kiện \code{OnAllEnemiesDefeated} khi toàn bộ kẻ địch bị tiêu diệt.
 \end{itemize}
 
+\paragraph{Luồng phối hợp giữa các lớp trong hệ thống bộ bài Cooldown-Only:}
+Hình~\ref{fig:deck_class_diagram} minh họa sơ đồ lớp (UML Class Diagram) thể hiện ranh giới tách biệt giữa lớp điều khiển Unity (\code{PlayerDeckController}), lõi nghiệp vụ C\# thuần (\code{CardDeckSystem}, \code{RuntimeCard}) và tầng dữ liệu đa hình (\code{CardDataSO}, \code{CardEffectSO}):
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Cập nhật nhịp hồi chiêu:} Mỗi khung hình, \code{PlayerDeckController} (\textit{MonoBehaviour}) đẩy khoảng thời gian \code{Time.deltaTime} vào \code{CardDeckSystem.Update(deltaTime)}. Bên trong, \code{CardDeckSystem} quản lý 20 lá \code{RuntimeCard} (\textit{Flyweight}) qua 4 danh sách (\code{\_drawPile}, \code{\_hand} tối đa 5 lá, \code{\_discardPile}, \code{\_exhaustPile}) và bộ đếm \code{\_globalCooldownTimer} (\code{0.5s}); từng \code{RuntimeCard} tự đếm ngược \code{TickCooldown(dt)} và phát sự kiện \code{OnCardDrawn} / \code{OnCardReady} khi \code{IsReady} trở thành \code{true}.
+    \item \textbf{Kiểm tra mục tiêu trước khi thi triển:} Khi người chơi gọi \code{TryPlayCard(card, target)}, \code{PlayerDeckController} ủy quyền cho lớp tĩnh \code{TargetValidationHelper.Validate(caster, target, card)} kiểm tra 3 quy tắc dựa trên \code{FactionId} và trạng thái từ giao diện \code{ICombatEntity}.
+    \item \textbf{Thực thi hiệu ứng đa hình theo mẫu Flyweight -- Strategy:} Mỗi \code{RuntimeCard} giữ trạng thái động (\code{InstanceId}, \code{currentInitialCooldown}) và tham chiếu tới dữ liệu tĩnh bất biến \code{CardDataSO}. Khi hợp lệ, hệ thống đóng gói đối tượng tham số \code{EffectContext \& DamageInfo} (\code{Targets}, \code{AimPosition}, \code{BreakGaugeDamage}, \code{Element}) rồi duyệt danh sách \code{CardDataSO.effects} để gọi \code{CardEffectSO.Execute(caster, target, context)}. Từ đây, 9 lớp con đa hình (\code{DamageEffectSO}, \code{ShieldBashEffectSO}, \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, \code{SummonEffectSO}) trực tiếp biến đổi trạng thái của \code{ICombatEntity} thông qua \code{TakeDamage()}, \code{RestoreHealth()} và \code{ApplyStatus()}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{deck_class.png}
+\caption{Sơ đồ lớp (Class Diagram) hệ thống bộ bài Cooldown-Only và kiểm tra mục tiêu}
+\label{fig:deck_class_diagram}
+\end{figure}
+
 \subsection{Cấu trúc Prefab Template cho Quái thường/Elite và Boss}
 Để tái sử dụng cấu trúc hiển thị và hành vi cho nhiều loại quái vật khác nhau mà không cần tạo lại Prefab thủ công, dự án thiết kế hai mẫu Prefab chuẩn trong \code{Assets/\_Game/Prefabs/CombatEntity/}: \code{Enemy\_Template.prefab} (dùng chung cho quái thường và \code{Elite\_Template.prefab}) và \code{BossPrefab.prefab} (dành riêng cho Boss). Cấu trúc phân cấp thành phần của hai mẫu được minh họa tại Hình~\ref{fig:enemy_boss_prefab}.
 
@@ -353,6 +368,21 @@ Tầng 9 (\code{totalLayers - 1}) & \code{Boss} & Phòng Boss cuối hội tụ 
 \end{tabularx}
 \end{table}
 
+\paragraph{Luồng phối hợp lớp trong quá trình sinh và điều phối bản đồ:}
+Quan hệ cấu trúc giữa lớp điều phối vòng đời bản đồ, trình sinh thủ tục 5 bước, mô hình đồ thị và giao diện người dùng được đặc tả qua sơ đồ lớp tại Hình~\ref{fig:map_generation_class_diagram}:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Khởi tạo và sinh đồ thị theo hạt giống:} \code{MapManager} (\textit{Singleton, DontDestroyOnLoad}) giữ trạng thái bản đồ hiện tại (\code{CurrentMap}), phòng đang đứng (\code{CurrentRoom}), bộ đếm \code{\_nodeSelectionTimer = 30.0f} và cờ \code{\_isTimerPaused}. Khi gọi \code{InitializeMap(seed)}, \code{MapManager} kích hoạt \code{MapGenerator.GenerateMap(seed)}.
+    \item \textbf{Quy trình tạo cấu trúc đồ thị \code{GameplayMap}:} \code{MapGenerator} lần lượt thực thi \code{CreateNodes()}, \code{CreatePaths()}, \code{EnforceNonCrossingOrder()}, \code{AddExtraConnections()} (kiểm tra chéo cạnh bằng \code{WouldCauseCrossover()}), \code{AssignRoomTypes()} kết hợp \code{PopulateNodeEncounter()} (lấy mẫu ID quái vật từ các bể \code{creepPool}, \code{elitePool}, \code{bossPool} của \code{EnemyWaveManager}), và cuối cùng là \code{ComputeXPositions()}. Kết quả trả về là đối tượng \code{GameplayMap} đóng gói danh sách tầng \code{layers} và từ điển các đỉnh \code{RoomNode} (\code{id}, \code{layer}, \code{column}, \code{outNodeIds}, \code{encounterIds}, \code{xPosition}) được phân loại bởi enum \code{RoomType}.
+    \item \textbf{Hiển thị và chọn nút phía Host:} Giao diện \code{MapSelectionUI} quan sát \code{MapManager} qua \code{RenderMap(GameplayMap)} để dựng đồ thị nút trực quan. Khi người chơi nhấn vào một nút (\code{OnNodeClicked(nodeId)}), chỉ yêu cầu từ máy Host mới được chuyển về \code{MapManager.SelectNodeAsHost(nodeId)} để xác thực bước nhảy hợp lệ qua \code{IsLegalNode(nodeId)} và đồng bộ cho cả đội.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{map_generaion_class.png}
+\caption{Sơ đồ lớp (Class Diagram) hệ thống sinh và quản lý bản đồ thủ tục không giao cắt}
+\label{fig:map_generation_class_diagram}
+\end{figure}
+
 \section{Thiết kế Kiến trúc Mạng Năm Tầng}
 \subsection{Bài toán đồng bộ và Lựa chọn công nghệ}
 Bài toán mạng của trò chơi đòi hỏi giải quyết bốn thách thức: (1) khám phá phòng LAN không cần máy chủ trung gian kể cả khi máy cài card mạng ảo, (2) phản hồi tức thời khi đánh bài dưới độ trễ mạng nhưng không tự rút bài ngẫu nhiên ở cục bộ, (3) ngăn chặn gian lận (Replay Attack, Impersonation, Packet Flood, bỏ qua hồi chiêu, đánh ngoài tầm), và (4) đồng bộ tiến trình đa màn chơi. Hệ thống kết hợp \textbf{FishNet (Tugboat Transport)} (quản lý kết nối tin cậy/không tin cậy, chuyển cảnh toàn phòng và tuần tự hóa \code{IBroadcast}) cùng lớp \textbf{UDP LAN Discovery tự xây dựng} chạy trước khi bắt tay FishNet.
@@ -361,53 +391,25 @@ Kiến trúc phân hệ mạng được tổ chức thành năm tầng phân tá
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[
-    box/.style={draw=blue!55!black, rounded corners=3pt, fill=white, minimum width=4.6cm, minimum height=1.15cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
-    purebox/.style={draw=teal!60!black, rounded corners=3pt, fill=teal!6, minimum width=4.6cm, minimum height=1.15cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
-    gpbox/.style={draw=orange!60!black, rounded corners=3pt, fill=orange!6, minimum width=4.6cm, minimum height=1.1cm, align=center, font=\small\ttfamily, inner sep=6pt, thick},
-    lbl/.style={font=\footnotesize\sffamily, inner sep=2pt},
-    arrow/.style={-{Stealth[length=2.6mm]}, thick, draw=black!80},
-    darrow/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick, draw=blue!70!black}
-]
-    % Tang 1: UI, Ket noi & Kham pha LAN
-    \node[box] (lobby) at (-6.4, 6.2) {LobbyNetworkController\\NetworkHUD};
-    \node[box] (ncm)   at (0.0, 6.2)  {NetworkConnectionManager\\(Host/Client/Port/Scene)};
-    \node[box] (lds)   at (6.4, 6.2)  {LanRoomDiscoveryService\\(UDP Port 47777)};
-
-    % Tang 2: Kenh truyen tin & Hop dong du lieu
-    \node[box]     (nad)       at (0.0, 3.3) {NetworkActionDispatcher\\(11 FishNet IBroadcast)};
-    \node[purebox] (contracts) at (6.4, 3.3) {Contracts \& DTOs\\(IGameAction, SnapshotDto)};
-
-    % Tang 3 & 4: Doi chieu Client, Phien Host & Validator/Engine
-    \node[box]     (ncb)    at (-6.4, 0.4) {NetworkCombatBridge\\(Client Reconciliation)};
-    \node[purebox] (hcs)    at (0.0, 0.4)  {HostCombatSession\\(30 Hz Tick, ITargetQuery)};
-    \node[purebox] (valeng) at (6.4, 0.4)  {ActionValidator (6 Gates)\\ServerCombatEngine};
-
-    % Tang 5: Tich hop Gameplay / UI
-    \node[gpbox] (gpclient) at (-6.4, -2.3) {PlayerDeckController\\MapSelectionUI / DeckBuilder};
-    \node[gpbox] (gpserver) at (0.0, -2.3)  {EnemyWaveManager / Boss\\RestingNode / DeckSelection};
-
-    % Cac ket noi vuong goc sach se (chu nam ben canh mui ten, khong che duong)
-    \draw[arrow]  (lobby.east) -- node[lbl, above=3pt]{StartHost/Client} (ncm.west);
-    \draw[darrow] (ncm.east)   -- node[lbl, above=3pt]{UDP Beacon} (lds.west);
-    \draw[arrow]  (ncm.south)  -- node[lbl, right=3pt]{Init \& Sync} (nad.north);
-    \draw[darrow] (nad.east)   -- node[lbl, above=3pt]{Serialize} (contracts.west);
-
-    % ncb <-> nad di theo goc vuong o (-6.4, 3.3)
-    \draw[darrow] (ncb.north) |- node[lbl, above=3pt, pos=0.72]{Action / Reject} (nad.west);
-
-    % ncm -> hcs di vong qua khe ben trai (x = -3.1) de khong cat qua nad
-    \draw[arrow] ([xshift=-1.2cm]ncm.south) -- (-1.2, 4.9) -- (-3.1, 4.9) -- node[lbl, left=3pt]{Quản lý} (-3.1, 1.9) -- (-1.2, 1.9) -- ([xshift=-1.2cm]hcs.north);
-
-    \draw[darrow] (nad.south) -- node[lbl, right=3pt]{Process / Snapshot} (hcs.north);
-    \draw[darrow] (hcs.east)  -- node[lbl, above=3pt]{Validate \& Calc} (valeng.west);
-    \draw[darrow] (ncb.south) -- node[lbl, right=3pt]{Reconcile UI} (gpclient.north);
-    \draw[arrow]  (gpserver.north) -- node[lbl, right=3pt]{Host Sync} (hcs.south);
-\end{tikzpicture}%
-}
+\includegraphics[width=0.98\textwidth]{5_layer_network_architecture.png}
 \caption{Kiến trúc năm tầng phân hệ mạng và các điểm kết nối sang Gameplay/UI}
 \label{fig:network-architecture}
+\end{figure}
+
+\subsection{Sơ đồ lớp và Luồng phụ thuộc trong Phân hệ Mạng 5 tầng}
+Để minh họa rõ cách các lớp trong 5 tầng mạng phối hợp và tách biệt sự phụ thuộc nhằm phục vụ kiểm thử đơn vị không giao diện (\textit{Headless Unit Test}), sơ đồ lớp chi tiết của phân hệ mạng được trình bày tại Hình~\ref{fig:network_class_diagram} với luồng xử lý xuyên suốt như sau:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Tầng 1 \& 2 -- Giao diện sảnh chờ, Quản lý kết nối và Khám phá LAN:} \code{LobbyNetworkController \& NetworkHUD} quản lý 6 trạng thái sảnh chờ (\code{LobbyState}) và điều khiển trực tiếp \code{NetworkConnectionManager} (\textit{Singleton}). Lớp này cung cấp các hàm \code{ResolveAvailablePort(25303)}, \code{StartHost()}, \code{StartClient(ip, port)}, \code{LoadNetworkScene()}, đồng thời điều phối \code{LanRoomDiscoveryService} qua socket UDP \code{47777} (\code{GetBroadcastAddresses()}, \code{StartAdvertising()}, \code{SendQuery()}, \code{ExpireRooms()}) và kích hoạt nhịp mô phỏng \code{FixedUpdate30HzTick()}.
+    \item \textbf{Tầng 3 -- Kênh trung chuyển tập trung và Hợp đồng dữ liệu:} \code{NetworkConnectionManager} khởi tạo \code{NetworkActionDispatcher}, nơi gọi \code{EnsureBroadcastsRegistered()} để đăng ký 11 bản tin FishNet \code{IBroadcast}. Mọi hành động đi qua \code{OnServerPlayCard} đều bị ghi đè \code{SenderId} chống giả mạo và được tuần tự hóa thông qua tầng \code{IGameAction \& Network DTOs} (gồm \code{GameSnapshotDto} và các DTO con cho Player, HandCard, Boss, Enemy, CombatEvent, StatusEffect) trước khi phát xuống qua \code{BroadcastSnapshot()}.
+    \item \textbf{Tầng 4 -- Cầu nối đối chiếu phía Client:} \code{NetworkCombatBridge} tiếp nhận snapshot từ \code{NetworkActionDispatcher}, quản lý bộ đệm chống nhấp nháy \code{\_pendingPlayedCardIds} (\code{0.6s}) và thực thi \code{SubmitPlayCard()}, \code{NotifyActionRejected()}, \code{ValidateAndReconcileState()} cũng như \code{ConfigureBossAuthority(isHost)}.
+    \item \textbf{Tầng 5 -- Lõi C\# thuần SSOT, Kiểm duyệt 6 chốt và Động cơ Toán học:} \code{HostCombatSession} lưu trữ trạng thái phiên (\code{\_players}, \code{\_boss}, \code{\_enemies}) và hiện thực cặp giao diện trừu tượng \code{ITargetQuery \& IPlayerSessionQuery} (\code{HasLivingEnemies()}, \code{IsTargetAlive()}, \code{GetSquaredDistance()}). Mọi lệnh gửi tới \code{ProcessAction(action)} đều phải vượt qua \code{ActionValidator.ValidateAction()} (hàng đợi FIFO 2000 \code{ActionId}, \code{MinActionInterval = 0.08s}, \code{LatencyTolerance = 0.35s}) trước khi \code{ExecutePlayCard()} gọi \code{ServerCombatEngine} (\code{BreakMultiplier = 1.5f}, \code{ApplyAttackToBoss()}, \code{ApplyDirectDamageToPlayer()}) và xuất \code{GenerateSnapshot()} ở nhịp 30~Hz.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{network_class.png}
+\caption{Sơ đồ lớp (Class Diagram) phân hệ mạng Host-Authoritative năm tầng}
+\label{fig:network_class_diagram}
 \end{figure}
 
 \begin{table}[H]
