@@ -1,0 +1,79 @@
+<mxfile host="app.diagrams.net" modified="2026-12-09T04:55:00.000Z" agent="Antigravity" version="24.7.17">
+  <diagram id="data-driven-card-pipeline" name="02 Data-Driven Card Pipeline">
+    <mxGraphModel dx="960" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="960" pageHeight="600" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Title -->
+        <mxCell id="title" value="&lt;b&gt;ScriptableObject Card Pipeline to Runtime Execution&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=18;fontColor=#111111;" vertex="1" parent="1">
+          <mxGeometry x="48" y="24" width="520" height="32" as="geometry"/>
+        </mxCell>
+
+        <!-- Stage Headers -->
+        <mxCell id="hdr1" value="01 · AUTHORING &amp;amp; DECK VALIDATION" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#5c5c5c;" vertex="1" parent="1">
+          <mxGeometry x="48" y="76" width="280" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="hdr2" value="02 · RUNTIME COOLDOWN &amp;amp; COMBAT EXECUTION" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#5c5c5c;" vertex="1" parent="1">
+          <mxGeometry x="48" y="284" width="320" height="20" as="geometry"/>
+        </mxCell>
+
+        <!-- Row 1 Nodes -->
+        <mxCell id="n1" value="&lt;font style='font-size:9px' color='#5c5c5c'&gt;ASSET&lt;/font&gt;&lt;br&gt;&lt;b&gt;CardDataSO&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#4a4a4a'&gt;ID · Cooldown · Art&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f2;strokeColor=#4a4a4a;strokeWidth=1;fontFamily=Helvetica;fontSize=12;fontColor=#2b2b2b;" vertex="1" parent="1">
+          <mxGeometry x="48" y="108" width="184" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="n2" value="&lt;font style='font-size:9px' color='#5c5c5c'&gt;STRATEGY&lt;/font&gt;&lt;br&gt;&lt;b&gt;CardEffectSO&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#4a4a4a'&gt;9 Effect Subclasses&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f2;strokeColor=#4a4a4a;strokeWidth=1;fontFamily=Helvetica;fontSize=12;fontColor=#2b2b2b;" vertex="1" parent="1">
+          <mxGeometry x="276" y="108" width="184" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="n3" value="&lt;font style='font-size:9px' color='#5c5c5c'&gt;CATALOG&lt;/font&gt;&lt;br&gt;&lt;b&gt;CardDatabaseSO&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#4a4a4a'&gt;Lookup · Pack Pools&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2b2b2b;strokeWidth=1;fontFamily=Helvetica;fontSize=12;fontColor=#2b2b2b;" vertex="1" parent="1">
+          <mxGeometry x="504" y="108" width="184" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="n4" value="&lt;font style='font-size:9px' color='#5c5c5c'&gt;BUILDER&lt;/font&gt;&lt;br&gt;&lt;b&gt;DeckBuilderModel&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#4a4a4a'&gt;PlayerPrefs · Save&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ededeb;strokeColor=#5c5c5c;strokeWidth=1;fontFamily=Helvetica;fontSize=12;fontColor=#2b2b2b;" vertex="1" parent="1">
+          <mxGeometry x="732" y="108" width="180" height="88" as="geometry"/>
+        </mxCell>
+
+        <!-- Row 2 Nodes -->
+        <mxCell id="n5" value="&lt;font style='font-size:9px' color='#5c5c5c'&gt;RUNTIME&lt;/font&gt;&lt;br&gt;&lt;b&gt;CardDeckSystem&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#4a4a4a'&gt;RuntimeCard · Hand&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2b2b2b;strokeWidth=1;fontFamily=Helvetica;fontSize=12;fontColor=#2b2b2b;" vertex="1" parent="1">
+          <mxGeometry x="732" y="316" width="180" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="n6" value="&lt;font style='font-size:9px' color='#111111'&gt;&lt;b&gt;FOCAL&lt;/b&gt;&lt;/font&gt;&lt;br&gt;&lt;b&gt;PlayerDeckController&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#2b2b2b'&gt;Cooldown · EffectContext&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecece8;strokeColor=#111111;strokeWidth=2;fontFamily=Helvetica;fontSize=12;fontColor=#111111;" vertex="1" parent="1">
+          <mxGeometry x="388" y="316" width="220" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="n7" value="&lt;font style='font-size:9px' color='#5c5c5c'&gt;TARGET&lt;/font&gt;&lt;br&gt;&lt;b&gt;ICombatEntity&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:10px' color='#4a4a4a'&gt;Damage · Shield · Break&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2b2b2b;strokeWidth=1;fontFamily=Helvetica;fontSize=12;fontColor=#2b2b2b;" vertex="1" parent="1">
+          <mxGeometry x="48" y="316" width="220" height="88" as="geometry"/>
+        </mxCell>
+
+        <!-- Connectors -->
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4a4a4a;strokeWidth=1.2;endArrow=classic;" edge="1" parent="1" source="n1" target="n2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4a4a4a;strokeWidth=1.2;endArrow=classic;" edge="1" parent="1" source="n2" target="n3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4a4a4a;strokeWidth=1.2;endArrow=classic;" edge="1" parent="1" source="n3" target="n4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="20-CARD DECK" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4a4a4a;strokeWidth=1.2;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#5c5c5c;labelBackgroundColor=none;" edge="1" parent="1" source="n4" target="n5">
+          <mxGeometry x="-0.1" y="-12" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" value="DRAW HAND" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4a4a4a;strokeWidth=1.2;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#5c5c5c;labelBackgroundColor=none;" edge="1" parent="1" source="n5" target="n6">
+          <mxGeometry y="14" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" value="EXECUTE FX" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#111111;strokeWidth=2;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#111111;labelBackgroundColor=none;" edge="1" parent="1" source="n6" target="n7">
+          <mxGeometry y="14" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Footnote -->
+        <mxCell id="note" value="&lt;i&gt;Adding a new card requires only a ScriptableObject asset—zero changes to combat execution code.&lt;/i&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;fontColor=#4a4a4a;" vertex="1" parent="1">
+          <mxGeometry x="48" y="452" width="760" height="28" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
