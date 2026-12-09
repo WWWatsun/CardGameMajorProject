@@ -1071,12 +1071,19 @@ namespace Game.Networking.Connection
                     staleCards.Add(localCard);
                 }
             }
+            bool removedStaleCards = false;
             for (int i = 0; i < staleCards.Count; i++)
             {
                 if (deckSystem.RemoveReconciledHandCard(staleCards[i]))
                 {
                     handStructureChanged = true;
+                    removedStaleCards = true;
                 }
+            }
+
+            if (removedStaleCards)
+            {
+                deckSystem.NotifyHandReconciled(playerDto.DrawPileCount, playerDto.DiscardPileCount);
             }
 
             // 3. Đồng bộ Cooldown cho bài đã có hoặc thêm bài mới rút từ Server
