@@ -63,25 +63,25 @@
 \end{center}
 \end{titlepage}
 
-% ==================== PHAN DAU (SO LA MA) ====================
+% ==================== FRONT MATTER (ROMAN NUMERALS) ====================
 \pagenumbering{roman}
 
-\chapter*{Lời cam đoan}
-\addcontentsline{toc}{chapter}{Lời cam đoan}
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration}
 
-Tôi xin cam đoan rằng nội dung trình bày trong báo cáo Đồ án Tốt nghiệp này là kết quả nghiên cứu, thiết kế và hiện thực do chính bản thân thực hiện dưới sự hướng dẫn của Giảng viên hướng dẫn. Trong quá trình phát triển hệ thống, dự án có sử dụng một số thư viện mã nguồn mở và tài nguyên hỗ trợ phục vụ học thuật được trích dẫn đầy đủ; toàn bộ kiến trúc gameplay, thuật toán sinh bản đồ, trí tuệ nhân tạo Boss, giao thức mạng, cơ chế xác thực phía máy chủ và kết quả kiểm thử trình bày trong báo cáo đều trung thực, phản ánh đúng hệ thống đã xây dựng.
+I hereby declare that the content presented in this Graduation Thesis report is the result of my own research, design, and implementation under the supervision of my academic advisor. Open-source libraries and supporting academic resources used during system development are duly cited; all gameplay architecture, procedural map generation algorithms, Boss artificial intelligence, network protocols, server-side validation mechanisms, and test results reported herein are truthful and accurately reflect the implemented system.
 
-\chapter*{Lời ngỏ}
-\addcontentsline{toc}{chapter}{Lời ngỏ}
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
 
-Tôi xin gửi lời cảm ơn chân thành đến Giảng viên hướng dẫn đã tận tình định hướng chuyên môn, đóng góp nhiều nhận xét thẳng thắn và sâu sắc trong suốt quá trình thiết kế và hoàn thiện đề tài. Tôi cũng xin bày tỏ lòng biết ơn sâu sắc đến quý Thầy Cô Khoa Khoa học và Kỹ thuật Máy tính, Trường Đại học Bách Khoa -- ĐHQG TP.HCM đã trang bị nền tảng kiến thức vững chắc trong suốt thời gian học tập tại trường.
+I would like to express my sincere gratitude to my academic advisor for dedicated technical guidance and insightful feedback throughout the design and completion of this thesis. I am also deeply grateful to the faculty members of the Faculty of Computer Science and Engineering, Ho Chi Minh City University of Technology -- VNU-HCM, for providing a solid academic foundation during my studies.
 
-\chapter*{Tóm tắt nội dung}
-\addcontentsline{toc}{chapter}{Tóm tắt nội dung}
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
 
-Đồ án tập trung nghiên cứu, thiết kế và hiện thực một trò chơi thẻ bài nhập vai trực tuyến theo thời gian thực trên nền tảng PC bằng Unity Engine, cho phép từ hai đến bốn người chơi phối hợp cùng lúc chống lại các đợt quái vật và Boss hành vi tự chủ. Khác với các trò chơi thẻ bài theo lượt truyền thống vốn chỉ trao đổi từng thông điệp rời rạc theo thứ tự lượt, việc kết hợp cơ chế xây dựng bộ bài roguelike với chiến đấu thời gian thực dựa trên hồi chiêu đặt ra đồng thời hai bài toán lớn: thiết kế kiến trúc gameplay linh hoạt và bảo đảm tính nhất quán trạng thái, độ trễ phản hồi, bảo mật chống gian lận trong môi trường mạng.
+This thesis focuses on researching, designing, and implementing a real-time online role-playing card game on PC using Unity Engine, enabling two to four players to cooperate simultaneously against waves of enemies and an autonomous Boss. Unlike traditional turn-based card games that exchange discrete turn-ordered messages, combining roguelike deck-building with cooldown-driven real-time combat introduces two major engineering challenges: designing a flexible, data-driven gameplay architecture and ensuring state consistency, responsive feedback, and anti-cheat security across the network.
 
-Báo cáo được tổ chức thành sáu chương xuyên suốt từ tổng quan đề tài, kiến thức nền tảng (mẫu thiết kế, ScriptableObject, Behavior Tree, sinh bản đồ thủ tục, kiến trúc Host-Authoritative), thiết kế hệ thống (Systematic Design) cho cả hai phân hệ Gameplay và Mạng, hiện thực chi tiết hành vi Boss, phân hệ mạng và các vòng lặp cốt lõi (Core Loops), cho đến kết quả kiểm thử (25 ca kiểm thử đơn vị Headless và kiểm thử tích hợp ParrelSync) và tổng kết hướng phát triển.
+The report is organized into six chapters covering the project overview, foundational knowledge (Unity Core, design patterns, Behavior Trees, procedural DAG map generation, Host-Authoritative networking, and Dependency Inversion), systematic design for Gameplay, Data/UI, and Networking, detailed implementation of entity templating, card execution, polymorphic effects, Boss AI, core loops, UI templates, and multiplayer networking, testing and evaluation (Headless unit tests and ParrelSync integration tests), and conclusions with future directions.
 
 \tableofcontents
 \listoffigures
@@ -90,7 +90,7 @@ Báo cáo được tổ chức thành sáu chương xuyên suốt từ tổng qu
 \clearpage
 \pagenumbering{arabic}
 
-% ==================== NOI DUNG CHINH ====================
+% ==================== MAIN CONTENT ====================
 \input{chapters/Chapter1}
 \input{chapters/Chapter2}
 \input{chapters/Chapter3}
@@ -98,10 +98,10 @@ Báo cáo được tổ chức thành sáu chương xuyên suốt từ tổng qu
 \input{chapters/Chapter5}
 \input{chapters/Chapter6}
 
-% ==================== TAI LIEU THAM KHAO ====================
+% ==================== REFERENCES ====================
 \clearpage
 \nocite{*}
-\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\addcontentsline{toc}{chapter}{References}
 \bibliographystyle{ieeetr}
 \bibliography{refs}
 

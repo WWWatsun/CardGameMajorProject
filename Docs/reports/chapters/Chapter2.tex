@@ -1,127 +1,96 @@
 % ==============================================================================
-\chapter{Kiến thức nền}
+\chapter{Background Knowledge}
 \label{chap:background}
 % ==============================================================================
 
-\section{Tổng quan về game thẻ bài nhập vai thời gian thực}
+\section{Overview of Real-Time Role-Playing Card Games}
 
-\subsection{Cảm hứng từ \textit{Slay the Spire} và Ý tưởng chuyển đổi lối chơi}
-\textit{Slay the Spire} là tựa game tiêu biểu cho dòng thẻ bài xây dựng bộ bài kết hợp phiêu lưu vượt ải (\textit{Roguelike Deck-builder}). Trong trò chơi này, người chơi bắt đầu với một bộ bài cơ bản và lần lượt di chuyển qua các nhánh trên bản đồ phân tầng (gồm phòng quái thường, quái tinh anh, trạm nghỉ, cửa hàng, sự kiện ngẫu nhiên và Boss cuối tầng). Ở mỗi trận chiến, lối chơi vận hành theo cơ chế \textbf{theo lượt (turn-based)} dựa trên tài nguyên \textbf{Năng lượng (Energy)}: mỗi lượt người chơi rút một số lá bài nhất định, cân nhắc chi tiêu lượng Energy giới hạn để đánh bài tấn công, phòng thủ hoặc tạo hiệu ứng, sau đó kết thúc lượt để kẻ địch thực hiện ý định đã báo trước.
+\subsection{Inspiration from \textit{Slay the Spire} and Pacing Shift}
+\textit{Slay the Spire} is a flagship title of the \textit{Roguelike Deck-builder} genre. In this traditional model, players begin with a basic deck and navigate branching paths across a layered map (containing combat encounters, rest sites, shops, random events, and a final Boss). Combat operates on a \textbf{turn-based} loop governed by \textbf{Energy}: each turn, players draw a fixed hand, spend limited Energy on attacks, blocks, or utility cards, and then end their turn so enemies execute their telegraphed intents.
 
-Xuất phát từ nền tảng hấp dẫn của mô hình vượt ải và xây dựng bộ bài đó, đồ án đặt ra ý tưởng \textbf{chuyển đổi nhịp độ giao tranh từ theo lượt sang thời gian thực (real-time)} nhằm mở ra trải nghiệm phối hợp nhiều người chơi (co-op 2--4 người):
+When extending this genre to online cooperative multiplayer (\textit{Co-op}), shifting combat to \textbf{real-time} emerges as a natural approach to eliminate idle waiting:
 \begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Loại bỏ lượt chờ và Energy, thay bằng hồi chiêu (\textit{Cooldown-Only}):} Thay vì chờ từng người chơi lần lượt ra quyết định, mọi thành viên cùng hành động đồng thời trên đấu trường. Tài nguyên Energy được thay thế hoàn toàn bằng thời gian chờ ban đầu (\textit{Initial Cooldown}) trên từng lá bài vừa rút, buộc người chơi phải phản xạ nhanh, căn thời điểm tung khiên đỡ đòn Boss hoặc dồn sát thương khi Boss bị phá vỡ thế trận (\textit{Break Gauge}).
-    \item \textbf{Giữ lại chiều sâu chiến thuật vượt ải và tính chất Roguelike:} Hệ thống vẫn kế thừa cấu trúc bản đồ phân nhánh nhiều tầng không giao cắt, cơ chế khởi đầu mỗi lượt chơi (\textit{gameloop}) bằng bộ bài cơ bản (\textbf{Starter Deck}), thu thập và tinh chỉnh bộ bài qua các chặng nghỉ/cửa hàng gói thẻ chỉ trong phạm vi lượt đó, rồi đặt lại về Starter Deck khi bắt đầu lượt mới nhằm bảo toàn tính công bằng và giá trị chơi lại (\textit{replayability}).
+    \item \textbf{Replacing Turn Energy with Cooldowns (\textit{Cooldown-Only}):} Instead of waiting for each player to take turns, all party members act simultaneously in the arena. Turn-based Energy is replaced by per-card \textit{Cooldown} timers, demanding quick reflexes and coordinated timing.
+    \item \textbf{Preserving Roguelike Tactical Depth:} Gameplay retains the multi-layer branching map, starting each run with a basic deck, collecting and refining cards within the scope of a single run, and resetting at the start of the next run to preserve fairness and \textit{replayability}.
 \end{itemize}
 
-\subsection{Đặc trưng vận hành của mô hình Cooldown-Only}
-Khác với cấu trúc tuần tự của game thẻ bài theo lượt, mô hình chiến đấu thẻ bài thời gian thực dựa trên hồi chiêu (\textit{Cooldown-Only}) kết hợp hai nhịp độ song hành. Ở tầng chiến thuật vĩ mô, người chơi chuẩn bị một bộ bài gồm 20 lá cùng một thẻ Chủ lực (\textit{Leader Card}) trước khi bước vào hành trình vượt qua bản đồ gồm nhiều nút sự kiện (giao tranh thường, giao tranh tinh anh, trạm nghỉ hồi phục, cửa hàng, phòng bí mật và Boss cuối). Ở tầng giao tranh vi mô, mỗi người chơi nắm giữ tối đa năm lá bài trên tay; ngay khi vừa được rút lên từ cọc bài, mỗi lá mang một bộ đếm \textit{Initial Cooldown} giảm dần liên tục theo thời gian thực. Người chơi phải quan sát diễn biến trực tiếp của Boss, quái vật và đồng đội để tung lá bài tấn công, phòng thủ, hồi máu hay khống chế ngay khoảnh khắc lá bài sẵn sàng.
+\subsection{Operational Characteristics of Cooldown-Only Combat}
+Unlike sequential turn-based card games, cooldown-driven real-time card combat operates continuously frame by frame. As soon as a card is drawn into the hand, it carries a countdown timer that decreases in real time; players observe the live battlefield and cast cards the moment their timers reach readiness.
 
-Chính cơ chế không chờ lượt này khiến hệ thống mạng chịu hai áp lực song song. Thứ nhất, độ trễ mạng có thể làm cho thời điểm hết hồi chiêu nhìn thấy trên màn hình máy khách hơi nhanh hơn vài trăm mili-giây so với trạng thái tại máy chủ. Thứ hai, khi hai người chơi cùng tung kỹ năng hoặc hiệu ứng buff/debuff lên cùng một mục tiêu trong cùng một tích tắc, hệ thống buộc phải có một trọng tài duy nhất đứng ra xếp thứ tự nhân quả để bảo đảm mọi màn hình đều ghi nhận cùng một kết quả.
+This non-turn-based model introduces two characteristic pressures on networking. First, network latency can cause a card's cooldown to appear ready slightly earlier on a client screen than on the server. Second, when multiple players act on the same target within the same instant, a single authoritative arbiter is required to establish causal ordering and ensure every screen converges to the same outcome.
 
-\section{Công nghệ và Gói thư viện sử dụng}
-Hệ thống được xây dựng trên nền tảng Unity Engine kết hợp các thư viện mạng, AI và kiểm thử tiêu chuẩn được tổng hợp trong Bảng~\ref{tab:techstack}.
+\section{Unity Core and Animation Foundations (\code{ScriptableObject}, \code{Coroutine}, \code{DOTween})}
 
-\begin{table}[H]
-\centering
-\caption{Các công nghệ và gói thư viện chính trong dự án}
-\label{tab:techstack}
-\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{3.6cm}L{4.4cm}Y@{}}
-\toprule
-Thành phần & Phiên bản / Định danh & Công năng chính \\
-\midrule
-Unity Engine & \code{6000.3.8f1} & Môi trường chạy game và giao diện uGUI. \\
-\addlinespace
-Unity Behavior & \tcode{com.unity.behavior 1.0.16} & Điều khiển hành vi tự chủ cho Boss. \\
-\addlinespace
-FishNet + Tugboat & \tcode{com.firstgeargames.\allowbreak fishnet} & Truyền tải mạng, đồng bộ cảnh và dữ liệu. \\
-\addlinespace
-System.Net.Sockets & .NET Standard BCL & Tìm phòng chơi tự động trong mạng LAN. \\
-\addlinespace
-ParrelSync & \tcode{com.veriorpies.\allowbreak parrelsync} & Mở nhiều cửa sổ Unity để thử nghiệm mạng. \\
-\addlinespace
-DOTween & \code{DG.Tweening} & Tạo chuỗi hoạt ảnh mượt cho giao diện và thực thể 2D. \\
-\addlinespace
-Unity Test Framework & \tcode{com.unity.test-framework 1.6.0} & Chạy kiểm thử tự động cho logic game và mạng. \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\subsection{Data-Driven Architecture with \code{ScriptableObject}}
+\textbf{\code{ScriptableObject}} is a base class in Unity Engine used to create serializable data asset files (\code{.asset}) that exist independently of any Scene or \code{GameObject} lifecycle \cite{unitydocs}. It serves as the foundation for \textit{Data-Driven Design} in game development through three key properties:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Decoupling Static Data from Execution Logic:} Static configuration parameters can be exposed directly in the Unity Inspector via \code{[CreateAssetMenu]}, allowing designers to balance gameplay or expand content without modifying source code or recompiling.
+    \item \textbf{Memory Sharing via the Flyweight Pattern:} Multiple runtime instances in memory can reference a single shared \code{.asset} file rather than duplicating static fields, reducing RAM overhead and ensuring consistency across stages.
+    \item \textbf{Scene-Lifecycle Independence:} Data stored in a \code{ScriptableObject} persists as a project asset and is not destroyed during scene transitions like standard \code{MonoBehaviour} components.
+\end{enumerate}
 
-\section{Các Mẫu Thiết Kế (Design Patterns) Áp dụng}
-Hệ thống áp dụng có chọn lọc các mẫu thiết kế hướng đối tượng kinh điển \cite{gamma, nystrom} nhằm đảm bảo tính mô-đun, khả năng mở rộng và tách biệt ranh giới giữa logic lõi với Unity Engine (Bảng~\ref{tab:design_patterns_summary}).
+\subsection{Non-Blocking Sequential Execution (\code{Coroutine})}
+A \textbf{Coroutine} in Unity is a mechanism for executing a method across multiple frames using the \code{IEnumerator} interface and \code{yield return} statements directly on the \textit{Main Thread}. Unlike multithreading—which faces restrictions when accessing Unity Engine APIs and risks data races—Coroutines can pause execution for a real-time duration (\code{WaitForSeconds}) or until a frame condition is met without freezing the UI, while automatically binding their lifecycle to the owning \code{MonoBehaviour}.
+
+\subsection{Animation Interpolation and the \code{DOTween} Library}
+In theory, \textbf{\textit{Tweening}} (\textit{In-betweening}) is the technique of smoothly interpolating geometric or visual properties (position, scale, rotation, opacity) between start and end states over a fixed duration using \textit{Easing Functions}, producing more natural motion than manual linear updates. To implement tweening in Unity, \textbf{DOTween} (\code{DG.Tweening}) is an object-oriented, allocation-efficient animation library that supports chained animation sequences (\code{Sequence}), pacing control, and automatic cleanup when target UI objects are destroyed.
+
+\section{Applied Design Patterns}
+In software engineering and game development, classic object-oriented design patterns \cite{gamma, nystrom} standardize code structure, minimize cross-dependencies, and improve extensibility (Table~\ref{tab:design_patterns_summary}).
 
 \begin{table}[H]
 \centering
-\caption{Tổng hợp các Design Pattern được áp dụng trong dự án}
+\caption{Summary of Foundational Design Patterns}
 \label{tab:design_patterns_summary}
-\begin{tabularx}{\textwidth}{@{}L{3.5cm}L{4.7cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}L{3.8cm}L{4.2cm}Y@{}}
 \toprule
-\textbf{Design Pattern} & \textbf{Thành phần tiêu biểu} & \textbf{Công năng chính} \\
+\textbf{Design Pattern} & \textbf{Core Mechanism} & \textbf{Architectural Purpose} \\
 \midrule
-Strategy Pattern & \code{CardEffectSO}, \code{BossSkillSO} và các lớp con & Tách mỗi hiệu ứng bài và kỹ năng Boss thành đối tượng riêng, dễ gắn kết hợp. \\
+Strategy Pattern & Encapsulates algorithms into independent classes behind a shared interface & Enables flexible behavior swapping and composition under the Open/Closed Principle. \\
 \addlinespace
-Observer \& Event Bus & \code{CombatEntityBase}, \code{CardDeckSystem}, \code{UIEventBus} & Thông báo thay đổi máu, giáp, bài và mở giao diện mà không phụ thuộc chéo. \\
+Observer \& Event Bus & One-to-many event publication and subscription & Decouples core domain logic from presentation and audio layers. \\
 \addlinespace
-Singleton Pattern & \code{EnemyWaveManager}, \code{MapManager}, \code{UIViewManager} & Cung cấp điểm truy cập duy nhất cho các trình quản lý phiên và giao diện. \\
+Singleton Pattern & Guarantees a single global instance & Provides centralized $O(1)$ access to shared coordinators. \\
 \addlinespace
-Template Method & \code{CombatEntityBase} $\rightarrow$ \code{BossCombatEntity} & Dùng chung luồng nhận sát thương, cho phép lớp con tùy biến bước riêng. \\
-\addlinespace
-Facade / Domain Separation & \code{PlayerDeckController} bao bọc \code{CardDeckSystem} & Tách logic bộ bài khỏi Unity để dễ bảo trì và kiểm thử. \\
-\addlinespace
-Parameter Object & \code{EffectContext}, \code{DamageInfo} & Gom thông tin thi triển và sát thương thành một gói gọn gàng. \\
+Template Method & Defines an invariant algorithm skeleton in a base class with subclass \textit{hooks} & Eliminates duplicated shared workflows while allowing specialized steps. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\subsection{Strategy Pattern với Đa hình ScriptableObject}
-Thay vì sử dụng cấu trúc rẽ nhánh \code{switch-case} cồng kềnh cho từng loại thẻ bài hay kỹ năng Boss, hệ thống định nghĩa lớp trừu tượng \code{CardEffectSO} với phương thức \code{Execute(ICombatEntity caster, ICombatEntity target, EffectContext context)}. Mỗi hiệu ứng cụ thể là một chiến lược độc lập:
+\subsection{Strategy Pattern}
+The \textbf{\textit{Strategy Pattern}} is a behavioral design pattern that defines a family of algorithms or behaviors, encapsulates each one into a separate class implementing a common interface, and makes them interchangeable at runtime or authoring time.
+
+For extensible effect and skill systems, the \textit{Strategy Pattern} is clearly superior to traditional alternatives. A \code{switch-case} branching structure rapidly suffers from code \textit{bloat}, becomes hard to read, and forces developers to modify core conditional blocks whenever the system scales up; moreover, editing shared conditional branches risks cascading regressions in existing behaviors. Conversely, a rigid inheritance tree for every entity or item type creates a deep, heavy hierarchy that becomes especially unwieldy when representing \textit{composite} behaviors. By contrast, the \textit{Strategy} approach isolates each behavior into an independent unit that can be freely composed in lists to create rich combinations without touching orchestration code.
+
+\subsection{Observer Pattern and Event Bus Architecture}
+The \textbf{\textit{Observer Pattern}} defines a one-to-many dependency between objects: when a \textit{Subject} changes state, all registered \textit{Observers} are automatically notified. When scaled to a system-wide publish--subscribe channel (\textbf{\textit{Event Bus}}), subsystems can emit and listen to signals without holding direct references to one another.
+
+A common alternative to event-driven design is continuous state checking inside the frame update loop (\textit{Polling}). With \textit{Polling}, presentation components must query state every frame even when values remain unchanged, wasting CPU cycles, requiring extra state-diff variables, and making it harder to catch exact instants for immediate visual feedback. By contrast, the \textit{Observer Pattern} paired with an \textit{Event Bus} emits notifications only when state actually mutates, optimizing runtime performance, keeping domain logic clean, and allowing new listeners to be added independently.
+
+\subsection{Singleton Pattern}
+In real-time interactive applications where many independent components operate across multiple scenes, central coordinators often need to be fetched quickly and consistently. The \textbf{\textit{Singleton Pattern}} addresses this need by ensuring that a class has only one instance in memory and providing a global access point in $O(1)$ time. Within a game engine, this pattern avoids expensive scene-graph searches, prevents duplicate manager instances during scene transitions, and preserves session-level state across stages.
+
+\subsection{Template Method Pattern}
+When multiple entity types share a common core workflow (such as an interaction pipeline, stat update, and termination check), duplicating that workflow across classes leads to maintenance overhead and inconsistencies. The \textbf{\textit{Template Method Pattern}} solves this by fixing the invariant algorithm skeleton in an abstract base class while exposing virtual \textit{hook} methods so subclasses can override specialized steps without altering the overall flow.
+
+\section{Artificial Intelligence and Procedural Map Generation (Behavior Tree \& DAG)}
+
+\subsection{Behavior Trees and the Unity Behavior Library}
+A \textbf{Behavior Tree (BT)} is an AI control model that represents decision-making as a directed hierarchical tree, traversing from the root through control-flow nodes such as \textbf{\textit{Sequence}} (executing child branches sequentially from left to right until one fails) and \textbf{\textit{Fallback}} (trying child branches in priority order until one succeeds) down to leaf nodes consisting of \textbf{\code{Condition}} (state checks) and \textbf{\code{Action}} (concrete behaviors). Compared to a \textit{Finite State Machine (FSM)}, BTs avoid state-transition explosion: in an FSM, the number of transitions grows rapidly with the number of states, making new skills or interruptions tangled and error-prone. By contrast, a BT's modular tree structure supports immediate \textit{Abort Lower Priority} interruption when high-priority conditions change, while allowing different agents to share common core subtrees alongside specialized branches.
+
+To implement this model in Unity, the official \textbf{\code{com.unity.behavior}} (\textit{Unity Behavior}) package \cite{unitybehavior} provides a visual graph editor and real-time execution debugger inside the Unity Editor. It allows each \code{Action} and \code{Condition} node to be authored as an independent, lightweight C\# script that communicates indirectly via a shared \textbf{\code{Blackboard}} memory store rather than tight node-to-node coupling.
+
+\subsection{Directed Acyclic Graphs (DAG) for Procedural Map Generation}
+A \textbf{Layered Directed Acyclic Graph (\textit{Layered DAG})} is a mathematical structure whose vertices are partitioned into discrete layers and whose directed edges connect only from layer $k$ to layer $k+1$, guaranteeing forward progression without infinite cycles. In procedural map generation for roguelike games, combining a Layered DAG with a seeded pseudo-random number generator (\code{seed}) and non-crossing edge constraints between adjacent branches produces varied yet always traversable maps that can be deterministically reconstructed across multiple machines from a single \code{seed}.
+
+\section{Client--Server, Host-Authoritative Networking, and Development Tools}
+In multiplayer game development, the two primary topologies are \textbf{Peer-to-Peer} and \textbf{Client--Server}. Peer-to-Peer distributes simulation authority across all participants, reducing server infrastructure cost, but suffers from causal conflicts during simultaneous interactions and offers weak protection against local memory tampering. By contrast, Client--Server centralizes authority on a single server. A widely used variant for small-group or LAN sessions is \textbf{Host-Authoritative} (Listen-Server), where one player's machine acts as the Host holding full \textit{State Authority}, serving network clients while running the local player session \cite{gambetta}. Network traffic in this architecture is typically split into two replication mechanisms:
 \begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Nhóm thẻ bài (9 chiến lược):} \code{DamageEffectSO}, \code{ShieldBashEffectSO} (kế thừa \code{DamageEffectSO} để cộng dồn sát thương theo khiên), \code{HealEffectSO}, \code{ShieldEffectSO}, \code{ApplyStatusEffectSO}, \code{BreakGaugeEffectSO}, \code{CleanseEffectSO}, \code{CooldownModifierEffectSO}, và \code{SummonEffectSO}.
-    \item \textbf{Nhóm kỹ năng Boss:} \code{BossSkillSO} định nghĩa hợp đồng \code{Execute(ICombatEntity boss, ICombatEntity target)} với các hiện thực cụ thể như \code{BossHeavyStrikeSkillSO} và \code{BossRegenerationSkillSO}.
-\end{itemize}
-Một lá bài (\code{CardDataSO}) chỉ cần giữ danh sách \code{List<CardEffectSO>}, cho phép nhà thiết kế kết hợp nhiều hiệu ứng tuần tự trên cùng một lá bài theo nguyên lý \textit{Open/Closed Principle (OCP)}.
-
-\subsection{Observer Pattern và Kiến trúc Event Bus}
-Cơ chế quan sát được triển khai ở hai cấp độ:
-\begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Cấp độ Thực thể (C\# Events):} \code{CombatEntityBase} phát các sự kiện \code{OnHealthChanged}, \code{OnShieldChanged}, \code{OnStatusChanged}, \code{OnDamageTaken}, \code{OnDeath}; \code{CardDeckSystem} phát \code{OnCardDrawn}, \code{OnCardPlayed}, \code{OnCardReady}, \code{OnHandUpdated}. Các thành phần hiển thị như \code{EntityWorldHealthBarUI}, \code{BossWorldUIController} và \code{EntityVisualAnimator} chỉ đăng ký lắng nghe để cập nhật giao diện và hoạt ảnh.
-    \item \textbf{Cấp độ Toàn cục (Event Bus \& Channel):} Lớp tĩnh \code{UIEventBus} cung cấp các kênh \code{ShowView}, \code{HideView}, \code{ToggleView} và \code{TriggerSignal(string, object)} giúp các hệ thống như \code{MapManager} mở giao diện cửa hàng (\code{PackOpeningView}) mà không cần biết chi tiết cài đặt của \code{UIViewManager}. Bên cạnh đó, \code{GameEventSO} cho phép tạo các kênh sự kiện dạng tài sản (\code{.asset}) để liên kết trực quan trong Unity Inspector.
-\end{enumerate}
-
-\subsection{Singleton Pattern và Bài toán Quản lý Trạng thái Xuyên cảnh}
-\begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Vấn đề đặt ra:} Trong Unity, một phiên chơi liên tục đi qua nhiều cảnh khác nhau (Sảnh chờ, Chọn bộ bài, Bản đồ, Đấu trường). Nhiều thành phần độc lập (như lá bài, quái vật, giao diện) cần truy cập nhanh vào cùng một bộ điều phối trung tâm để lấy tiến trình tầng hiện tại, danh sách quái đang sống hay kho bài theo lượt. Nếu dò tìm bằng \code{FindFirstObjectByType} liên tục sẽ tốn chi phí hiệu năng, dễ đứt tham chiếu khi chuyển cảnh và có nguy cơ phát sinh nhiều bản sao trùng lặp khi quay lại cảnh cũ.
-    \item \textbf{Giải pháp của hệ thống:} Các lớp điều phối cốt lõi như \code{MapManager}, \code{EnemyWaveManager}, \code{UIViewManager}, \code{PlayerRunInventory} và \code{NetworkConnectionManager} áp dụng mẫu \textit{Singleton} với thuộc tính tĩnh \code{Instance}. Trong \code{Awake()}, hệ thống kiểm tra nếu đã tồn tại một thể hiện khác thì chủ động hủy bản sao dư thừa; riêng các trình quản lý cấp phiên (\code{MapManager}, \code{PlayerRunInventory}) gọi thêm \code{DontDestroyOnLoad} để giữ nguyên trạng thái xuyên suốt các màn chơi và bảo đảm truy cập tức thì ở độ phức tạp $O(1)$.
-\end{itemize}
-
-\subsection{Template Method Pattern và Bài toán Chuẩn hóa Vòng đời Thực thể}
-\begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Vấn đề đặt ra:} Người chơi (\code{PlayerCombatEntity}), Quái thường/Elite (\code{EnemyCombatEntity}) và Boss (\code{BossCombatEntity}) đều chia sẻ chung một khung quy trình chiến đấu: khấu trừ Khiên trước Máu, kích hoạt DoT, cập nhật sự kiện UI và kiểm tra tử vong. Nếu cài đặt tách rời ở từng lớp sẽ gây trùng lặp mã nguồn lớn và rất dễ lệch logic khi chỉnh sửa công thức chung.
-    \item \textbf{Giải pháp của hệ thống:} Lớp cơ sở trừu tượng \code{CombatEntityBase} định nghĩa sẵn khung thuật toán chuẩn cho \code{TakeDamage()}, \code{RestoreHealth()}, \code{ApplyStatus()} và \code{Die()}, đồng thời mở các điểm móc (\textit{hook}) \code{virtual}/\code{protected} cho lớp con tùy biến bước đặc thù: \code{BossCombatEntity} ghi đè \code{TakeDamage()} để nhân hệ số sát thương \code{1.5x} khi bị Break rồi mới gọi \code{base.TakeDamage()}, đồng thời ghi đè \code{ApplyBreakDamage()} và \code{Die()}; trong khi \code{PlayerCombatEntity} ghi đè để đồng bộ ngược sinh lực lên phiên máy chủ nếu đang là Host.
-\end{itemize}
-
-\section{Kiến trúc Hướng dữ liệu với \code{ScriptableObject}}
-Toàn bộ hệ thống áp dụng triết lý \textbf{Data-Driven Design}: tách biệt dữ liệu cấu hình tĩnh dưới dạng các tệp tài sản (\code{.asset}) kế thừa \code{ScriptableObject} khỏi các lớp thực thi trạng thái động (\code{MonoBehaviour} hoặc C\# thuần) \cite{unitydocs}. Trọng tâm của triết lý này trong dự án là đặc tính \textbf{\textit{Designer-Friendly}} — cho phép nhà thiết kế game trực tiếp cân bằng và mở rộng trò chơi mà không cần chỉnh sửa mã nguồn C\#:
-\begin{enumerate}[leftmargin=1.5em]
-    \item \textbf{Cân bằng thông số trực tiếp không cần sửa mã nguồn (\textit{Code-free Balancing}):} Mọi tham số ảnh hưởng đến nhịp độ và độ khó như thời gian hồi chiêu (\code{InitialCooldown}), giá trị hiệu ứng (\code{baseValue}), chỉ số Boss (\code{BossHp}, \code{BossAtk}, \code{BossBreakGauge}), trọng số rơi thẻ trong gói bài (\code{PackDataSO}) hay luật chơi toàn cục (\code{GameCoreSettingsSO}) đều được phơi bày lên Unity Inspector. Nhà thiết kế có thể tinh chỉnh và kiểm thử ngay lập tức ở chế độ Play Mode hoặc qua cửa sổ \code{CardDatabaseWindow} mà không cần lập trình viên can thiệp hay biên dịch lại.
-    \item \textbf{Mở rộng nội dung theo nguyên lý Đóng/Mở (\textit{No-Code Content Expansion}):} Nhờ kết hợp \code{ScriptableObject} với mẫu \textit{Strategy}, mỗi lá bài (\code{CardDataSO}) hoặc Boss (\code{BossesSO}) được lắp ghép từ danh sách các khối hiệu ứng (\code{CardEffectSO}) và kỹ năng (\code{BossSkillSO}) có sẵn. Để tạo một lá bài mới, quái vật mới, gói bài mới hoặc Boss mới, người thiết kế chỉ cần tạo tệp \code{.asset} qua menu \code{[CreateAssetMenu]} và kéo-thả các khối hiệu ứng tương ứng mà không phải viết thêm một dòng mã điều phối nào.
-    \item \textbf{Chia sẻ bộ nhớ theo mẫu Flyweight và Độc lập với Scene:} Nhiều bản thể \code{RuntimeCard} trong bộ bài hoặc nhiều đợt quái vật cùng tham chiếu tới một \code{CardDataSO} hay \code{EnemyDataSO} duy nhất nằm trong \code{Assets/\_Game/ScriptableObjects/}, giúp tiết kiệm RAM và dùng chung xuyên suốt từ \textit{DeckBuilder}, \textit{PackOpening} đến \textit{Combat} và đồng bộ mạng qua ID.
-\end{enumerate}
-
-\section{Behavior Tree và Sinh bản đồ Thủ tục}
-\begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Behavior Tree (\code{com.unity.behavior}):} Mô hình hóa chu kỳ ra quyết định của Boss dưới dạng đồ thị phân cấp gồm các nút điều kiện (\code{Condition}), hành động (\code{Action}), tuần tự (\textit{Sequence}) và rẽ nhánh (\textit{Fallback}), giao tiếp dữ liệu qua vùng nhớ dùng chung \code{Blackboard} \cite{unitybehavior}.
-    \item \textbf{Sinh bản đồ phân tầng không giao cắt:} Lấy cảm hứng từ cấu trúc đồ thị có hướng phân tầng (DAG) của \textit{Slay the Spire}, sử dụng bộ sinh số ngẫu nhiên theo \code{seed} để bảo đảm mọi người chơi trong cùng phòng đều dựng được bản đồ giống hệt nhau.
+    \item \textbf{Discrete Event Messaging (Broadcast Messaging):} Used for point-in-time actions such as action requests, rejections, or session configuration updates.
+    \item \textbf{Periodic World State Snapshots:} Used for continuously evolving real-time state so clients can reconcile and silently correct local predictions against the server's single source of truth \cite{fiedler, valvesource}.
 \end{itemize}
 
-\section{Kiến trúc mạng Client--Server và Host-Authoritative}
-Trong phát triển game nhiều người chơi, hai mô hình tổ chức phổ biến nhất là Peer-to-Peer (ngang hàng) và Client--Server (máy khách -- máy chủ). Mô hình ngang hàng phân tán quyền tính toán ra mọi máy tham gia nên giảm tải chi phí hạ tầng, nhưng rất dễ xảy ra xung đột nhân quả khi có nhiều thực thể cùng tương tác đồng thời và hầu như không thể ngăn cản người chơi sửa đổi bộ nhớ cục bộ.
+From a tooling standpoint, \textbf{FishNet} (\tcode{com.firstgeargames.fishnet}) is a high-performance networking library for Unity featuring the \textbf{Tugboat} transport, compile-time binary serialization (\textit{IL weaving}) for structured messages, and synchronized scene management. Paired with .NET's standard \code{System.Net.Sockets} for local UDP discovery and \textbf{ParrelSync} (\tcode{com.veriorpies.parrelsync})—which runs multiple synchronized Unity Editor windows from a single project—developers can test multiplayer flows directly on one workstation without repeated builds.
 
-Vì vậy, đồ án lựa chọn mô hình \textbf{Host-Authoritative} (biến thể Listen-Server của kiến trúc Client--Server). Trong mô hình này, một máy đóng vai trò máy chủ phòng (Host) nắm toàn bộ thẩm quyền trạng thái (\textit{State Authority}), vừa phục vụ kết nối mạng cho các thành viên khác, vừa chạy tiến trình người chơi cục bộ cho chủ phòng \cite{gambetta}. Lưu lượng mạng được phân chia theo hai cơ chế rõ rệt:
-\begin{itemize}[leftmargin=1.5em]
-    \item \textbf{Đồng bộ sự kiện theo thông điệp rời rạc (Broadcast Messaging):} Áp dụng cho các hành vi mang tính thời điểm như gửi yêu cầu đánh bài, thông báo từ chối hành động, đồng bộ lựa chọn tướng ở phòng chờ, báo trạng thái đang chỉnh sửa bộ bài và đồng bộ cấu hình bản đồ.
-    \item \textbf{Đồng bộ chụp toàn cục định kỳ (World State Snapshot):} Áp dụng cho trạng thái chiến đấu biến đổi liên tục gồm máu, giáp, thanh phá vỡ thế trận (\textit{Break Gauge}), thời gian hồi chiêu của từng lá bài trên tay, danh sách hiệu ứng trạng thái, danh sách quái vật và các sự kiện sát thương/hồi máu phát sinh trong nhịp mô phỏng \cite{fiedler, valvesource}.
-\end{itemize}
-
-\section{Nguyên lý Tách biệt Miền nghiệp vụ (Dependency Inversion)}
-Một nguyên lý nền tảng được áp dụng xuyên suốt phần lõi của đề tài là nguyên lý Nghịch đảo phụ thuộc (\textit{Dependency Inversion Principle}). Toàn bộ mã nguồn xử lý bộ bài (\code{CardDeckSystem}), phiên đấu (\code{HostCombatSession}), kiểm duyệt hành động (\code{ActionValidator}) và tính toán sát thương (\code{ServerCombatEngine}) được viết bằng C\# thuần túy, giao tiếp với bên ngoài thông qua các giao diện truy vấn hẹp là \code{ICombatEntity}, \code{IPlayerSessionQuery} và \code{ITargetQuery}. Cách tổ chức này giải phóng phần lõi khỏi sự phụ thuộc vào \code{GameObject}, \code{Transform} hay thành phần đồ họa của Unity Engine, cho phép mang nguyên vẹn bộ kiểm duyệt bảo mật vào môi trường kiểm thử không giao diện (Headless) với tốc độ thực thi tức thì.
+\section{Domain Isolation Principle (Dependency Inversion)}
+The \textbf{Dependency Inversion Principle (DIP)} is one of the five SOLID object-oriented design principles, stating that high-level modules containing core domain logic should not depend on low-level modules (such as UI frameworks, rendering engines, or transport layers); instead, both should depend on narrow abstractions (\textit{interfaces}). In game development, isolating core domain rules into pure C\# code communicating through interfaces decouples gameplay algorithms from engine-specific graphics objects, enabling fast, deterministic \textit{Headless Unit Testing} and straightforward portability across deployment targets.
