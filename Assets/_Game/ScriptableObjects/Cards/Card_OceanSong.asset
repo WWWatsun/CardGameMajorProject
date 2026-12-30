@@ -10,27 +10,27 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 559888507d6dc0e4d9a53ce2cdef7e12, type: 3}
-  m_Name: Card_SummonSpiritWolf
+  m_Name: Card_OceanSong
   m_EditorClassIdentifier: Assembly-CSharp::Game.Core.Cards.CardDataSO
-  cardId: smn_spirit_wolf
-  cardName: 'Summon: Spirit Wolf'
-  description: Summon a Spirit Wolf for 20s that continuously attacks enemies (18 power).
-  cardArtwork: {fileID: 0}
-  rarity: 2
-  element: 3
-  cardType: 4
-  initialCooldown: 18
-  castTime: 0.65
-  targetType: 6
+  cardId: ocean_song
+  cardName: Ocean Song
+  description: Heal 15 for yourself
+  cardArtwork: {fileID: 21300000, guid: 24d1d0db6de8fb74e9f6aaac42709455, type: 3}
+  rarity: 0
+  element: 2
+  cardType: 1
+  initialCooldown: 1
+  castTime: 0.1
+  targetType: 0
   castRange: 10
-  effectRadius: 2
+  effectRadius: 3
   effects:
-  - {fileID: 11400000, guid: af21f25d0b38faf4eb53904748426a55, type: 2}
+  - {fileID: 11400000, guid: 6cceca28ec812bf41978e52e033c2625, type: 2}
   castVfxPrefab: {fileID: 0}
   impactVfxPrefab: {fileID: 0}
   castSound: {fileID: 0}
   impactSound: {fileID: 0}
   animationTriggerName: CastSpell
-  primaryAIIntent: 7
-  baseUtilityWeight: 70
+  primaryAIIntent: 0
+  baseUtilityWeight: 50
   emergencyThreshold: 0.3

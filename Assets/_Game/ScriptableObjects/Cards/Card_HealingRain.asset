@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: skl_healing_rain
   cardName: Healing Rain
   description: 'Restore 40 HP to all allies and grant 15% Defense for 6s.'
-  cardArtwork: {fileID: 21300000, guid: 1660804129e2e21428b8c8f92b1b7ef0, type: 3}
+  cardArtwork: {fileID: 21300000, guid: c38b59cdeeaced441bdf0fd638b747ec, type: 3}
   rarity: 2
   element: 2
   cardType: 1

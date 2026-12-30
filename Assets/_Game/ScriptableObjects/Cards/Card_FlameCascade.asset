@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: atk_flame_cascade
   cardName: Flame Cascade
   description: Deal 110 damage (18 Break) and inflict Burn (10 damage per second for 5s).
-  cardArtwork: {fileID: 21300000, guid: 6296094c965ba5843b860b0195603df7, type: 3}
+  cardArtwork: {fileID: 21300000, guid: c291c3195aa8ac64d8d233ca8c56d969, type: 3}
   rarity: 2
   element: 1
   cardType: 0
