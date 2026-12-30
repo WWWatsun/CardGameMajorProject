@@ -1,0 +1,557 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\usefonttheme{structurebold}
+\usefonttheme[onlymath]{serif}
+
+\usepackage{fontspec}
+\setsansfont{Segoe UI}
+\setmonofont{Consolas}
+
+\definecolor{BKTemplate}{rgb}{0.11765, 0.30588, 0.47451}
+\definecolor{BKLight}{rgb}{0.93, 0.96, 0.99}
+\definecolor{BKAccent}{rgb}{0.80, 0.25, 0.18}
+\definecolor{BKGreen}{rgb}{0.13, 0.52, 0.27}
+\usecolortheme[named=BKTemplate]{structure}
+\setbeamercolor{title}{fg=BKTemplate,bg=}
+\setbeamercolor{block title}{bg=BKTemplate,fg=white}
+\setbeamercolor{block body}{bg=BKLight,fg=black}
+\setbeamertemplate{caption}[numbered]
+\setbeamertemplate{navigation symbols}{}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{array}
+
+\graphicspath{{images/}{../reports/Images/}}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\tcode}[1]{\texttt{\scriptsize #1}}
+
+%------------------------------------------------------------
+% Title page metadata
+%------------------------------------------------------------
+\title[Real-Time Co-op Card RPG]{%
+  \vspace*{1.6cm}%
+  {\normalsize\bfseries SPECIALIZED PROJECT REPORT}\\[0.2cm]%
+  {\LARGE\bfseries Real-Time Online Role-Playing Card Game}%
+}
+
+\subtitle{\small Gameplay Architecture, Boss AI, Procedural Maps, and Host-Authoritative Networking}
+
+\author[Nguyễn, Việt, Hoàng]{%
+  \small Supervisor: M.Eng Trần Huy\\[0.18cm]%
+  \small Students: Nguyễn Phúc Nguyên (2352831), Đinh Ngọc Việt (2353317),\\[0.05cm]%
+  \small Trương Phước Minh Hoàng (2352359)%
+}
+
+\institute[HCMUT]{%
+  \footnotesize Faculty of Computer Science and Engineering\\
+  Ho Chi Minh City University of Technology, VNU-HCM%
+}
+
+\date[Dec 2026]{\footnotesize December 2026\vspace*{0.6cm}}
+
+%------------------------------------------------------------
+\begin{document}
+
+% Slide 1: Title page
+\setbeamertemplate{background canvas}{%
+  \includegraphics[width=\paperwidth,height=\paperheight]{FrontBackground.pdf}%
+}
+\begin{frame}[plain]
+  \centering
+  \vspace*{1.55cm}
+  {\normalsize\bfseries\color{BKTemplate} SPECIALIZED PROJECT REPORT}\\[0.25cm]
+  {\LARGE\bfseries\color{BKTemplate} Real-Time Online Role-Playing Card Game}\\[0.22cm]
+  {\small\bfseries\color{BKTemplate} Gameplay Architecture, Boss AI, Procedural Maps, and Host-Authoritative Networking}\\[0.7cm]
+  {\small Supervisor: M.Eng Trần Huy}\\[0.18cm]
+  {\small Students: Nguyễn Phúc Nguyên (2352831), Đinh Ngọc Việt (2353317),}\\[0.06cm]
+  {\small Trương Phước Minh Hoàng (2352359)}\\[0.55cm]
+  {\footnotesize Faculty of Computer Science and Engineering\\
+  Ho Chi Minh City University of Technology, VNU-HCM}\\[0.3cm]
+  {\footnotesize December 2026}
+\end{frame}
+
+% Set standard background for all content slides
+\setbeamertemplate{background canvas}{%
+  \includegraphics[width=\paperwidth,height=\paperheight]{Background.pdf}%
+}
+
+% Slide 2: Presentation outline
+\begin{frame}{Presentation outline}
+  \vspace{0.2cm}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \tableofcontents
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{block}{Target scope}
+        \small
+        \begin{itemize}
+          \item Platform: PC (Unity 6000.3, FishNet)
+          \item Players: 1 to 4 (Solo and LAN Co-op)
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%============================================================
+\section{Project overview and motivation}
+%============================================================
+
+% Slide 3: Motivation and engineering challenges
+\begin{frame}{Motivation and engineering challenges}
+  Roguelike deck-builders like \textit{Slay the Spire} rely on turn-based single-player loops. Moving this genre to 2 to 4 player real-time co-op introduces three technical problems:
+  \vspace{0.3cm}
+  \begin{columns}[T]
+    \begin{column}{0.31\textwidth}
+      \begin{block}{1. Real-time pacing}
+        \begin{minipage}[t][3.1cm][t]{\linewidth}
+          \raggedright\small
+          Turn energy is replaced by per-card cooldown timers ticking every frame. Multiple players act on shared targets at once, requiring clear causal ordering and target rules.
+        \end{minipage}
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{2. Sync and anti-cheat}
+        \begin{minipage}[t][3.1cm][t]{\linewidth}
+          \raggedright\small
+          Continuous cooldowns drift under network latency. Client-trusted UI logic leaves matches open to packet spoofing, replay attacks, and cooldown bypasses.
+        \end{minipage}
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{3. Content and AI scale}
+        \begin{minipage}[t][3.1cm][t]{\linewidth}
+          \raggedright\small
+          Card effects, status buffs, procedural maps, and autonomous Boss patterns grow quickly. Hard-coded switches or FSMs become fragile as new content is added.
+        \end{minipage}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 4: Objectives, scope, and 4-block overview
+\begin{frame}{Objectives, scope, and four-block architecture}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \small
+      \textbf{Implemented objectives}
+      \begin{itemize}
+        \item Cooldown-Only combat (20-card deck, 5-card Spline hand), Break Gauge stun, DoT statuses, and procedural map.
+        \item Data-driven \code{ScriptableObject} architecture with polymorphic \code{CardEffectSO} and editor tools.
+        \item Autonomous Boss AI built on Unity Behavior Trees with Host-only authority.
+        \item Automatic UDP LAN discovery, 30 Hz Host-Authoritative sync on FishNet, and server-side validation.
+      \end{itemize}
+      \vspace{0.15cm}
+      \textbf{Out of current scope}
+      \begin{itemize}
+        \item Cloud Dedicated Server, Host Migration, Delta Compression, and DRL AI teammates.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{overall_4_block.png}
+      \vspace{0.1cm}
+      {\scriptsize Four coordinated blocks separating UI, Gameplay, Data, and Networking.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%============================================================
+\section{System architecture and data design}
+%============================================================
+
+% Slide 5: Four-layer dependency architecture
+\begin{frame}{Four-layer dependency architecture}
+  \begin{columns}[T]
+    \begin{column}{0.43\textwidth}
+      \footnotesize
+      Dependencies point strictly downward from UI to core contracts, paired with a cross-cutting Event Bus (\tcode{UIEventBus}, \tcode{GameEventSO}).
+      \vspace{0.15cm}
+      \begin{itemize}
+        \setlength{\itemsep}{4pt}
+        \item L4 Presentation handles the Spline hand, 6-layer UI manager, and DOTween views.
+        \item L3 Networking manages FishNet broadcasts, validation, and 30 Hz simulation.
+        \item L2 Gameplay \& AI runs combat entities, the deck loop, and the Boss Behavior Tree.
+        \item L1 Core Data stores \tcode{ScriptableObject} assets and pure C\# interfaces.
+      \end{itemize}
+      \vspace{0.12cm}
+      Keeping combat rules in pure C\# lets the test suite run in memory without Unity scenes.
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{01-system-architecture.drawio.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 6: Data-driven card pipeline and polymorphic effects
+\begin{frame}{Data-driven card pipeline and polymorphic effects}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{02-data-driven-card-pipeline.drawio.png}
+      \vspace{0.1cm}
+      {\scriptsize Static assets stay immutable; runtime cooldowns live on Flyweight \code{RuntimeCard} objects.}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \small
+      \begin{itemize}
+        \item 25 \code{ScriptableObject} classes cover cards, decks, enemies, Boss skills, and UI presets.
+        \item \code{CardEffectSO} applies the Strategy pattern across concrete subclasses such as \code{DamageEffectSO} and \code{ShieldBashEffectSO}.
+        \item Shallow inheritance (at most one level below direct subclasses) keeps effect chains predictable.
+        \item Designers compose multi-step cards in \code{List<CardEffectSO>} using \code{NaughtyAttributes} and \code{CardDatabaseWindow} without touching C\# code.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 7: Two-tier inventory and decoupled UI system
+\begin{frame}{Two-tier inventory and decoupled UI system}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \footnotesize
+      \textbf{Separated progression tiers}
+      \begin{itemize}
+        \setlength{\itemsep}{2pt}
+        \item \tcode{PlayerInventoryManager} persists Coins (default 1000, +100 per Boss clear) and unlocked Leaders (\tcode{HashSet<string>}, 500 Coins each) in \tcode{PlayerPrefs}.
+        \item \tcode{PlayerRunInventory} keeps the 20-card Starter Deck plus booster pack cards in RAM and resets on every new run.
+        \item Booster packs roll 5 cards by rarity (65\% Common down to 0.5\% Legendary), guarantee Rare+ in slot 5, and filter by Leader colors.
+      \end{itemize}
+      \vspace{0.12cm}
+      \textbf{UI and animation pipeline}
+      \begin{itemize}
+        \setlength{\itemsep}{2pt}
+        \item \tcode{UIViewManager} manages 6 display layers and 4-tier DOTween transitions via \tcode{UIEventBus}.
+        \item \tcode{CardHandSplineVisual} fans cards along a 900 px Bezier spline with hover lift and drag-and-drop.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{inventory.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%============================================================
+\section{Core gameplay and Boss AI}
+%============================================================
+
+% Slide 8: Session lifecycle and 10-layer procedural map
+\begin{frame}{Session lifecycle and 10-layer procedural map}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \small
+      \textbf{Closed six-stage co-op loop}
+      \begin{itemize}
+        \item Linear scene FSM (\code{MainMenu} $\rightarrow$ \code{Lobby\_Viet} $\rightarrow$ \code{WaveCombat\_Viet} $\rightarrow$ \code{Lobby\_Viet}) isolates run state and resets cleanly on wipe or disconnect.
+      \end{itemize}
+      \vspace{0.15cm}
+      \textbf{10-layer non-crossing DAG (\code{MapGenerator})}
+      \begin{itemize}
+        \item Seeded generation across layers 0 to 9 reconstructs the same graph on all clients without crossing edges.
+        \item Six node types: Normal, Elite, Rest (20\% party HP heal), Shop (5-card pack), Secret, and final Boss at layer 9.
+        \item Only the Host picks the next node under a 30-second countdown that pauses whenever any member opens \code{DeckBuilderView}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{04-game-run-lifecycle.drawio.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 9: Cooldown-Only combat, Break Gauge, and statuses
+\begin{frame}{Cooldown-Only combat, Break Gauge, and statuses}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \small
+      \textbf{Real-time deck and status loop}
+      \begin{itemize}
+        \item \code{CardDeckSystem} tracks 20 cards and ticks cooldowns across up to 5 hand slots each frame. Played cards move to discard, draw replacements, and reshuffle when empty.
+        \item \code{TargetValidationHelper} checks faction, target type, and alive state before casting.
+        \item Active statuses live in \code{Dictionary<StatusEffectType, float>} for $O(1)$ lookups; DoTs (Burn, Poison, Bleed) track \code{Coroutine} handles so refreshes stop stale ticks.
+      \end{itemize}
+      \vspace{0.15cm}
+      \textbf{Deterministic damage and Break stun}
+      \begin{itemize}
+        \item Depleting Boss Break Gauge to 0 triggers a 4.0 s stun with $1.5\times$ damage.
+      \end{itemize}
+      \vspace{-0.1cm}
+      {\scriptsize
+      \[
+        M = \max\bigl(0.1,\; (1.0 + \delta_{\text{atk}} - \delta_{\text{weak}} - \delta_{\text{def}} + \delta_{\text{bweak}}) \times k_{\text{broken}}\bigr)
+      \]
+      \[
+        S_{\text{abs}} = \min(S_{\text{target}}, D_{\text{final}}),\quad \text{HP}' = \max\bigl(0,\; \text{HP} - (D_{\text{final}} - S_{\text{abs}})\bigr)
+      \]
+      }
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{deck_class.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 10: Autonomous Boss AI with Behavior Trees
+\begin{frame}{Autonomous Boss AI with Behavior Trees}
+  \begin{columns}[T]
+    \begin{column}{0.43\textwidth}
+      \footnotesize
+      Built with \tcode{com.unity.behavior} using \tcode{BehaviorGraphAgent} and a shared Blackboard populated from \tcode{BossesSO}.
+      \vspace{0.14cm}
+      \begin{itemize}
+        \setlength{\itemsep}{4pt}
+        \item \tcode{Abort Lower Priority} on \tcode{CheckBreakCondition} cancels \tcode{AttackTimerUiAction} the instant Break Gauge hits 0, jumping straight into \tcode{ApplyBreakAction}.
+        \item Custom nodes handle defeat checks (\tcode{HpCheckCondition}), random party targeting (\tcode{SetRandomPlayerTargetAction}), strikes (\tcode{AttackTargetAction}), skills (\tcode{BossSkillAction}), and pauses (\tcode{WaitSecondsAction}).
+        \item \tcode{ConfigureBossAuthority} on \tcode{NetworkCombatBridge} disables the Behavior Tree on clients so AI decisions run only on the Host.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.73\textheight,keepaspectratio]{UnityBehaviorTree.png}
+      \vspace{0.05cm}
+      {\scriptsize Boss Behavior Tree graph with high-priority HP check, Break abort, and attack sequence.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%============================================================
+\section{Host-Authoritative multiplayer networking}
+%============================================================
+
+% Slide 11: Five-layer Host-Authoritative network architecture
+\begin{frame}{Five-layer Host-Authoritative network architecture}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \small
+      Combines FishNet (\code{Tugboat} transport, compile-time IL weaving for 11 \code{IBroadcast} structs) with custom UDP LAN discovery.
+      \vspace{0.15cm}
+      \begin{itemize}
+        \item \textbf{Directed Subnet Broadcast} ($\text{IP} \lor (\neg \text{SubnetMask})$) avoids misrouting into virtual adapters (VMware, WSL, Radmin VPN).
+        \item \textbf{Auto port probing} (\code{ResolveAvailablePort}) lets multiple ParrelSync instances run on one machine without socket collisions.
+        \item \textbf{Centralized bus} (\code{NetworkActionDispatcher}) replaces scattered scene RPCs, preventing lost references across map transitions.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{5_layer_network_architecture.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 12: Anti-cheat pipeline
+\begin{frame}{Anti-cheat pipeline}
+  \small
+  Clients only send action intents. \code{NetworkActionDispatcher} overwrites \code{SenderClientId} from the FishNet connection before \code{ActionValidator} runs six gates ordered from cheapest to most expensive:
+  \vspace{0.25cm}
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.35cm and 0.45cm,
+    gate/.style={rectangle, rounded corners=3pt, draw=BKTemplate, fill=BKLight, thick,
+                 minimum width=3.55cm, minimum height=1.15cm, align=center, font=\scriptsize},
+    pass/.style={rectangle, rounded corners=3pt, draw=BKGreen, fill=green!10, thick,
+                 minimum width=3.55cm, minimum height=1.0cm, align=center, font=\scriptsize\bfseries},
+    fail/.style={rectangle, rounded corners=3pt, draw=BKAccent, fill=red!8, thick,
+                 minimum width=7.55cm, minimum height=0.85cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, BKTemplate},
+    farr/.style={-{Stealth[length=2.0mm]}, dashed, BKAccent}
+  ]
+    \node[gate] (g1) {\textbf{Gate 1: Anti-replay}\\FIFO window (2,000 \tcode{ActionId})};
+    \node[gate, right=of g1] (g2) {\textbf{Gate 2: Session \& ID}\\Active match \& sender match};
+    \node[gate, right=of g2] (g3) {\textbf{Gate 3: Alive \& CC}\\Not dead, stunned, or hypnotized};
+
+    \node[gate, below=0.55cm of g1] (g4) {\textbf{Gate 4: Rate limit}\\80 ms interval \& Global Cooldown};
+    \node[gate, right=of g4] (g5) {\textbf{Gate 5: Card ownership}\\4-tier check \& 350 ms tolerance};
+    \node[gate, right=of g5] (g6) {\textbf{Gate 6: Target \& range}\\Alive target within 35 m squared};
+
+    \node[fail, below=0.65cm of g5, xshift=-2.0cm] (rej)
+      {\textcolor{BKAccent}{\textbf{Fail-Fast Rejection:}} Return \tcode{ValidationResult(Fail)} + \tcode{ActionRejectedBroadcast} to client};
+    \node[pass, right=0.45cm of rej] (exec)
+      {\textcolor{BKGreen}{Valid $\rightarrow$ \tcode{HostCombatSession}}\\\tcode{.ExecutePlayCard()}};
+
+    \draw[arr] (g1) -- (g2);
+    \draw[arr] (g2) -- (g3);
+    \draw[arr] (g3.south) -- ++(0,-0.25) -| (g4.north);
+    \draw[arr] (g4) -- (g5);
+    \draw[arr] (g5) -- (g6);
+    \draw[arr, BKGreen] (g6.south) -- (exec.north);
+
+    \draw[farr] (g4.south) -- (g4.south |- rej.north);
+    \draw[farr] (g5.south) -- (g5.south |- rej.north);
+  \end{tikzpicture}
+  \vspace{0.2cm}
+  \raggedright
+  \footnotesize
+  \textbf{Single Source of Truth:} After Gate 6 passes, \code{HostCombatSession} resolves authoritative \code{CardDataSO} stats on the Host, computes outcomes in pure C\# \code{ServerCombatEngine}, and draws the replacement card server-side.
+\end{frame}
+
+% Slide 13: 30 Hz simulation loop, prediction, and reconciliation
+\begin{frame}{30 Hz simulation loop, prediction, and reconciliation}
+  \begin{columns}[T]
+    \begin{column}{0.43\textwidth}
+      \small
+      \textbf{Request, validate, execute, broadcast}
+      \begin{itemize}
+        \item \code{NetworkConnectionManager} ticks \code{HostCombatSession} at 30 Hz and broadcasts \code{GameSnapshotDto} (plain C\# DTOs) via \code{SnapshotBroadcast}.
+        \item Clients optimistically consume the played card without drawing locally, keeping controls responsive while preserving server draw authority.
+        \item A 0.6 s anti-flicker window ignores stale snapshots; cooldowns reconcile only when drift exceeds 0.15 s; rejected plays roll back cleanly.
+        \item Caching \code{LatestMapState} on the dispatcher prevents scene-load race conditions across consecutive runs.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{validation_seq.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%============================================================
+\section{Testing, live results, and conclusion}
+%============================================================
+
+% Slide 14: Live system walkthrough
+\begin{frame}{Live system walkthrough (ParrelSync LAN runs)}
+  \vspace{-0.1cm}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{lobby_screen.png}\\
+      {\scriptsize 1. Synchronized 4-slot Party Lobby and ready state}\\[0.2cm]
+      \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{inside_deck_editor.png}\\
+      {\scriptsize 3. In-Run 20-Card Deck Builder (pauses map timer)}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{map_selection_screen.png}\\
+      {\scriptsize 2. 10-Layer Procedural Map with 30 s Host timer}\\[0.2cm]
+      \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{gameplay_screen.png}\\
+      {\scriptsize 4. Real-Time Combat Arena with Spline card hand}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 15: Verification: Headless unit tests and evaluation matrix
+\begin{frame}{Verification: headless tests and feature evaluation}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \small
+      \textbf{Headless unit tests (\tcode{NetworkValidationAndDeckTests})}\\[0.12cm]
+      \renewcommand{\arraystretch}{1.12}
+      {\scriptsize
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        \textbf{Suite area} & \textbf{Verified behavior} \\
+        \midrule
+        Deck \& cooldowns & Deck init, cooldown ticks, lockout, auto-draw \\
+        Security gates    & Anti-replay, CC stun lockout, 35 m range check \\
+        Serialization     & \tcode{GameSnapshotDto} \& FishNet binary roundtrip \\
+        Combat math       & Shield-first math, buffs/debuffs, $1.5\times$ Break \\
+        Multi-player      & 2--4 player sessions, card-theft rejection \\
+        Reconciliation    & State sync, party slots, remote visuals \\
+        Boss \& deck      & Boss single/AOE cycle, 20-card deck rules \\
+        Client prediction & Optimistic play + server-authoritative draw \\
+        \bottomrule
+      \end{tabular}
+      }\\[0.18cm]
+      {\footnotesize All unit tests run in memory without Unity scenes or sockets.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \small
+      \textbf{ParrelSync integration (4 scenarios)}
+      \begin{itemize}
+        \item UDP discovery and auto-port LAN join.
+        \item Leader sync, map timer lock, simultaneous scene load.
+        \item Concurrent card play against Host Boss BT.
+        \item Disconnect and reconnect handling via \code{NetworkHUD}.
+      \end{itemize}
+      \vspace{0.15cm}
+      \textbf{Feature matrix summary (Table 5.2)}
+      \begin{itemize}
+        \item Core Game Loop: \textcolor{BKGreen}{\textbf{5 / 5 Pass}}
+        \item Deck, Inventory, Shop, UI: \textcolor{BKGreen}{\textbf{5 / 5 Pass}}
+        \item Multiplayer Networking: \textcolor{BKGreen}{\textbf{5 / 6 Pass}} (\code{CastLeaderSkill} network broadcast incomplete)
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 16: Conclusion and current limitations
+\begin{frame}{Conclusion and current limitations}
+  \small
+  The project delivers a working 1 to 4 player real-time co-op roguelike card RPG with data-driven content authoring, Behavior Tree Boss AI, and 30 Hz Host-Authoritative security verified by headless unit tests and ParrelSync runs.
+
+  \vspace{0.3cm}
+  \textbf{Current limitations}
+  \vspace{0.1cm}
+  \begin{itemize}
+    \setlength{\itemsep}{6pt}
+    \item The Listen-Server model works over LAN or direct IP, so public Internet play behind firewalls or symmetric NAT still requires port forwarding or virtual LAN tools.
+    \item Because the authoritative server runs inside the Host client process, there is no Host Migration and the match ends if the Host disconnects.
+    \item \code{CastLeaderSkillAction} exists in the DTO and validator layers, though broadcast routing and squad-wide visuals are still unwired.
+    \item \code{GameSnapshotDto} sends full state every 30 Hz tick, and testing checks functional correctness without automated RTT or bandwidth benchmarks.
+  \end{itemize}
+\end{frame}
+
+% Slide 17: Future work
+\begin{frame}{Future work}
+  \small
+  Because the core combat and validation logic already runs in pure C\#, the next phase addresses each limitation directly:
+  \vspace{0.25cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{1. Dedicated Server and NAT traversal}
+        \begin{minipage}[t][2.05cm][t]{\linewidth}
+          \raggedright\footnotesize
+          Compile \tcode{HostCombatSession}, \tcode{ActionValidator}, and \tcode{ServerCombatEngine} into a Headless Linux Dedicated Server with Relay/NAT traversal, plus session checkpointing for Reconnect and Host Migration.
+        \end{minipage}
+      \end{block}
+      \vspace{0.2cm}
+      \begin{block}{2. Networked Leader skills}
+        \begin{minipage}[t][1.55cm][t]{\linewidth}
+          \raggedright\footnotesize
+          Wire \tcode{CastLeaderSkillAction} through \tcode{NetworkActionDispatcher} and sync squad-wide skill effects and cooldowns via \tcode{GameSnapshotDto}.
+        \end{minipage}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{3. Delta Compression and telemetry}
+        \begin{minipage}[t][2.05cm][t]{\linewidth}
+          \raggedright\footnotesize
+          Replace full 30 Hz snapshots with bitmask-based Delta Compression so only changed fields are sent, and add a stress-test suite measuring RTT, KB/s bandwidth, and FPS under packet loss.
+        \end{minipage}
+      \end{block}
+      \vspace{0.2cm}
+      \begin{block}{4. AI teammates (DRL + Behavior Tree)}
+        \begin{minipage}[t][1.55cm][t]{\linewidth}
+          \raggedright\footnotesize
+          Build cooperative AI bots using Unity ML-Agents (DRL) to pick playstyle (Attack, Defense, Support) paired with a Behavior Tree that selects cards and submits standard \tcode{IGameAction} requests.
+        \end{minipage}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 17: Closing / Q&A
+\setbeamertemplate{footline}{}
+\begin{frame}
+  \centering
+  \vspace{1.2cm}
+  {\Huge\bfseries\color{BKTemplate} Thank You for Listening}\\[0.35cm]
+  {\Large Questions and Discussion}\\[0.8cm]
+  \begin{tabular}{@{}ll@{}}
+    \textbf{Supervisor:} & M.Eng Trần Huy \\[0.15cm]
+    \textbf{Students:}   & Nguyễn Phúc Nguyên (2352831) \\
+                         & Đinh Ngọc Việt (2353317) \\
+                         & Trương Phước Minh Hoàng (2352359) \\
+  \end{tabular}\\[0.6cm]
+  {\small Faculty of Computer Science and Engineering, HCMUT (VNU-HCM)}
+\end{frame}
+
+\end{document}
