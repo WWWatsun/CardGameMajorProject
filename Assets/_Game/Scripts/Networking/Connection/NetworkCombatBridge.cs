@@ -904,6 +904,17 @@ namespace Game.Networking.Connection
                         localPlayerEntity.SetShieldDirectly(playerDto.CurrentShield);
                     }
 
+                    // Đảm bảo Local Player dùng đúng AnimatorController của Thủ lĩnh đã chọn
+                    var localLeaderController = ResolveLeaderAnimatorController(ResolvePlayerLeaderIndex(playerDto, isLocal: true));
+                    if (localLeaderController != null)
+                    {
+                        var localAnimator = localPlayerEntity.GetComponentInChildren<Animator>();
+                        if (localAnimator == null || localAnimator.runtimeAnimatorController != localLeaderController)
+                        {
+                            localPlayerEntity.SetAnimatorController(localLeaderController);
+                        }
+                    }
+
                     // Xác thực và điều hòa Cooldowns & Cards trong tay
                     ValidateAndReconcileHand(playerDto, isHost);
                 }
@@ -924,6 +935,11 @@ namespace Game.Networking.Connection
                         remoteVisual.SyncName(remoteName);
                         remoteVisual.SyncHealth(playerDto.CurrentHp, playerDto.MaxHp);
                         remoteVisual.SyncShield(playerDto.CurrentShield, playerDto.MaxHp);
+                        var remoteLeaderController = ResolveLeaderAnimatorController(ResolvePlayerLeaderIndex(playerDto, isLocal: false));
+                        if (remoteLeaderController != null)
+                        {
+                            remoteVisual.SetAnimatorController(remoteLeaderController);
+                        }
                     }
                 }
             }
@@ -983,10 +999,55 @@ namespace Game.Networking.Connection
             var remoteVisual = clone.AddComponent<RemotePlayerCombatVisual>();
             remoteVisual.Initialize(playerDto.ClientId, slotIndex, PlayerColors[slotIndex], resolvedName);
 
+            int remoteLeaderIndex = ResolvePlayerLeaderIndex(playerDto, isLocal: false);
+            var remoteLeaderController = ResolveLeaderAnimatorController(remoteLeaderIndex);
+            if (remoteLeaderController != null)
+            {
+                remoteVisual.SetAnimatorController(remoteLeaderController);
+            }
+
             _remotePlayers[playerDto.ClientId] = remoteVisual;
-            Debug.Log($"<color=#33ff33><b>[NetworkCombatBridge] Spawned Remote Player visual for Client {playerDto.ClientId} at Slot {slotIndex} ({spawnPos}) with color {PlayerColors[slotIndex]}.</b></color>");
+            Debug.Log($"<color=#33ff33><b>[NetworkCombatBridge] Spawned Remote Player visual for Client {playerDto.ClientId} at Slot {slotIndex} ({spawnPos}) with LeaderIndex={remoteLeaderIndex}.</b></color>");
 
             return remoteVisual;
+        }
+
+        private static int ResolvePlayerLeaderIndex(PlayerNetworkDto playerDto, bool isLocal)
+        {
+            if (playerDto.LeaderIndex >= 0)
+            {
+                return playerDto.LeaderIndex;
+            }
+
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.PlayerSelections.TryGetValue(playerDto.ClientId, out var sel))
+            {
+                return sel.LeaderIndex;
+            }
+
+            if (isLocal && Game.Core.Deck.SelectedDeckHolder.SelectedLeader != null)
+            {
+                var decks = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDecks();
+                if (decks != null)
+                {
+                    for (int i = 0; i < decks.Length; i++)
+                    {
+                        if (decks[i] != null && decks[i].LeaderCard == Game.Core.Deck.SelectedDeckHolder.SelectedLeader)
+                        {
+                            return i;
+                        }
+                    }
+                }
+            }
+
+            return -1;
+        }
+
+        private static RuntimeAnimatorController ResolveLeaderAnimatorController(int leaderIndex)
+        {
+            if (leaderIndex < 0) return null;
+            var deck = Game.Core.Deck.SelectedDeckHolder.GetPrebuiltDeck(leaderIndex);
+            return deck != null && deck.LeaderCard != null ? deck.LeaderCard.AnimatorController : null;
         }
 
         private void ValidateAndReconcileHand(PlayerNetworkDto playerDto, bool isHost = false)

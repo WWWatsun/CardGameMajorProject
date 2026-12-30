@@ -85,6 +85,7 @@ namespace Game.Editor.CardGameHub
             RunTest("26. Inactive Client MapSelectionUI Still Receives Server Map On Replay", Test_InactiveClientMapSelectionUIStillReceivesServerMapOnReplay, ref passed, ref failed);
             RunTest("27. Client Map Auto-Closes When Host Enters First Node Or Combat Enemies Spawn", Test_ClientMapAutoClosesWhenHostEntersFirstNodeOrCombatEnemiesSpawn, ref passed, ref failed);
             RunTest("28. Child VisualAnimator Does Not Drift From HealthBar On Slot Assign And Hit", Test_ChildVisualAnimatorDoesNotDriftFromHealthBarOnSlotAssignAndHit, ref passed, ref failed);
+            RunTest("29. Remote Player Receives Own Leader AnimatorController Not Local Clone", Test_RemotePlayerReceivesOwnLeaderAnimatorControllerNotLocalClone, ref passed, ref failed);
 
             return (passed, failed);
         }
@@ -2019,6 +2020,76 @@ namespace Game.Editor.CardGameHub
         {
             var field = target.GetType().GetField(fieldName, BindingFlags.NonPublic | BindingFlags.Instance);
             field?.SetValue(target, value);
+        }
+
+        /// <summary>
+        /// Regression Test #29:
+        /// Player 1 (Valeria, LeaderIndex=0) and Player 2 (Ignis, LeaderIndex=1) must each see
+        /// the remote teammate with that teammate's own Leader AnimatorController, not a clone of
+        /// the local player's AnimatorController.
+        /// </summary>
+        private static void Test_RemotePlayerReceivesOwnLeaderAnimatorControllerNotLocalClone()
+        {
+            var valeriaDeck = SelectedDeckHolder.GetPrebuiltDeck(0);
+            var ignisDeck = SelectedDeckHolder.GetPrebuiltDeck(1);
+            Assert(valeriaDeck != null && valeriaDeck.LeaderCard != null && valeriaDeck.LeaderCard.AnimatorController != null,
+                "Expected Deck_Valeria with assigned AnimatorController.");
+            Assert(ignisDeck != null && ignisDeck.LeaderCard != null && ignisDeck.LeaderCard.AnimatorController != null,
+                "Expected Deck_Ignis with assigned AnimatorController.");
+
+            var valeriaCtrl = valeriaDeck.LeaderCard.AnimatorController;
+            var ignisCtrl = ignisDeck.LeaderCard.AnimatorController;
+            Assert(valeriaCtrl != ignisCtrl, "Valeria and Ignis must have distinct AnimatorControllers.");
+
+            // 1. Verify PlayerSessionState -> GameSnapshotDto carries LeaderIndex
+            var session = new HostCombatSession();
+            session.AddPlayer(0, "Overlord_VN", null, 200, "player_0", null);
+            session.AddPlayer(1, "Overlord_Clone", null, 200, "player_1", null);
+            session.GetPlayer(0).LeaderIndex = 0;
+            session.GetPlayer(1).LeaderIndex = 1;
+
+            var snap = session.GenerateSnapshot();
+            Assert(snap.Players != null && snap.Players.Length == 2, "Snapshot must include both players.");
+            Assert(snap.Players[0].LeaderIndex == 0 && snap.Players[1].LeaderIndex == 1,
+                $"Expected LeaderIndex (0, 1) in snapshot, got ({snap.Players[0].LeaderIndex}, {snap.Players[1].LeaderIndex}).");
+
+            // 2. Verify Host (local=Valeria) spawns Remote_Player_1 with Ignis controller
+            var hostGo = new GameObject("Test_HostBridge_LeaderSync");
+            var hostPlayerGo = new GameObject("Test_HostPlayer_LeaderSync");
+            var hostVisualGo = new GameObject("Visual");
+            hostVisualGo.transform.SetParent(hostPlayerGo.transform, false);
+            try
+            {
+                var hostSr = hostVisualGo.AddComponent<SpriteRenderer>();
+                var hostAnimComp = hostVisualGo.AddComponent<Animator>();
+                hostAnimComp.runtimeAnimatorController = valeriaCtrl;
+                var hostEva = hostVisualGo.AddComponent<EntityVisualAnimator>();
+                SetPrivate(hostEva, "animator", hostAnimComp);
+                SetPrivate(hostEva, "spriteRenderer", hostSr);
+
+                var hostEntity = hostPlayerGo.AddComponent<PlayerCombatEntity>();
+                var hostBridge = hostGo.AddComponent<NetworkCombatBridge>();
+                SetPrivate(hostBridge, "localPlayerEntity", hostEntity);
+
+                hostBridge.ApplySnapshot(snap);
+
+                var remoteMapField = typeof(NetworkCombatBridge).GetField("_remotePlayers", BindingFlags.NonPublic | BindingFlags.Instance);
+                var remoteMap = remoteMapField?.GetValue(hostBridge) as System.Collections.Generic.Dictionary<ulong, RemotePlayerCombatVisual>;
+                RemotePlayerCombatVisual remoteP2 = null;
+                Assert(remoteMap != null && remoteMap.TryGetValue(1, out remoteP2) && remoteP2 != null,
+                    "Host bridge must spawn Remote_Player_1.");
+
+                var remoteP2Anim = remoteP2.GetComponentInChildren<Animator>();
+                Assert(remoteP2Anim != null && remoteP2Anim.runtimeAnimatorController == ignisCtrl,
+                    $"Host must render Remote_Player_1 with Ignis controller ({ignisCtrl.name}), got {(remoteP2Anim?.runtimeAnimatorController?.name ?? "null")}.");
+
+                CleanupBridgeRemotes(hostBridge);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(hostPlayerGo);
+            }
         }
 
         private static void Assert(bool condition, string message)

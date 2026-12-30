@@ -125,6 +125,14 @@ namespace Game.Networking.Connection
             string resolvedName = !string.IsNullOrWhiteSpace(playerName) ? playerName.Trim() : prev.PlayerName;
             string[] resolvedDeck = (deckCardIds != null && deckCardIds.Length > 0) ? deckCardIds : prev.DeckCardIds;
             _playerSelections[clientId] = new PlayerDeckSelection(clientId, leaderIndex, leaderId, isReady, resolvedName, resolvedDeck);
+            if (IsHost && HostSession != null)
+            {
+                var sessionPlayer = HostSession.GetPlayer(clientId);
+                if (sessionPlayer != null)
+                {
+                    sessionPlayer.LeaderIndex = leaderIndex;
+                }
+            }
         }
 
         public PlayerDeckSelection GetPlayerSelection(ulong clientId)
@@ -1378,6 +1386,12 @@ namespace Game.Networking.Connection
                             existingPlayer.DeckSystem = new CardDeckSystem();
                             existingPlayer.DeckSystem.Initialize(cardsForPlayer, startingHand: 5, maxHand: 5);
                         }
+                    }
+
+                    var syncedPlayer = HostSession.GetPlayer(cId);
+                    if (syncedPlayer != null)
+                    {
+                        syncedPlayer.LeaderIndex = selection.LeaderIndex;
                     }
 
                     if (cId == 0 && playerEntity != null)

@@ -26,6 +26,7 @@ namespace Game.Gameplay.Combat.Visuals
         [SerializeField] private EntityVisualAnimator visualAnimator;
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private EntityWorldHealthBarUI healthBarUI;
+        private RuntimeAnimatorController _appliedAnimatorController;
 
         public ulong ClientId => clientId;
         public int SlotIndex => slotIndex;
@@ -40,6 +41,7 @@ namespace Game.Gameplay.Combat.Visuals
             clientId = id;
             slotIndex = slot;
             playerName = string.IsNullOrEmpty(displayName) ? $"Player {slot + 1}" : displayName;
+            _appliedAnimatorController = null;
 
             gameObject.name = $"Remote_Player_{clientId}";
 
@@ -101,9 +103,11 @@ namespace Game.Gameplay.Combat.Visuals
         public void SetAnimatorController(RuntimeAnimatorController controller)
         {
             if (controller == null) return;
+            if (_appliedAnimatorController == controller) return;
             if (visualAnimator == null) visualAnimator = GetComponentInChildren<EntityVisualAnimator>();
             if (visualAnimator != null)
             {
+                _appliedAnimatorController = controller;
                 visualAnimator.SetAnimatorController(controller);
             }
         }

@@ -20,6 +20,7 @@ namespace Game.Networking.Shared.DTOs
         public int DiscardPileCount;
         public HandCardNetworkDto[] HandCards;
         public StatusEffectNetworkDto[] ActiveStatuses;
+        public int LeaderIndex;
 
         public PlayerNetworkDto(
             ulong clientId,
@@ -33,7 +34,8 @@ namespace Game.Networking.Shared.DTOs
             int drawPileCount,
             int discardPileCount,
             HandCardNetworkDto[] handCards = null,
-            StatusEffectNetworkDto[] activeStatuses = null)
+            StatusEffectNetworkDto[] activeStatuses = null,
+            int leaderIndex = -1)
         {
             ClientId = clientId;
             EntityId = entityId ?? string.Empty;
@@ -47,6 +49,7 @@ namespace Game.Networking.Shared.DTOs
             DiscardPileCount = discardPileCount;
             HandCards = handCards ?? Array.Empty<HandCardNetworkDto>();
             ActiveStatuses = activeStatuses ?? Array.Empty<StatusEffectNetworkDto>();
+            LeaderIndex = leaderIndex;
         }
     }
 }

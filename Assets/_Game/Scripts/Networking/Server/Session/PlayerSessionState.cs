@@ -17,6 +17,7 @@ namespace Game.Networking.Server.Session
         public ulong ClientId { get; set; }
         public string EntityId { get; set; }
         public string PlayerName { get; set; }
+        public int LeaderIndex { get; set; } = -1;
         public int FactionId { get; set; } = 0; // 0 = Player Team
         public int CurrentHp { get; set; }
         public int MaxHp { get; set; }
@@ -141,7 +142,8 @@ namespace Game.Networking.Server.Session
                 DeckSystem != null ? DeckSystem.DrawPileCount : 0,
                 DeckSystem != null ? DeckSystem.DiscardPileCount : 0,
                 handDtos,
-                statusDtos
+                statusDtos,
+                LeaderIndex
             );
         }
     }
