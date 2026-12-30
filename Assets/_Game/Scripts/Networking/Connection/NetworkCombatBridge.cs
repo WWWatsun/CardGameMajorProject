@@ -475,14 +475,14 @@ namespace Game.Networking.Connection
                 {
                     anim.SetBaseLocalPosition(localPlayerEntity.transform.localPosition);
                 }
-                anim.SetBaseColor(PlayerColors[slotIndex]);
+                anim.SetBaseColor(Color.white);
             }
             else
             {
                 var sr = localPlayerEntity.GetComponentInChildren<SpriteRenderer>();
                 if (sr != null)
                 {
-                    sr.color = PlayerColors[slotIndex];
+                    sr.color = Color.white;
                     sr.sortingOrder = 1;
                 }
             }
@@ -857,14 +857,14 @@ namespace Game.Networking.Connection
                     }
                     if (anim != null)
                     {
-                        anim.SetBaseColor(PlayerColors[slotIndex]);
+                        anim.SetBaseColor(Color.white);
                     }
                     else
                     {
                         var sr = localPlayerEntity.GetComponentInChildren<SpriteRenderer>();
                         if (sr != null)
                         {
-                            sr.color = PlayerColors[slotIndex];
+                            sr.color = Color.white;
                             sr.sortingOrder = 1;
                         }
                     }
@@ -973,7 +973,7 @@ namespace Game.Networking.Connection
             var cloneSr = clone.GetComponentInChildren<SpriteRenderer>();
             if (cloneSr != null)
             {
-                cloneSr.color = PlayerColors[slotIndex];
+                cloneSr.color = Color.white;
                 cloneSr.sortingOrder = 1;
             }
 
@@ -1071,12 +1071,19 @@ namespace Game.Networking.Connection
                     staleCards.Add(localCard);
                 }
             }
+            bool removedStaleCards = false;
             for (int i = 0; i < staleCards.Count; i++)
             {
                 if (deckSystem.RemoveReconciledHandCard(staleCards[i]))
                 {
                     handStructureChanged = true;
+                    removedStaleCards = true;
                 }
+            }
+
+            if (removedStaleCards)
+            {
+                deckSystem.NotifyHandReconciled(playerDto.DrawPileCount, playerDto.DiscardPileCount);
             }
 
             // 3. Đồng bộ Cooldown cho bài đã có hoặc thêm bài mới rút từ Server

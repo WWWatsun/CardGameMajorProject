@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: atk_ignite
   cardName: Ignite
   description: Deal 12 chip damage and apply Burn (8 damage per second for 5s).
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 7621c9bdc6d165945b8975d7c8557f46, type: 3}
   rarity: 0
   element: 1
   cardType: 0

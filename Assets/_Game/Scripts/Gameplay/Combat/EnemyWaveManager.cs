@@ -269,6 +269,8 @@ namespace Game.Gameplay.Combat
                 return null;
             }
 
+            bool isStartingNewBattle = !HasLivingEnemies();
+
             int slotIdx = _activeEnemies.Count % SpawnPositions.Length;
             Vector3 spawnPos = SpawnPositions[slotIdx] + new Vector3(UnityEngine.Random.Range(-0.2f, 0.2f), UnityEngine.Random.Range(-0.2f, 0.2f), 0f);
             string entityId = $"enemy_{_enemyIndexCounter++}";
@@ -300,6 +302,11 @@ namespace Game.Gameplay.Combat
             );
 
             _activeEnemies.Add(enemyEntity);
+
+            if (isStartingNewBattle)
+            {
+                ResetPlayerHandsForNewBattle();
+            }
 
             if (manager != null && manager.HostSession != null)
             {
@@ -344,6 +351,8 @@ namespace Game.Gameplay.Combat
                 return null;
             }
 
+            bool isStartingNewBattle = !HasLivingEnemies();
+
             BossesSO bossSo = FindBossData(specificDataId);
             if (bossSo == null)
             {
@@ -358,6 +367,11 @@ namespace Game.Gameplay.Combat
             if (bossEntity == null) return null;
 
             _activeBoss = bossEntity;
+
+            if (isStartingNewBattle)
+            {
+                ResetPlayerHandsForNewBattle();
+            }
 
             if (manager != null && manager.HostSession != null)
             {
@@ -396,6 +410,44 @@ namespace Game.Gameplay.Combat
 
             Debug.Log($"<color=#ff3333><b>[EnemyWaveManager] Host summoned Boss {bossEntity.EntityName} (ID: {entityId}, DataId: {bossEntity.DataId}) at {spawnPos}!</b></color>");
             return bossEntity;
+        }
+
+        /// <summary>
+        /// Resets every player's deck and draws a fresh starting hand with reset cooldowns when a new battle starts.
+        /// </summary>
+        private void ResetPlayerHandsForNewBattle()
+        {
+            var manager = NetworkConnectionManager.Instance;
+            if (manager != null && manager.IsHost && manager.HostSession != null)
+            {
+                var localDeckCtrl = FindFirstObjectByType<PlayerDeckController>();
+                manager.HostSession.ResetAllPlayerHandsForNewBattle(clientId =>
+                {
+                    if (clientId == 0 && localDeckCtrl != null)
+                    {
+                        return localDeckCtrl.ResolveDeckCards();
+                    }
+                    return manager.ResolvePlayerDeckCards(clientId);
+                });
+
+                var hostPlayer = manager.HostSession.GetPlayer(0);
+                if (localDeckCtrl != null && (hostPlayer == null || hostPlayer.DeckSystem != localDeckCtrl.DeckSystem))
+                {
+                    localDeckCtrl.InitializeCombatDeck();
+                    if (hostPlayer != null)
+                    {
+                        hostPlayer.DeckSystem = localDeckCtrl.DeckSystem;
+                    }
+                }
+            }
+            else
+            {
+                var localDeckCtrl = FindFirstObjectByType<PlayerDeckController>();
+                if (localDeckCtrl != null)
+                {
+                    localDeckCtrl.InitializeCombatDeck();
+                }
+            }
         }
 
         public EnemyDataSO GetEnemyDataForTier(EnemyTier tier)

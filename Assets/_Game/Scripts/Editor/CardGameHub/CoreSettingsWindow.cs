@@ -8,12 +8,14 @@ namespace Game.Editor.CardGameHub
         private enum CoreTab
         {
             GameCoreSettings,
-            TestPlayerDeck
+            TestPlayerDeck,
+            LeaderStarterDecks
         }
 
         private CoreTab _currentTab = CoreTab.GameCoreSettings;
         private CoreSettingsTab _coreSettingsTab;
         private TestPlayerDeckTab _testPlayerDeckTab;
+        private LeaderStarterDecksTab _leaderStarterDecksTab;
 
         [MenuItem("Window/Core Settings", false, 2001)]
         public static void OpenWindow()
@@ -39,6 +41,12 @@ namespace Game.Editor.CardGameHub
                 _testPlayerDeckTab = new TestPlayerDeckTab();
             }
             _testPlayerDeckTab.Initialize();
+
+            if (_leaderStarterDecksTab == null)
+            {
+                _leaderStarterDecksTab = new LeaderStarterDecksTab();
+            }
+            _leaderStarterDecksTab.Initialize();
         }
 
         private void OnGUI()
@@ -60,6 +68,12 @@ namespace Game.Editor.CardGameHub
                         _testPlayerDeckTab.Draw();
                     }
                     break;
+                case CoreTab.LeaderStarterDecks:
+                    if (_leaderStarterDecksTab != null)
+                    {
+                        _leaderStarterDecksTab.Draw();
+                    }
+                    break;
             }
         }
 
@@ -77,12 +91,18 @@ namespace Game.Editor.CardGameHub
                 _currentTab = CoreTab.TestPlayerDeck;
             }
 
+            if (GUILayout.Toggle(_currentTab == CoreTab.LeaderStarterDecks, "Leader Starter Decks", UnityEditor.EditorStyles.toolbarButton, GUILayout.Width(160)))
+            {
+                _currentTab = CoreTab.LeaderStarterDecks;
+            }
+
             GUILayout.FlexibleSpace();
 
             if (GUILayout.Button("Refresh", UnityEditor.EditorStyles.toolbarButton, GUILayout.Width(70)))
             {
                 _coreSettingsTab?.Initialize();
                 _testPlayerDeckTab?.Initialize();
+                _leaderStarterDecksTab?.Initialize();
             }
 
             EditorGUILayout.EndHorizontal();

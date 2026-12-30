@@ -102,9 +102,9 @@ namespace Game.Editor.Animations
                     frameRate = 12f
                 };
 
-                // Add a harmless 1-keyframe curve so the placeholder clip has a non-zero duration
+                // Add a harmless 1-keyframe curve so the placeholder clip has a non-zero duration without touching Transform scale/position
                 var curve = AnimationCurve.Constant(0f, 0.25f, 1f);
-                clip.SetCurve(string.Empty, typeof(Transform), "m_LocalScale.z", curve);
+                clip.SetCurve(string.Empty, typeof(GameObject), "m_IsActive", curve);
 
                 AssetDatabase.CreateAsset(clip, path);
             }

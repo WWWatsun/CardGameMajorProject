@@ -16,7 +16,7 @@ MonoBehaviour:
   cardName: Cataclysmic Flare
   description: Deals 120 AoE damage to all enemies, inflicting 5 stacks of Burn and
     1 stack of Break.
-  cardArtwork: {fileID: 0}
+  cardArtwork: {fileID: 21300000, guid: 6d086119f5021e94897b8f3c464ad576, type: 3}
   rarity: 4
   element: 1
   cardType: 0

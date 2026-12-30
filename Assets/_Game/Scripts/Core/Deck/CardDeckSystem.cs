@@ -72,10 +72,17 @@ namespace Game.Core.Deck
             MaxHandSize = maxHand;
             CurrentGlobalCooldown = 0f;
 
+            bool hadPreviousHand = _hand.Count > 0;
+
             _drawPile.Clear();
             _hand.Clear();
             _discardPile.Clear();
             _exhaustPile.Clear();
+
+            if (hadPreviousHand)
+            {
+                OnHandUpdated?.Invoke();
+            }
 
             if (cards != null)
             {
@@ -95,6 +102,48 @@ namespace Game.Core.Deck
 
             OnPileCountsChanged?.Invoke(_drawPile.Count, _discardPile.Count);
             OnHandUpdated?.Invoke();
+        }
+
+        /// <summary>
+        /// Resets the deck for a new battle: collects all cards from Draw Pile, Hand, Discard Pile,
+        /// and Exhaust Pile (or uses overrideCards if provided), shuffles them, and draws a fresh
+        /// starting hand with reset initial cooldowns.
+        /// </summary>
+        public void ResetForNewBattle(IEnumerable<CardDataSO> overrideCards = null, int? seed = null)
+        {
+            List<CardDataSO> cardsToUse = null;
+
+            if (overrideCards != null)
+            {
+                cardsToUse = new List<CardDataSO>();
+                foreach (var cardData in overrideCards)
+                {
+                    if (cardData != null)
+                    {
+                        cardsToUse.Add(cardData);
+                    }
+                }
+            }
+
+            if (cardsToUse == null || cardsToUse.Count == 0)
+            {
+                cardsToUse = new List<CardDataSO>(_drawPile.Count + _hand.Count + _discardPile.Count + _exhaustPile.Count);
+                for (int i = 0; i < _drawPile.Count; i++)
+                    if (_drawPile[i]?.Data != null) cardsToUse.Add(_drawPile[i].Data);
+                for (int i = 0; i < _hand.Count; i++)
+                    if (_hand[i]?.Data != null) cardsToUse.Add(_hand[i].Data);
+                for (int i = 0; i < _discardPile.Count; i++)
+                    if (_discardPile[i]?.Data != null) cardsToUse.Add(_discardPile[i].Data);
+                for (int i = 0; i < _exhaustPile.Count; i++)
+                    if (_exhaustPile[i]?.Data != null) cardsToUse.Add(_exhaustPile[i].Data);
+            }
+
+            if (cardsToUse.Count == 0)
+            {
+                return;
+            }
+
+            Initialize(cardsToUse, StartingHandSize, MaxHandSize, seed);
         }
 
         /// <summary>

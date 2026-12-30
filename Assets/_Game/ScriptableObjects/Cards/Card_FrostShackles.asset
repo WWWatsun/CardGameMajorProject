@@ -15,7 +15,7 @@ MonoBehaviour:
   cardId: skl_frost_shackles
   cardName: Frost Shackles
   description: 'Slow target enemy by 35% for 5s, delaying their attack cadence.'
-  cardArtwork: {fileID: 21300000, guid: bd8ffaeae4d462a4d8156f1dd134a270, type: 3}
+  cardArtwork: {fileID: 21300000, guid: 87884bb6434cfb74794caa9982897cde, type: 3}
   rarity: 0
   element: 2
   cardType: 1

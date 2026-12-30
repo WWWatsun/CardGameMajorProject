@@ -75,6 +75,7 @@ namespace Game.Presentation.Visuals
         private bool _isPlayingHitTween = false;
         private float _lastCastAnimTime = -10f;
         private int _attackComboIndex = 0;
+        private readonly List<int> _availableAttackComboIndices = new List<int> { 0, 1, 2 };
         private bool _isDead = false;
         private bool _isBroken = false;
         private int _lastKnownHp;
@@ -85,7 +86,9 @@ namespace Game.Presentation.Visuals
 
         private bool HasValidAnimator => animator != null && animator.runtimeAnimatorController != null;
 
-        public int CurrentAttackComboStep => (_attackComboIndex % AttackComboTriggerHashes.Length) + 1;
+        public int CurrentAttackComboStep => _availableAttackComboIndices.Count > 0
+            ? _availableAttackComboIndices[_attackComboIndex % _availableAttackComboIndices.Count] + 1
+            : 1;
         public bool RecentlyPlayedCastAnimation(float windowSeconds = 0.25f) => (Time.unscaledTime - _lastCastAnimTime) <= windowSeconds;
         public void SetBaseLocalPosition(Vector3 localPos) { _initialLocalPosition = localPos; }
         public void ResetAttackCombo() { _attackComboIndex = 0; }
@@ -256,6 +259,7 @@ namespace Game.Presentation.Visuals
             {
                 _cachedController = null;
                 _supportedParameters.Clear();
+                ResetAvailableAttackComboIndicesToDefault();
                 return;
             }
 
@@ -268,6 +272,7 @@ namespace Game.Presentation.Visuals
             {
                 _cachedController = null;
                 _supportedParameters.Clear();
+                ResetAvailableAttackComboIndicesToDefault();
                 return;
             }
 
@@ -278,6 +283,7 @@ namespace Game.Presentation.Visuals
                     // Defer parameter caching until OnEnable when the GameObject becomes active
                     _cachedController = null;
                     _supportedParameters.Clear();
+                    ResetAvailableAttackComboIndicesToDefault();
                     return;
                 }
 
@@ -293,6 +299,91 @@ namespace Game.Presentation.Visuals
             {
                 _supportedParameters.Add(parameters[i].nameHash);
             }
+
+            RebuildAvailableAttackComboIndices();
+        }
+
+        private void ResetAvailableAttackComboIndicesToDefault()
+        {
+            _availableAttackComboIndices.Clear();
+            _availableAttackComboIndices.Add(0);
+            _availableAttackComboIndices.Add(1);
+            _availableAttackComboIndices.Add(2);
+            _attackComboIndex = 0;
+        }
+
+        private void RebuildAvailableAttackComboIndices()
+        {
+            _availableAttackComboIndices.Clear();
+
+            bool[] hasParam = new bool[AttackComboTriggerHashes.Length];
+            for (int i = 0; i < AttackComboTriggerHashes.Length; i++)
+            {
+                hasParam[i] = _supportedParameters.Contains(AttackComboTriggerHashes[i]);
+            }
+
+            if (_cachedController is AnimatorOverrideController aoc)
+            {
+                var overrides = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+                aoc.GetOverrides(overrides);
+
+                bool[] hasOverride = new bool[AttackComboTriggerHashes.Length];
+                bool anyOverrideSet = false;
+
+                for (int i = 0; i < overrides.Count; i++)
+                {
+                    AnimationClip baseClip = overrides[i].Key;
+                    AnimationClip overrideClip = overrides[i].Value;
+                    if (baseClip == null || overrideClip == null) continue;
+
+                    int attackIdx = ResolveAttackSlotIndexFromClipName(baseClip.name);
+                    if (attackIdx >= 0 && attackIdx < hasOverride.Length)
+                    {
+                        hasOverride[attackIdx] = true;
+                        anyOverrideSet = true;
+                    }
+                }
+
+                if (anyOverrideSet)
+                {
+                    for (int i = 0; i < AttackComboTriggerHashes.Length; i++)
+                    {
+                        if (hasParam[i] && hasOverride[i])
+                        {
+                            _availableAttackComboIndices.Add(i);
+                        }
+                    }
+                }
+            }
+
+            // Fallback: if not an AnimatorOverrideController (or no attack clips overridden yet), use all supported Attack1/2/3 parameters
+            if (_availableAttackComboIndices.Count == 0)
+            {
+                for (int i = 0; i < AttackComboTriggerHashes.Length; i++)
+                {
+                    if (hasParam[i])
+                    {
+                        _availableAttackComboIndices.Add(i);
+                    }
+                }
+            }
+
+            if (_availableAttackComboIndices.Count == 0)
+            {
+                _availableAttackComboIndices.Add(0);
+            }
+
+            _attackComboIndex %= _availableAttackComboIndices.Count;
+        }
+
+        private static int ResolveAttackSlotIndexFromClipName(string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName)) return -1;
+            string lower = clipName.ToLowerInvariant();
+            if (lower.EndsWith("attack1") || lower.EndsWith("attack_1") || lower.EndsWith("atk1")) return 0;
+            if (lower.EndsWith("attack2") || lower.EndsWith("attack_2") || lower.EndsWith("atk2")) return 1;
+            if (lower.EndsWith("attack3") || lower.EndsWith("attack_3") || lower.EndsWith("atk3")) return 2;
+            return -1;
         }
 
         private bool HasAnimatorParameter(int nameHash)
@@ -591,14 +682,21 @@ namespace Game.Presentation.Visuals
         }
 
         /// <summary>
-        /// Triggers the next attack in the 1 -> 2 -> 3 -> 1 combo cycle (if supported by the Animator).
-        /// Always advances the combo counter so attack cadence remains consistent.
+        /// Triggers the next available attack in the character's combo cycle (e.g., 1->2->3->1, 1->2->1, or 1->1).
+        /// Automatically adapts to the attack clips overridden on the character's AnimatorOverrideController.
         /// </summary>
         public void PlayNextAttackAnimation()
         {
-            int index = _attackComboIndex;
-            _attackComboIndex = (_attackComboIndex + 1) % AttackComboTriggerHashes.Length;
-            TriggerAttackByIndex(index);
+            if (_availableAttackComboIndices.Count == 0)
+            {
+                TriggerAttackByIndex(0);
+                return;
+            }
+
+            int listPos = _attackComboIndex % _availableAttackComboIndices.Count;
+            int attackIndex = _availableAttackComboIndices[listPos];
+            _attackComboIndex = (listPos + 1) % _availableAttackComboIndices.Count;
+            TriggerAttackByIndex(attackIndex);
         }
 
         private void TriggerAttackByIndex(int index)
@@ -667,7 +765,17 @@ namespace Game.Presentation.Visuals
                     string customTrigger = cardData.AnimationTriggerName;
                     if (TryParseExplicitAttackIndex(customTrigger, out int explicitAttackIdx))
                     {
-                        _attackComboIndex = (explicitAttackIdx + 1) % AttackComboTriggerHashes.Length;
+                        int availablePos = _availableAttackComboIndices.IndexOf(explicitAttackIdx);
+                        if (availablePos < 0 && _availableAttackComboIndices.Count > 0)
+                        {
+                            availablePos = explicitAttackIdx % _availableAttackComboIndices.Count;
+                            explicitAttackIdx = _availableAttackComboIndices[availablePos];
+                        }
+
+                        if (_availableAttackComboIndices.Count > 0 && availablePos >= 0)
+                        {
+                            _attackComboIndex = (availablePos + 1) % _availableAttackComboIndices.Count;
+                        }
                         TriggerAttackByIndex(explicitAttackIdx);
                     }
                     else if (IsAttackCard(cardData))

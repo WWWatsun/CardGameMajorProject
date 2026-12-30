@@ -680,6 +680,7 @@ namespace Game.Editor.CardGameHub
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("leaderName"), new GUIContent("Leader Name"));
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("characterLore"), new GUIContent("Character Lore"));
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("leaderPortrait"), new GUIContent("Portrait Sprite"));
+                EditorGUILayout.PropertyField(_serializedLeader.FindProperty("animatorController"), new GUIContent("Animator Controller", "Assign an AnimatorOverrideController (inheriting from BaseCharacter) for this leader's combat animations."));
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("primaryElement"), new GUIContent("Primary Element"));
                 EditorGUILayout.PropertyField(_serializedLeader.FindProperty("secondaryElement"), new GUIContent("Secondary Element"));
                 EditorGUILayout.EndVertical();

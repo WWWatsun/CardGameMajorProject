@@ -91,6 +91,17 @@ namespace Game.Networking.Server.Session
             }
         }
 
+        public void ResetAllPlayerHandsForNewBattle(Func<ulong, IEnumerable<CardDataSO>> resolveDeckCards = null)
+        {
+            foreach (var player in _players.Values)
+            {
+                if (player == null || player.DeckSystem == null) continue;
+
+                IEnumerable<CardDataSO> resolvedCards = resolveDeckCards?.Invoke(player.ClientId);
+                player.DeckSystem.ResetForNewBattle(resolvedCards);
+            }
+        }
+
         public void SetWaveCombatMode()
         {
             if (Boss != null)
