@@ -175,7 +175,7 @@
       \vspace{0.15cm}
       \begin{itemize}
         \setlength{\itemsep}{4pt}
-        \item L4 Presentation handles the Spline hand, 6-layer UI manager, and DOTween views.
+        \item L4 Presentation handles the Spline hand, UI manager, and DOTween views.
         \item L3 Networking manages FishNet broadcasts, validation, and 30 Hz simulation.
         \item L2 Gameplay \& AI runs combat entities, the deck loop, and the Boss Behavior Tree.
         \item L1 Core Data stores \tcode{ScriptableObject} assets and pure C\# interfaces.
@@ -197,12 +197,12 @@
       \centering
       \includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{02-data-driven-card-pipeline.drawio.png}
       \vspace{0.1cm}
-      {\scriptsize Static assets stay immutable; runtime cooldowns live on Flyweight \code{RuntimeCard} objects.}
+      {\scriptsize Card data and runtime execution pipeline.}
     \end{column}
     \begin{column}{0.42\textwidth}
       \small
       \begin{itemize}
-        \item 25 \code{ScriptableObject} classes cover cards, decks, enemies, Boss skills, and UI presets.
+        \item \code{ScriptableObject} classes cover cards, decks, enemies, Boss skills, and UI presets.
         \item \code{CardEffectSO} applies the Strategy pattern across concrete subclasses such as \code{DamageEffectSO} and \code{ShieldBashEffectSO}.
         \item Shallow inheritance (at most one level below direct subclasses) keeps effect chains predictable.
         \item Designers compose multi-step cards in \code{List<CardEffectSO>} using \code{NaughtyAttributes} and \code{CardDatabaseWindow} without touching C\# code.
@@ -215,20 +215,20 @@
 \begin{frame}{Two-tier inventory and decoupled UI system}
   \begin{columns}[T]
     \begin{column}{0.44\textwidth}
-      \footnotesize
+      \small
       \textbf{Separated progression tiers}
       \begin{itemize}
-        \setlength{\itemsep}{2pt}
-        \item \tcode{PlayerInventoryManager} persists Coins (default 1000, +100 per Boss clear) and unlocked Leaders (\tcode{HashSet<string>}, 500 Coins each) in \tcode{PlayerPrefs}.
-        \item \tcode{PlayerRunInventory} keeps the 20-card Starter Deck plus booster pack cards in RAM and resets on every new run.
-        \item Booster packs roll 5 cards by rarity (65\% Common down to 0.5\% Legendary), guarantee Rare+ in slot 5, and filter by Leader colors.
+        \setlength{\itemsep}{3pt}
+        \item \code{PlayerInventoryManager} persists Coins and unlocked Leaders in \code{PlayerPrefs}.
+        \item \code{PlayerRunInventory} keeps the Starter Deck plus booster pack cards in RAM and resets on every new run.
+        \item Booster packs roll cards by rarity, guarantee at least one Rare+ card, and filter by Leader colors.
       \end{itemize}
-      \vspace{0.12cm}
+      \vspace{0.15cm}
       \textbf{UI and animation pipeline}
       \begin{itemize}
-        \setlength{\itemsep}{2pt}
-        \item \tcode{UIViewManager} manages 6 display layers and 4-tier DOTween transitions via \tcode{UIEventBus}.
-        \item \tcode{CardHandSplineVisual} fans cards along a 900 px Bezier spline with hover lift and drag-and-drop.
+        \setlength{\itemsep}{3pt}
+        \item \code{UIViewManager} manages display layers and DOTween transitions via \code{UIEventBus}.
+        \item \code{CardHandSplineVisual} fans cards along a Bezier spline with hover lift and drag-and-drop.
       \end{itemize}
     \end{column}
     \begin{column}{0.54\textwidth}
@@ -242,64 +242,83 @@
 \section{Core gameplay and Boss AI}
 %============================================================
 
-% Slide 8: Session lifecycle and 10-layer procedural map
-\begin{frame}{Session lifecycle and 10-layer procedural map}
+% Slide 8: Session lifecycle and procedural map
+\begin{frame}{Session lifecycle and procedural map}
   \begin{columns}[T]
-    \begin{column}{0.44\textwidth}
-      \small
-      \textbf{Closed six-stage co-op loop}
-      \begin{itemize}
-        \item Linear scene FSM (\code{MainMenu} $\rightarrow$ \code{Lobby\_Viet} $\rightarrow$ \code{WaveCombat\_Viet} $\rightarrow$ \code{Lobby\_Viet}) isolates run state and resets cleanly on wipe or disconnect.
-      \end{itemize}
-      \vspace{0.15cm}
-      \textbf{10-layer non-crossing DAG (\code{MapGenerator})}
-      \begin{itemize}
-        \item Seeded generation across layers 0 to 9 reconstructs the same graph on all clients without crossing edges.
-        \item Six node types: Normal, Elite, Rest (20\% party HP heal), Shop (5-card pack), Secret, and final Boss at layer 9.
-        \item Only the Host picks the next node under a 30-second countdown that pauses whenever any member opens \code{DeckBuilderView}.
-      \end{itemize}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{Closed six-stage co-op loop}
+        \begin{minipage}[t][4.1cm][t]{\linewidth}
+          \raggedright\small
+          \begin{itemize}
+            \setlength{\itemsep}{6pt}
+            \item Linear scene FSM (\code{MainMenu} $\rightarrow$ \code{Lobby\_Viet} $\rightarrow$ \code{WaveCombat\_Viet} $\rightarrow$ \code{Lobby\_Viet}) isolates run state.
+            \item Party wipes or mid-run disconnects trigger a reset notice and return players cleanly to the lobby.
+          \end{itemize}
+        \end{minipage}
+      \end{block}
     \end{column}
-    \begin{column}{0.54\textwidth}
-      \centering
-      \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{04-game-run-lifecycle.drawio.png}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Procedural map (\code{MapGenerator})}
+        \begin{minipage}[t][4.1cm][t]{\linewidth}
+          \raggedright\small
+          \begin{itemize}
+            \setlength{\itemsep}{5pt}
+            \item Seeded generation reconstructs the same graph on all clients without crossing edges.
+            \item Six node types: Normal, Elite, Rest (20\% party HP heal), Shop (5-card pack), Secret, and final Boss.
+            \item Only the Host picks the next node under a 30-second countdown that pauses whenever any member opens \code{DeckBuilderView}.
+          \end{itemize}
+        \end{minipage}
+      \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
-% Slide 9: Cooldown-Only combat, Break Gauge, and statuses
+% Slide 9: Co-op run lifecycle diagram
+\begin{frame}{Co-op run lifecycle and recovery transitions}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.76\textheight,keepaspectratio]{04-game-run-lifecycle.drawio.png}
+\end{frame}
+
+% Slide 10: Cooldown-Only combat, Break Gauge, and statuses
 \begin{frame}{Cooldown-Only combat, Break Gauge, and statuses}
   \begin{columns}[T]
     \begin{column}{0.50\textwidth}
-      \small
-      \textbf{Real-time deck and status loop}
-      \begin{itemize}
-        \item \code{CardDeckSystem} tracks 20 cards and ticks cooldowns across up to 5 hand slots each frame. Played cards move to discard, draw replacements, and reshuffle when empty.
-        \item \code{TargetValidationHelper} checks faction, target type, and alive state before casting.
-        \item Active statuses live in \code{Dictionary<StatusEffectType, float>} for $O(1)$ lookups; DoTs (Burn, Poison, Bleed) track \code{Coroutine} handles so refreshes stop stale ticks.
-      \end{itemize}
-      \vspace{0.15cm}
-      \textbf{Deterministic damage and Break stun}
-      \begin{itemize}
-        \item Depleting Boss Break Gauge to 0 triggers a 4.0 s stun with $1.5\times$ damage.
-      \end{itemize}
-      \vspace{-0.1cm}
-      {\scriptsize
-      \[
-        M = \max\bigl(0.1,\; (1.0 + \delta_{\text{atk}} - \delta_{\text{weak}} - \delta_{\text{def}} + \delta_{\text{bweak}}) \times k_{\text{broken}}\bigr)
-      \]
-      \[
-        S_{\text{abs}} = \min(S_{\text{target}}, D_{\text{final}}),\quad \text{HP}' = \max\bigl(0,\; \text{HP} - (D_{\text{final}} - S_{\text{abs}})\bigr)
-      \]
-      }
+      \begin{block}{Real-time deck and status loop}
+        \begin{minipage}[t][4.5cm][t]{\linewidth}
+          \raggedright\small
+          \begin{itemize}
+            \setlength{\itemsep}{5pt}
+            \item \code{CardDeckSystem} tracks 20 cards and ticks cooldowns across up to 5 hand slots each frame. Played cards move to discard, draw replacements, and reshuffle when empty.
+            \item \code{TargetValidationHelper} checks faction, target type, and alive state before casting.
+            \item Active statuses live in \code{Dictionary<StatusEffectType, float>} for $O(1)$ lookups; DoTs (Burn, Poison, Bleed) track \code{Coroutine} handles so refreshes stop stale ticks.
+          \end{itemize}
+        \end{minipage}
+      \end{block}
     \end{column}
-    \begin{column}{0.48\textwidth}
-      \centering
-      \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{deck_class.png}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Deterministic damage and Break stun}
+        \begin{minipage}[t][4.5cm][t]{\linewidth}
+          \raggedright\small
+          Depleting the Boss Break Gauge to 0 triggers a 4.0 s stun with $1.5\times$ damage ($k_{\text{broken}} = 1.5$), and shields absorb incoming damage before HP:
+          \vspace{0.25cm}
+          {\footnotesize
+          \[
+            M = \max\bigl(0.1,\; (1.0 + \delta_{\text{atk}} - \delta_{\text{weak}} - \delta_{\text{def}} + \delta_{\text{bweak}}) \times k_{\text{broken}}\bigr)
+          \]
+          \[
+            S_{\text{abs}} = \min(S_{\text{target}}, D_{\text{final}})
+          \]
+          \[
+            \text{HP}' = \max\bigl(0,\; \text{HP} - (D_{\text{final}} - S_{\text{abs}})\bigr)
+          \]
+          }
+        \end{minipage}
+      \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
-% Slide 10: Autonomous Boss AI with Behavior Trees
+% Slide 11: Autonomous Boss AI with Behavior Trees
 \begin{frame}{Autonomous Boss AI with Behavior Trees}
   \begin{columns}[T]
     \begin{column}{0.43\textwidth}
@@ -317,7 +336,7 @@
       \centering
       \includegraphics[width=\textwidth,height=0.73\textheight,keepaspectratio]{UnityBehaviorTree.png}
       \vspace{0.05cm}
-      {\scriptsize Boss Behavior Tree graph with high-priority HP check, Break abort, and attack sequence.}
+      {\scriptsize Boss Behavior Tree graph.}
     \end{column}
   \end{columns}
 \end{frame}
@@ -326,12 +345,12 @@
 \section{Host-Authoritative multiplayer networking}
 %============================================================
 
-% Slide 11: Five-layer Host-Authoritative network architecture
-\begin{frame}{Five-layer Host-Authoritative network architecture}
+% Slide 12: Host-Authoritative network architecture
+\begin{frame}{Host-Authoritative network architecture}
   \begin{columns}[T]
     \begin{column}{0.44\textwidth}
       \small
-      Combines FishNet (\code{Tugboat} transport, compile-time IL weaving for 11 \code{IBroadcast} structs) with custom UDP LAN discovery.
+      Combines FishNet (\code{Tugboat} transport, compile-time IL weaving for \code{IBroadcast} structs) with custom UDP LAN discovery.
       \vspace{0.15cm}
       \begin{itemize}
         \item \textbf{Directed Subnet Broadcast} ($\text{IP} \lor (\neg \text{SubnetMask})$) avoids misrouting into virtual adapters (VMware, WSL, Radmin VPN).
