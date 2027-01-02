@@ -264,7 +264,7 @@
           \begin{itemize}
             \setlength{\itemsep}{5pt}
             \item Seeded generation reconstructs the same graph on all clients without crossing edges.
-            \item Six node types: Normal, Elite, Rest (20\% party HP heal), Shop (5-card pack), Secret, and final Boss.
+            \item Six node types: Normal, Elite, Rest (20\% party HP heal), Shop, Secret, and final Boss.
             \item Only the Host picks the next node under a 30-second countdown that pauses whenever any member opens \code{DeckBuilderView}.
           \end{itemize}
         \end{minipage}
@@ -435,21 +435,21 @@
 \section{Testing, live results, and conclusion}
 %============================================================
 
-% Slide 14: Live system walkthrough
+% Slide 15: Live system walkthrough
 \begin{frame}{Live system walkthrough (ParrelSync LAN runs)}
   \vspace{-0.1cm}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
       \centering
       \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{lobby_screen.png}\\
-      {\scriptsize 1. Synchronized 4-slot Party Lobby and ready state}\\[0.2cm]
+      {\scriptsize 1. Synchronized Party Lobby and ready state}\\[0.2cm]
       \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{inside_deck_editor.png}\\
-      {\scriptsize 3. In-Run 20-Card Deck Builder (pauses map timer)}
+      {\scriptsize 3. In-Run Deck Builder (pauses map timer)}
     \end{column}
     \begin{column}{0.49\textwidth}
       \centering
       \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{map_selection_screen.png}\\
-      {\scriptsize 2. 10-Layer Procedural Map with 30 s Host timer}\\[0.2cm]
+      {\scriptsize 2. Procedural Map with Host timer}\\[0.2cm]
       \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{gameplay_screen.png}\\
       {\scriptsize 4. Real-Time Combat Arena with Spline card hand}
     \end{column}

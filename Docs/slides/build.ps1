@@ -3,7 +3,8 @@ Push-Location $PSScriptRoot
 try {
     # Filter non-directory entries from PATH so MiKTeX does not fail when scanning PATH
     $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and (Test-Path $_ -PathType Container) }) -join ';'
-    xelatex -interaction=nonstopmode main.tex
+    # Pass 1 generates .toc/.nav/.aux without overwriting main.pdf; Pass 2 writes the complete PDF
+    xelatex -no-pdf -interaction=nonstopmode main.tex
     xelatex -interaction=nonstopmode main.tex
 }
 finally {
