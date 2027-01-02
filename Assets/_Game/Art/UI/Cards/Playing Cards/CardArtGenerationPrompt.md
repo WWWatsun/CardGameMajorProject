@@ -12,7 +12,7 @@ Reference Dimensions & Ratio:
 - Save the final resized PNG to `Assets/_Game/Art/UI/Cards/Playing Cards/Artwork/[Card_Name].png`.
 
 Subject Variety & Elemental Rule:
-- Non-Humanoid Rule: Do NOT default to human characters, humanoid figures, hands, or faces. Use an iconic symbolic object, relic, weapon, vessel, creature, or magical phenomenon that captures the card's theme.
+- Non-Humanoid Rule: Do NOT default to human characters, humanoid figures, hands, or faces. Use an iconic symbolic object, relic, weapon, vessel, living creature / fantasy animal (e.g., beasts, birds of prey, dragons, spirits, wolves, raptors, sea creatures), or magical phenomenon that captures the card's theme. Mix in living creatures and fantasy animals regularly for variety alongside objects and phenomena.
 - Name-to-Element Rule:
   - If the card's name clearly references its element (e.g., "Ignite", "Flame Cascade", "Cataclysmic Flare"), the elemental phenomenon (e.g., flames, frost, lightning) MUST appear in the artwork—and it can be ANY color.
   - If the card's name does NOT explicitly mention the element (e.g., "Battle Cry"), you do NOT need literal fire/water/etc.; instead, express the element's nature (fierce fury, burning intensity, momentum) through the subject, shapes, and colors.
